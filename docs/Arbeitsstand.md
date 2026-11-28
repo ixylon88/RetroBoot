@@ -131,7 +131,15 @@ Windows 98 SE on P3 blocked by its boot sector at LBA `0x00601788`.
 
 The [P2 setup visibility kit](InstallationView.md) applies the selected
 partition view and restores it from a separate IDE disk after power-off.
-Handoff to original setup media and tracking setup reboots are open under #51.
+On 28 November the VirtualBox screenshots show the six-byte switch at
+22:27:42, recognition and restoration of the three changed sectors at
+22:29:12, and the original view with zero changed sectors at 22:29:55.
+[Manual evidence for PR #100](https://github.com/ixylon88/RetroBoot/pull/100#issuecomment-7246079202)
+
+The [external-media kit](InstallationMedia.md) records the OSR2/P2 handoff on
+its control floppy after the backup disk has been detached. The FreeDOS probe
+exercises both BIOS cold-boot routes. Original OSR2 startup, installation on
+a prepared filesystem and tracking setup reboots remain open under #51.
 
 ## Original DOS boot and recovery milestones
 

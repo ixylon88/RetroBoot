@@ -33,6 +33,17 @@ jobs:
         run: python3 tools/test_install_plan.py
       - name: Apply, interrupt and undo the installer partition view on the shipped disk pair
         run: python3 tools/test_install_view.py
+      - name: Cold-boot external DOS media after isolating the OSR2 target
+        run: |
+          make iso-deps
+          python3 tools/test_install_media.py
+      - name: Upload the bilingual external media handoff kit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-install-media
+          path: build/install-media/RetroBoot-Startmedium.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload the bilingual setup visibility kit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

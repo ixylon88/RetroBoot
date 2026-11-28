@@ -69,8 +69,9 @@ Applying the view requires the six checked P2 boot sectors to be empty.
 Restoring visibility only touches the three partition tables, so data
 created on P2 in the meantime is preserved. The management EBR, EBR links,
 volume boot sectors and file data stay outside every change. This kit covers
-the visibility transaction on the supplied test pair. Starting the original
-setup media and tracking its reboots are later steps in
+the visibility transaction on the supplied test pair. The
+[external-media kit](InstallationMedia.md) continues from this applied view.
+Tracking setup reboots is a later step in
 [the installation workflow](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make install-view-test` builds both

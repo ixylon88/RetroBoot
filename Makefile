@@ -141,6 +141,12 @@ install-view-test:
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_install_view.py
 
+.PHONY: install-media-test
+install-media-test: iso-deps
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_install_media.py
+
 rescue:
 	$(PYTHON) tools/build_rescue.py --language $(RB_LANGUAGE)
 

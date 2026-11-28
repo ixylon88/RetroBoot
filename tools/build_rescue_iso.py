@@ -72,7 +72,8 @@ def inspect_iso(data, floppy):
                 embedded_floppy_sha256=digest(floppy))
 
 
-def package(floppy):
+def package(floppy, *, volume_id='RETROBOOT_RESCUE', application='RETROBOOT RESCUE',
+            image_path='/RESCUE.IMG;1', readme_text=README):
     """Wrap an unchanged FAT12 image; no boot-info-table patch or guest code."""
     if (len(floppy) != IMAGE_BYTES or floppy[510:512] != b'\x55\xaa'
             or floppy[11:36] != struct.pack('<HBHBHHBHHHII',
@@ -86,13 +87,13 @@ def package(floppy):
     if version('pycdlib') != PYCDLIB_VERSION:
         raise ValueError('The pinned pycdlib version is required')
     iso = pycdlib.PyCdlib()
-    image, readme, result = io.BytesIO(floppy), io.BytesIO(README), io.BytesIO()
+    image, readme, result = io.BytesIO(floppy), io.BytesIO(readme_text), io.BytesIO()
     try:
-        iso.new(interchange_level=1, sys_ident='RETROBOOT', vol_ident='RETROBOOT_RESCUE',
-                preparer_ident_str='RETROBOOT', app_ident_str='RETROBOOT RESCUE')
-        iso.add_fp(image, len(floppy), iso_path='/RESCUE.IMG;1')
-        iso.add_fp(readme, len(README), iso_path='/README.TXT;1')
-        iso.add_eltorito('/RESCUE.IMG;1', bootcatfile='/BOOT.CAT;1',
+        iso.new(interchange_level=1, sys_ident='RETROBOOT', vol_ident=volume_id,
+                preparer_ident_str='RETROBOOT', app_ident_str=application)
+        iso.add_fp(image, len(floppy), iso_path=image_path)
+        iso.add_fp(readme, len(readme_text), iso_path='/README.TXT;1')
+        iso.add_eltorito(image_path, bootcatfile='/BOOT.CAT;1',
                         media_name='floppy', platform_id=0, boot_load_seg=0,
                         boot_info_table=False)
         # The pinned library initializes ISO dates from local wall-clock time.

@@ -273,5 +273,19 @@
   "IV_ORIGINAL": "Die ursprüngliche Partitionssicht ist bestätigt.",
   "IV_RESTORE": "R  Ursprüngliche Partitionssicht wiederherstellen    Esc  Ende",
   "IV_APPLY": "A  Gezeigte Partitionssicht anwenden    Esc  Ende",
-  "IV_IO": "Schreiben, Leeren des Plattencaches oder Rücklesen fehlgeschlagen."
+  "IV_IO": "Schreiben, Leeren des Plattencaches oder Rücklesen fehlgeschlagen.",
+  "IM_TITLE": "RetroBoot Übergabe an das Startmedium",
+  "IM_ISOLATE": "VM ausschalten. Nur die Ziel-VDI darf als Festplatte angeschlossen sein.",
+  "IM_VIEW": "Die vollständige Partitionssicht für Windows 95 OSR2 auf P2 fehlt.",
+  "IM_STATE": "Kontrolldiskette oder gespeicherter Übergabestatus stimmt nicht.",
+  "IM_ACTIVE": "Eine Festplatte erkannt. Die vollständige P2-Setup-Sicht ist aktiv.",
+  "IM_PENDING": "Übergabe gespeichert. Den Start belegt der Bildschirm des Startmediums.",
+  "IM_OFFER": "H  Übergabe vorbereiten    Esc  Ende",
+  "IM_CONFIRM": "2  Status auf dieser Kontrolldiskette speichern    Esc  Abbruch",
+  "IM_WRITE": "Übergabestatus konnte nicht gespeichert und zurückgelesen werden.",
+  "IM_REBOOT": "VM ausschalten. Kontrolldiskette durch das eigene Startmedium ersetzen.",
+  "IM_STOP": "Bis zur DOS-Eingabe oder ersten Setup-Seite starten. Dort anhalten.",
+  "IM_DOS_TITLE": "RetroBoot Medienprobe unter FreeDOS",
+  "IM_DOS_OK": "FreeDOS von A: gestartet. Auf der einzigen Festplatte ist P2 aktiv.",
+  "IM_DOS_BAD": "Startlaufwerk, Festplattenanzahl oder P2-Sicht stimmt nicht."
 }

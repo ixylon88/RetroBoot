@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
-from install_reference import DISK_ID, visibility_tables
+from install_reference import DISK_ID, VIEW_SERIALS, visibility_tables
 from mbr_boot import boot_fixture
 from rescue_text import load_catalog
 from retroboot_layout import load_plan
@@ -23,7 +23,7 @@ KIT = 'RetroBoot-Setup-Partitionssicht.zip'
 SYSTEM, BACKUP = 'Setup-Ziel.vdi', 'Setup-Sicherung.vdi'
 FLOPPY = 'install-view.img'
 UUIDS = ('52421001-d413-4b6c-a400-000011111111', '52421002-d413-4b6c-a400-000022222222')
-SERIALS = ('VB52421001-11111111', 'VB52421002-22222222')
+SERIALS = VIEW_SERIALS
 ORDER = (10474380, 11647125, 0)
 CHANGES = HIDE_P1 + SHOW_P2 + HIDE_SHARED
 
