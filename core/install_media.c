@@ -11,10 +11,27 @@
 #include "install_media.h"
 
 enum { OSR2 = 1, P2 = 2 };
-rb_u16 __cdecl rb_media_only_target(void);
+rb_u16 __cdecl rb_media_check_devices(rb_u8 *detail);
 static rb_install_snapshot disk;
 static rb_install_tables desired;
 static rb_u8 sector[512];
+
+static const char *check_isolation(void)
+{
+    /* In the order of the checks in bios/install_media.asm. */
+    static const char *const labels[] = {0, RB_RS_IM_BIOS_ERROR, RB_RS_IM_BIOS_COUNT, RB_RS_IM_BDA_COUNT,
+        RB_RS_IM_PRIMARY_SLAVE, RB_RS_IM_SECONDARY_MASTER, RB_RS_IM_SECONDARY_SLAVE};
+    enum { BIOS_COUNT = 2, BDA_COUNT = 3 };
+    rb_u8 detail;
+    rb_u16 reason = rb_media_check_devices(&detail);
+    if (!reason) { return 0; }
+    if (reason < sizeof(labels) / sizeof(labels[0])) {
+        print(labels[reason]); rb_putc(' ');
+        if (reason == BIOS_COUNT || reason == BDA_COUNT) { count("", detail); }
+        else { rb_install_hex(detail, 2); line(""); }
+    }
+    return RB_RS_IM_ISOLATE;
+}
 
 static rb_u16 __cdecl primary_read(rb_u32 lba, rb_u8 *out, void *opaque)
 {
@@ -30,7 +47,8 @@ static const char *inspect_target(void)
     rb_u16 t;
     const char *error;
     disk.error_lba = RB_INSTALL_NO_LBA;
-    if (!rb_media_only_target()) { return RB_RS_IM_ISOLATE; }
+    error = check_isolation();
+    if (error) { return error; }
     if (!rb_ata_identify(&live) || !equal(live.serial, serial, sizeof(serial))
             || !equal(live.model, model, sizeof(model)) || live.sectors_high
             || live.sectors_low != rb_install_capacity) { return RB_RS_FR_SOURCE_BAD; }

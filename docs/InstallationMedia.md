@@ -47,6 +47,30 @@ tatsächlichen Start des Originalmediums belegt dessen eigener Bildschirm.
 Die Kontrolldiskette bleibt als Protokoll erhalten. Für einen neuen
 Versuch dient eine frische Arbeitskopie aus dem ZIP.
 
+### Wenn VirtualBox trotz einer einzigen Festplatte anhält
+
+Die Überschrift zeigt, welche Diskette läuft. **„Partitionssicht für das
+Setup“** (`install-view.img`) braucht beide VDIs zum Anwenden und Zurücknehmen
+der P2-Sicht. **„Übergabe an das Startmedium“** (`install-media.img`) braucht
+nur `Setup-Ziel.vdi` am primären IDE-Master.
+
+Die erste Ausgabe der Kontrolldiskette konnte hier fälschlich „Nur die
+Ziel-VDI darf als Festplatte angeschlossen sein“ melden. VirtualBox bildet
+einen unbestückten IDE-Kanal nach, bei dem die Datenleitung DD7 auf Null
+liegt. Die Register liefern dann `0x7F`. Die erste Ausgabe erkannte nur
+`0x00` und `0xFF` als Leerwerte. Die korrigierte Ausgabe prüft bei `0x7F`
+alle sieben Register von Fehler bis Status. Nur wenn alle denselben
+Wert liefern, gilt der gerade gewählte Anschluss als leer. Die anderen
+Anschlüsse und beide BIOS-Festplattenzähler werden weiter geprüft.
+
+Bei bereits angewandter P2-Sicht bleibt die Sicherungs-VDI ausgehängt.
+Eine frische, beschreibbare Kopie der aktualisierten `Deutsch/install-media.img`
+als A: einlegen und die ausgeschaltete VM starten. Die Meldung **„Eine
+Festplatte erkannt“** führt zu **H**, dann **2**. Bei einer Sperre steht der
+Grund direkt über der Sperrmeldung. Die Zeile nennt die vom BIOS gemeldete
+Festplattenanzahl, den Fehlerstatus der BIOS-Abfrage oder den betroffenen
+IDE-Anschluss mit ATA-Status.
+
 ## English
 
 With the BIOS VM powered off, set floppy and optical boot ahead of the HDD.
@@ -76,6 +100,29 @@ already applied. Power off and detach the backup from the VM. Retain its file.
    reattach the backup, boot the visibility floppy and use **R**, **2** to
    restore the original tables. A fresh copy of the control floppy starts
    another rehearsal.
+
+### The VirtualBox empty IDE channel
+
+Detaching the backup can leave the secondary IDE channel empty. VirtualBox
+models a pull-down on data line DD7 and returns `0x7F` for command-block
+reads on that channel. It also uses this value for an absent master when
+only the slave is populated. The original control floppy recognized `0x00`
+and `0xFF` as empty and could stop despite a single target disk.
+[VirtualBox IDE emulation, empty channel](https://github.com/VirtualBox/virtualbox/blob/b6bea72111fcff48f31c57c9f66365b1d3301bb9/src/VBox/Devices/Storage/DevATA.cpp#L6689-L6714)
+and [absent master](https://github.com/VirtualBox/virtualbox/blob/b6bea72111fcff48f31c57c9f66365b1d3301bb9/src/VBox/Devices/Storage/DevATA.cpp#L4820-L4829).
+
+After reading Status `0x7F`, the control floppy samples task-file offsets
+1 through 7, from Error through a second read of Status. A uniform
+`0x7F` response clears only that IDE position. Any disagreement blocks the
+handoff. Both BIOS disk-count checks must still report one disk, and each
+remaining IDE position is checked independently. A refusal identifies the
+BIOS result or IDE position and the observed count or status.
+
+For an already applied P2 view, keep the backup detached and cold-boot a
+writable copy of the updated `English/install-media.img`. The regression
+test supplies the VirtualBox register values to the released floppy in
+QEMU, exercises the saved phase after a cold boot and checks mixed
+responses and additional hard disks.
 
 ### What the control floppy records
 

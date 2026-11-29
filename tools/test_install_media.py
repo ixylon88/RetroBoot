@@ -64,7 +64,7 @@ def package(work):
 
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
-         swap_at=None, before_key=None):
+         swap_at=None, before_key=None, secondary_readback=None):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -86,6 +86,14 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
     if cd:
         args += ['-drive', f'file={cd},if=none,format=raw,media=cdrom,id=cd,readonly=on',
                  '-device', 'ide-cd,drive=cd,bus=ide.1,unit=0']
+    if secondary_readback is not None:
+        if cd or (extra and extra_pos[0] == 1):
+            raise ValueError('Constant readback requires an unoccupied secondary channel')
+        # The shipped floppy executes its ordinary IN/OUT instructions. These ISA ports
+        # supply VirtualBox's static empty-bus response (or one conflicting register).
+        for port, value in zip((*range(0x171, 0x178), 0x376), secondary_readback, strict=True):
+            args += ['-chardev', f'null,id=port{port}', '-device',
+                     f'isa-debugcon,iobase={port},chardev=port{port},readback={value}']
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=1, text=True) as proc:
         try:
             q = Qmp(proc)
@@ -156,7 +164,26 @@ def campaign(qemu, bios, work, shipped, raw, lang):
     refused('unapplied tables', 'IM_VIEW')
     view('APPLY')
     for pos in ((1, 0), (0, 1), (1, 1)):
-        refused(f'second disk {pos}', 'IM_ISOLATE', extra=backup, extra_pos=pos)
+        case(f'second disk {pos}', target, control, [ui['IM_BIOS_COUNT'] + ' 2', 'RB MEDIA BLOCKED'],
+             extra=backup, extra_pos=pos)
+    floating = [0x7f] * 8
+    if lang == 'de':
+        for index in range(6):  # Error through Drive/Head; Status still reads 0x7F.
+            mixed = floating.copy()
+            mixed[index] = 0
+            case(f'mixed readback at {0x171 + index:#x}', target, control,
+                 [ui['IM_SECONDARY_MASTER'] + ' 0x7F', 'RB MEDIA BLOCKED'], secondary_readback=mixed,
+                 readonly=False)
+        if control.read_bytes() != original:
+            raise ValueError('An ambiguous IDE response modified the control floppy')
+    empty_control = work / 'empty-channel.img'
+    empty_control.write_bytes(original)
+    case('VirtualBox empty secondary channel', target, empty_control, [ui['IM_ACTIVE'], 'RB MEDIA HANDOFF ARMED'],
+         secondary_readback=floating, keys=keys, readonly=False, phase_write=True)
+    if empty_control.read_bytes() != original[:-SECTOR] + handoff:
+        raise ValueError('Empty-bus handoff did not produce the canonical phase record')
+    case('cold return with empty secondary channel', target, empty_control,
+         ['RB MEDIA HANDOFF PENDING', ui['IM_ACTIVE'], 'RB MEDIA END'], secondary_readback=floating)
     refused('wrong target', 'FR_SOURCE_BAD', serial=SERIALS[1])
     case('cancel', target, control, ['RB MEDIA END'], keys=[keys[0], (ui['IM_CONFIRM'], 'esc')], readonly=False)
     refused('write protected', 'IM_WRITE', keys=keys)
