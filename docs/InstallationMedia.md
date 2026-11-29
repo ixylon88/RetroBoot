@@ -71,6 +71,13 @@ Grund direkt über der Sperrmeldung. Die Zeile nennt die vom BIOS gemeldete
 Festplattenanzahl, den Fehlerstatus der BIOS-Abfrage oder den betroffenen
 IDE-Anschluss mit ATA-Status.
 
+Ein Beispiel für **„Sekundärer IDE-Master ungeklärt. ATA-Status: 0x41“**
+trat in QEMU 8.2 mit einem CD-Laufwerk als sekundärem Slave und freiem
+Master auf. Der Status kann auch von einer Festplatte stammen. Die Übergabe
+bleibt deshalb gesperrt. Bei genau dieser Belegung kann das CD-Laufwerk
+bei ausgeschalteter VM für die Übergabe an den freien sekundären Master
+wechseln. Beim Rückbau benötigt die Sicherungs-VDI diesen Platz wieder.
+
 ## English
 
 With the BIOS VM powered off, set floppy and optical boot ahead of the HDD.
@@ -123,6 +130,13 @@ writable copy of the updated `English/install-media.img`. The regression
 test supplies the VirtualBox register values to the released floppy in
 QEMU, exercises the saved phase after a cold boot and checks mixed
 responses and additional hard disks.
+
+One other response was observed in QEMU 8.2 with a CD drive as secondary
+slave and no secondary master. Probing the master returned ATA status
+`0x41`. A hard disk can also reject the packet-identify command this way,
+so the control floppy reports that position and stops. With the VM powered
+off, moving the CD drive to secondary master allowed the same handoff.
+For restoration, the backup VDI requires the secondary master again.
 
 ### What the control floppy records
 

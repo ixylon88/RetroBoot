@@ -112,6 +112,9 @@ _rb_media_check_devices:
     in al, dx
     test al, 80h
     jnz .again
+    ; ERR can also mean an ATA HDD rejected IDENTIFY PACKET. QEMU 8.2
+    ; can report 41h here for a missing master with an optical slave.
+    ; Neither response proves an empty position.
     test al, 21h
     jnz .bad
     test al, 8
