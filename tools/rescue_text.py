@@ -46,6 +46,10 @@ KEYS += tuple('IP_' + key for key in (
     'OCCUPIED', 'BOOT_CLEAR', 'VIEW', 'COLUMNS', 'BYTES', 'SECTORS', 'REPEAT', 'CHANGED'))
 KEYS += tuple('IV_' + key for key in (
     'TITLE', 'BACKUP', 'FOREIGN', 'PARTIAL', 'ORIGINAL', 'RESTORE', 'APPLY', 'IO'))
+KEYS += tuple('IM_' + key for key in (
+    'TITLE', 'ISOLATE', 'VIEW', 'STATE', 'ACTIVE', 'PENDING', 'OFFER', 'CONFIRM', 'WRITE',
+    'REBOOT', 'STOP', 'DOS_TITLE', 'DOS_OK', 'DOS_BAD', 'BIOS_ERROR', 'BIOS_COUNT', 'BDA_COUNT',
+    'PRIMARY_SLAVE', 'SECONDARY_MASTER', 'SECONDARY_SLAVE'))
 WIDTHS = dict.fromkeys(KEYS,74)
 WIDTHS.update(dict.fromkeys(KEYS[12:22],28));WIDTHS.update(TITLE=60,READ_ONLY=13)
 

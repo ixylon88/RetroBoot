@@ -5,6 +5,7 @@
 #include "mbr_console.h"
 #include "rescue_text.h"
 #include "install_approval.h"
+#include "install_write_order.h"
 
 #define STEPS (sizeof(write_order) / sizeof(write_order[0]))
 enum { WIN95_OSR2 = 1, TARGET_SLOT = 2 };

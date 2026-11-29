@@ -59,6 +59,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [DOS guest file test on RetroBoot FAT16 and FAT32 volumes](docs/DOSGuestTest.md)
 - [Read-only DOS and Windows installation target planner](docs/InstallationPlan.md)
 - [Apply and restore the Windows 95 OSR2 setup view on P2](docs/InstallationView.md)
+- [Cold-boot external installation media with P2 isolated](docs/InstallationMedia.md)
 - [Saved project state and resumption](docs/Arbeitsstand.md)
 - [Windows/Linux CI explained](docs/CI.md)
 - [All documents and archived drafts](docs/README.md)

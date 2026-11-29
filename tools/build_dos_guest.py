@@ -73,7 +73,7 @@ def boot_floppy(loader, files):
     return bytes(image)
 
 
-def floppies(work, cache):
+def kernel_parts(work, cache):
     lock = json.loads(LOCK.read_bytes())
     nasm = TOOLCHAIN / ('nasm-' + lock['nasm']['version']) / 'nasm'
     with zipfile.ZipFile(cache / SOURCE) as source:
@@ -85,6 +85,11 @@ def floppies(work, cache):
     with zipfile.ZipFile(cache / BINARY) as archive:
         kernel = archive.read('bin/kernel.sys')
     members = {'FreeDOS/' + SOURCE: (cache / SOURCE).read_bytes(), 'FreeDOS/COPYING': license_text}
+    return nasm, boot, kernel, members
+
+
+def floppies(work, cache):
+    nasm, boot, kernel, members = kernel_parts(work, cache)
     for lang, folder in LANGUAGES.items():
         strings = [f'msg_{key} db ' + ','.join(map(str, value.encode('cp437'))) + ',13,10,0'
                    for key, value in catalog(lang).items()]

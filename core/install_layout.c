@@ -22,7 +22,7 @@ rb_u32 rb_install_table_lba(rb_u16 table)
     return reference[table].lba;
 }
 
-static void hex(rb_u32 value, rb_u16 digits)
+void rb_install_hex(rb_u32 value, rb_u16 digits)
 {
     static const char alphabet[] = "0123456789ABCDEF";
     print("0x");
@@ -120,9 +120,9 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
 static void row(rb_u16 table, rb_u16 entry, rb_u16 offset, rb_u8 old_value, rb_u8 new_value)
 {
     rb_putc(table ? 'L' : 'P'); rb_putc('0' + (table ? table : entry + 1));
-    print("     "); hex(reference[table].lba, 8);
-    print("    "); hex(offset, 4);
-    print("    "); hex(old_value, 2); print(" -> "); hex(new_value, 2); line("");
+    print("     "); rb_install_hex(reference[table].lba, 8);
+    print("    "); rb_install_hex(offset, 4);
+    print("    "); rb_install_hex(old_value, 2); print(" -> "); rb_install_hex(new_value, 2); line("");
 }
 
 void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16 slot)
@@ -143,9 +143,9 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
 
 void rb_install_target(const rb_install_snapshot *s)
 {
-    print(RB_RS_DISK_ID); rb_putc(' '); hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->bits);
-    print(RB_RS_FP_VOLUME); rb_putc(' '); hex(s->start, 8);
-    print(" - "); hex(s->end, 8); line("");
+    print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->bits);
+    print(RB_RS_FP_VOLUME); rb_putc(' '); rb_install_hex(s->start, 8);
+    print(" - "); rb_install_hex(s->end, 8); line("");
 }
 
 void rb_install_changes(const rb_install_tables from, const rb_install_tables to)
@@ -171,5 +171,5 @@ void rb_install_changes(const rb_install_tables from, const rb_install_tables to
 void rb_install_error(const char *message, rb_u32 lba)
 {
     line(message);
-    if (lba != RB_INSTALL_NO_LBA) { print("LBA "); hex(lba, 8); line(""); }
+    if (lba != RB_INSTALL_NO_LBA) { print("LBA "); rb_install_hex(lba, 8); line(""); }
 }

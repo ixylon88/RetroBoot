@@ -20,6 +20,7 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
 void rb_install_changes(const rb_install_tables from, const rb_install_tables to);
 void rb_install_target(const rb_install_snapshot *s);
 void rb_install_error(const char *message, rb_u32 lba);
+void rb_install_hex(rb_u32 value, rb_u16 digits);
 extern const rb_u32 rb_install_capacity;
 extern const char *const rb_install_systems[3];
 #endif

@@ -17,6 +17,8 @@ org 0x7C00
     nop
 %ifdef RB_BACKUP_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
+%elifdef RB_MEDIA_CONTROL
+    db 'RBMEDI01'
 %elifdef RB_ATA_RECOVERY_PROFILE
     db 'RBTARG03'                ; template capability in the FAT OEM field
 %else
@@ -26,7 +28,12 @@ org 0x7C00
     db 1
     dw 1
     db 2
-    dw 224, 2880
+    dw 224
+%ifdef RB_MEDIA_CONTROL
+    dw 2878                     ; two private phase records after the FAT12 volume
+%else
+    dw 2880
+%endif
     db 0xF0
     dw 9, 18, 2
     dd 0, 0
