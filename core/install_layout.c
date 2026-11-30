@@ -13,8 +13,8 @@ typedef struct {
 
 typedef char table_count_check[(sizeof(reference) / sizeof(reference[0]) == RB_INSTALL_TABLES) ? 1 : -1];
 static rb_partition_scan scan;
-static rb_fat_plan fat;
 const rb_u32 rb_install_capacity = INSTALL_CAPACITY;
+const rb_u32 rb_install_disk_id = INSTALL_DISK_ID;
 const char *const rb_install_systems[] = {"MS-DOS 6.22", "Windows 95 OSR2", "Windows 98 SE"};
 
 rb_u32 rb_install_table_lba(rb_u16 table)
@@ -63,7 +63,6 @@ static int matches_entries(const install_table *t, const rb_u8 *actual)
 
 const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
 {
-    static const rb_u32 disk_id = INSTALL_DISK_ID;
     const rb_partition *target;
     rb_u16 i, status;
     s->error_lba = RB_INSTALL_NO_LBA;
@@ -79,7 +78,9 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
         s->error_lba = reference[i].lba;
         if (rb_disk_read(s->error_lba, s->tables[i], 0)) { return RB_RS_FP_IO; }
-        if (!i && !equal(s->tables[0] + 440, (const rb_u8 *)&disk_id, sizeof(disk_id))) { return RB_RS_IP_DISK; }
+        if (!i && !equal(s->tables[0] + 440, (const rb_u8 *)&rb_install_disk_id, sizeof(rb_install_disk_id))) {
+            return RB_RS_IP_DISK;
+        }
         if (!matches_entries(&reference[i], s->tables[i] + 446)) { return RB_RS_IP_LAYOUT; }
     }
     if (rb_scan_partitions(&scan, table_read, s, s->disk.capacity_low, s->disk.capacity_high, INSTALL_DISK_ID)) {
@@ -89,13 +90,12 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
     s->error_lba = RB_INSTALL_NO_LBA;
     if (slot < 1 || slot > 4 || reference[0].roles[slot - 1] != SYSTEM) { return RB_RS_IP_SYSTEM_SLOT; }
     target = &scan.entries[slot - 1];
-    status = rb_plan_primary_fat(&fat, target, s->tables[0] + 446 + (slot - 1) * 16,
+    status = rb_plan_primary_fat(&s->fat, target, s->tables[0] + 446 + (slot - 1) * 16,
                                  &s->disk, s->geometry, 0);
     if (status) { return RB_RS_IP_LAYOUT; }
     if (os == 0 && ((target->type & ~0x10U) != 0x06 || target->sectors >= 0x400000UL)) {
         return RB_RS_IP_DOS_FAT;
     }
-    s->bits = fat.bits;
     s->start = target->start;
     s->end = s->start + target->sectors - 1;
     return 0;
@@ -105,7 +105,7 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
 {
     static const rb_u8 boot_offsets[] = {0, 1, 2, 6, 7, 8};
     rb_u8 sector[512];
-    rb_u16 i, b, count = s->bits == 16 ? 1 : sizeof(boot_offsets);
+    rb_u16 i, b, count = s->fat.bits == 16 ? 1 : sizeof(boot_offsets);
     for (i = 0; i < count; ++i) {
         s->error_lba = s->start + boot_offsets[i];
         if (read(s->error_lba, sector, 0)) { return RB_RS_FP_IO; }
@@ -143,7 +143,7 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
 
 void rb_install_target(const rb_install_snapshot *s)
 {
-    print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->bits);
+    print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->fat.bits);
     print(RB_RS_FP_VOLUME); rb_putc(' '); rb_install_hex(s->start, 8);
     print(" - "); rb_install_hex(s->end, 8); line("");
 }

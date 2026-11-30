@@ -21,10 +21,10 @@ static rb_u16 __cdecl read_primary(rb_u32 lba, rb_u8 *out, void *opaque)
     return rb_ata_copy_read(0, lba, out);
 }
 
-static const char *target_clear(void)
+static const char *check_target(void)
 {
-    const char *error = rb_install_empty_boot(&disk, rb_disk_read);
-    return error ? error : rb_install_empty_boot(&disk, read_primary);
+    const char *error = rb_install_check_target(&disk, rb_disk_read);
+    return error ? error : rb_install_check_target(&disk, read_primary);
 }
 
 static const char *inspect(rb_u16 *done)
@@ -94,7 +94,7 @@ rb_u16 __cdecl rb_install_view_run(rb_u16 drive)
     error = inspect(&done);
     if (error) { return blocked(error); }
     restore = done != 0;
-    if (!restore && (error = target_clear()) != 0) { return blocked(error); }
+    if (!restore && (error = check_target()) != 0) { return blocked(error); }
     device = disk.disk;
     for (i = 0; i < 3; ++i) { geometry[i] = disk.geometry[i]; }
     rb_ide_print_pair();
@@ -115,7 +115,7 @@ rb_u16 __cdecl rb_install_view_run(rb_u16 drive)
                 || !equal((const rb_u8 *)geometry, (const rb_u8 *)disk.geometry, sizeof(geometry))) {
             return blocked(RB_RS_IP_CHANGED);
         }
-        if (!restore && (error = target_clear()) != 0) { return blocked(error); }
+        if (!restore && (error = check_target()) != 0) { return blocked(error); }
         if (done == (restore ? 0 : STEPS)) { break; }
         step = restore ? done - 1 : done;
         t = write_order[step];

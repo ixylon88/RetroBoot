@@ -14,16 +14,17 @@ except ImportError:
 DISK_ID = 0x52424931
 DISK_UUID = '52429901-d413-4b6c-a399-000011111111'
 VIEW_SERIALS = ('VB52421001-11111111', 'VB52421002-22222222')
+TARGET_SERIALS = ('VB52421201-11111111', 'VB52421202-22222222')
 MEDIA_VOLUME_SECTORS = 2878  # Last two physical sectors are outside FAT12.
 MEDIA_BPB = b'RBMEDI01' + struct.pack('<HBHBHHBHHHII', 512, 1, 1, 2, 224,
                                         MEDIA_VOLUME_SECTORS, 0xf0, 9, 18, 2, 0, 0)
 
 
-def media_states():
+def media_states(*, formatted=False):
     _, admin, spans = layout(True)
     start, length = struct.unpack_from('<II', spans[0], 470)
     binding = dict(disk_id=DISK_ID, layout=layout_crc(spans), admin_start=admin['start_lba'],
-                   admin_sectors=admin['sectors'], media_id=bytes.fromhex('52424d45444941315242564945573101'))
+                   admin_sectors=admin['sectors'], media_id=b'RBMEDIA1RBVIEW1' + bytes([2 if formatted else 1]))
     entry = dict(install_id=0x5242493100000002, slot=2, type=0x0b, start=start, sectors=length)
     return tuple(state_record(**binding, generation=n, installations=[dict(entry, phase=n + 1)]) for n in (1, 2))
 
@@ -81,10 +82,18 @@ def write_visibility_reference(output):
         'static const rb_u16 write_order[] = {' + ','.join(map(str, indices)) + '};\n', encoding='ascii')
     (output / 'install_view_lbas.inc').write_text(
         'dd ' + ','.join(map(str, order)) + '\n', encoding='ascii')
-    prepared, handoff = media_states()
-    arrays = {'control_bpb': MEDIA_BPB, 'prepared': prepared, 'handoff': handoff}
+    # A control floppy for the formatted target has a different media ID, even
+    # though both kits use the same reference partition map and phase numbers.
+    def media_header(formatted):
+        prepared, handoff = media_states(formatted=formatted)
+        serials = TARGET_SERIALS if formatted else VIEW_SERIALS
+        records = {'prepared': prepared, 'handoff': handoff}
+        return (f'#define MEDIA_SERIAL "{serials[0]}"\n' +
+                ''.join('static const rb_u8 ' + key + '[] = {' + ','.join(map(str, data)) + '};\n'
+                        for key, data in records.items()))
+
     (output / 'install_media.h').write_text(
         f'#define MEDIA_STATE_A {MEDIA_VOLUME_SECTORS}UL\n'
-        f'#define MEDIA_SERIAL "{VIEW_SERIALS[0]}"\n' +
-        ''.join('static const rb_u8 ' + key + '[] = {' + ','.join(map(str, data)) + '};\n'
-                for key, data in arrays.items()), encoding='ascii')
+        'static const rb_u8 control_bpb[] = {' + ','.join(map(str, MEDIA_BPB)) + '};\n'
+        '#ifdef RB_INSTALL_FORMATTED\n' + media_header(True) + '#else\n' + media_header(False) + '#endif\n',
+        encoding='ascii')

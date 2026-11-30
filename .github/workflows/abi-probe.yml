@@ -44,6 +44,15 @@ jobs:
           path: build/install-media/RetroBoot-Startmedium.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Prepare the isolated FAT32 target and verify the DOS drive letter
+        run: python3 tools/test_install_target.py
+      - name: Upload the prepared OSR2 setup target
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-osr2-setup-target
+          path: build/install-target/RetroBoot-OSR2-Setupziel.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload the bilingual setup visibility kit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

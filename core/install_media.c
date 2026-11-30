@@ -62,8 +62,8 @@ static const char *inspect_target(void)
             return RB_RS_IM_VIEW;
         }
     }
-    error = rb_install_empty_boot(&disk, rb_disk_read);
-    return error ? error : rb_install_empty_boot(&disk, primary_read);
+    error = rb_install_check_target(&disk, rb_disk_read);
+    return error ? error : rb_install_check_target(&disk, primary_read);
 }
 
 /* The private A/B sectors are outside the declared FAT12 volume. A is the
@@ -91,16 +91,27 @@ rb_u16 __cdecl rb_install_media_run(rb_u16 drive)
     int pending;
     const char *error;
     disk.error_lba = RB_INSTALL_NO_LBA;
+#ifdef RB_INSTALL_FORMATTED
+    line(RB_RS_IT_TITLE);
+#else
     line(RB_RS_IM_TITLE);
+#endif
     print(rb_install_systems[OSR2]); line("  P2");
     error = phase(&drive, &pending);
     if (error) { return blocked(error); }
     if (pending) { line("RB MEDIA HANDOFF PENDING"); }
+#ifdef RB_INSTALL_FORMATTED
+    line(RB_RS_IT_CHECK);
+#endif
     error = inspect_target();
     if (error) { return blocked(error); }
+#ifdef RB_INSTALL_FORMATTED
+    line(RB_RS_IT_READY);
+#else
     line(RB_RS_FR_SOURCE " " MEDIA_SERIAL);
     rb_install_target(&disk);
     line(RB_RS_IM_ACTIVE);
+#endif
     if (pending) { line(RB_RS_IM_PENDING); return 0; }
     device = disk.disk;
     for (i = 0; i < 3; ++i) { geometry[i] = disk.geometry[i]; }
@@ -120,6 +131,10 @@ rb_u16 __cdecl rb_install_media_run(rb_u16 drive)
             || phase(&drive, &pending) || !pending) { return blocked(RB_RS_IM_WRITE); }
     line("RB MEDIA HANDOFF ARMED");
     line(RB_RS_IM_REBOOT);
+#ifdef RB_INSTALL_FORMATTED
+    line(RB_RS_IT_STOP);
+#else
     line(RB_RS_IM_STOP);
+#endif
     return 0;
 }

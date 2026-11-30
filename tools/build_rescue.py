@@ -100,7 +100,7 @@ def fat12_set(fat,cluster,value):
     pair=(pair&0x000F)|(value<<4) if cluster&1 else (pair&0xF000)|value
     struct.pack_into('<H',fat,at,pair)
 
-def make_image(boot,payload,*,media_control=False):
+def make_image(boot,payload,*,media_control=False,formatted=False):
     inspect_payload(payload)
     if struct.unpack_from('<I',payload,12)[0]!=zlib.crc32(payload[32:]):raise ValueError('Unsealed rescue payload')
     total = MEDIA_VOLUME_SECTORS if media_control else 2880
@@ -120,7 +120,7 @@ def make_image(boot,payload,*,media_control=False):
     if media_control:
         if boot[3:36] != MEDIA_BPB or any(image[total * 512:]):
             raise ValueError('Invalid handoff control floppy')
-        image[total * 512:] = media_states()[0] * 2
+        image[total * 512:] = media_states(formatted=formatted)[0] * 2
     return bytes(image)
 
 
@@ -218,7 +218,9 @@ def build(kind='rescue',language='en'):
             ('journal','core/journal.c'),('dos-scope','core/dos_scope.c'),
             ('fat-plan-core','core/fat_plan.c'),('fat-plan-ui','core/fat_plan_ui.c'),('fat-plan-tests','tests/format/plan.c'),
             ('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
-            ('install-media-ui','core/install_media.c'),
+            ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
+            ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
+            ('fat-image','core/fat_image.c'),
             ('ide-pair','core/ide_pair.c'),('install-plan-ui','core/install_plan.c'),('fat-review','core/fat_review.c'),('fat-format-ui','core/fat_format.c'),
             ('backup-store','core/backup_store.c'),('mbr-restore-ui','core/mbr_restore.c'),
             ('backup-disk-ui','core/backup_disk.c'),('backup-verify','core/backup_verify.c'),('backup-verify-tests','tests/backup/verify.c'),
@@ -233,7 +235,8 @@ def build(kind='rescue',language='en'):
             ('saved-state','core/state.c'),('saved-record-io','core/record_io.c'),('saved-volume','core/volume.c')):
         # These modules share one 16-bit segment with the backup and journal proofs.
         size_flags = ['-os'] if name in ('backup-target','dos-scope','journal-recovery-ui','profile-recovery-ui') else []
-        run(wcc,'-q','-3','-ms',*size_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
+        target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
+        run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
             '-fo='+str(destination/(name+'.obj')),source)
     for name,source in (('ui','bios/ui.asm'),('disk','bios/disk.asm'),('probe','bios/rescue.asm'),('abi','runtime/abi.asm'),('arith','runtime/arith.asm'),('end','runtime/end.asm')):
         obj=destination/(name+'.obj');run(nasm,'-Werror','-f','obj','-I','./',source,'-o',obj);objects.append(obj)
@@ -261,12 +264,15 @@ def build(kind='rescue',language='en'):
     def remember(path):artifacts[path.name]=dict(bytes=path.stat().st_size,sha256=sha256(path))
     run(nasm,'-Werror','-f','obj','-DRB_BACKUP_DISK=1','-DRB_RESTORE_JOURNAL=1','bios/ata.asm','-o',destination/'journal-ata.obj')
     def floppy(name,payload):
-        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view') else []
-        if name == 'install-media':
+        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view') else []
+        media_control = name in ('install-media', 'install-target')
+        if media_control:
             flags = ['-DRB_MEDIA_CONTROL=1']
         boot=destination/(name+'-boot.bin');run(nasm,'-Werror','-f','bin','-I','./','-DRB_RESCUE_BYTES='+str(len(payload)),
             '-DRB_RESCUE_CRC='+str(zlib.crc32(payload)),*flags,'boot/rescue.asm','-o',boot)
-        image=destination/(name+'.img');image.write_bytes(make_image(boot.read_bytes(),payload,media_control=name=='install-media'));remember(boot);remember(image)
+        image=destination/(name+'.img')
+        image.write_bytes(make_image(boot.read_bytes(),payload,media_control=media_control,formatted=name=='install-target'))
+        remember(boot);remember(image)
     for name,defines in (('retroboot-rescue',[]),('rescue-bss-fault',['-DRB_RESCUE_BAD_BSS=1']),
             ('rescue-model',['-DRB_RESCUE_MODEL=1']),('backup-model',['-DRB_RESCUE_BACKUP_MODEL=1']),
             ('backup-encode-model',['-DRB_RESCUE_ENCODE_MODEL=1']),
@@ -277,7 +283,8 @@ def build(kind='rescue',language='en'):
             ('journal-recovery',['-DRB_RESCUE_JOURNAL_RECOVERY=1']),
             ('profile-recovery',['-DRB_RESCUE_PROFILE_RECOVERY=1']),('fat-plan',['-DRB_RESCUE_FAT_PLAN=1']),
             ('install-plan',['-DRB_RESCUE_INSTALL_PLAN=1']),('install-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
-            ('install-media',['-DRB_RESCUE_INSTALL_MEDIA=1']),
+            ('install-media',['-DRB_RESCUE_INSTALL_MEDIA=1']),('install-target',['-DRB_RESCUE_INSTALL_MEDIA=1']),
+            ('install-target-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
             ('fat16-format',['-DRB_RESCUE_FAT16_FORMAT=1']),('fat32-format',['-DRB_RESCUE_FAT32_FORMAT=1']),
             ('mbr-provenance-model',['-DRB_RESCUE_PROVENANCE_MODEL=1']),
             ('mbr-restart',['-DRB_RESCUE_RESTART=1']),
@@ -343,16 +350,18 @@ def build(kind='rescue',language='en'):
                 'saved-state', 'saved-record-io', 'saved-volume')]
         if name == 'install-plan':
             extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
-        if name == 'install-view':
-            extra = [destination / (n + '.obj') for n in ('install-view-ui', 'install-layout', 'fat-plan-core',
+        if name in ('install-view', 'install-target-view'):
+            extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]
-        if name == 'install-media':
-            extra = [destination / (n + '.obj') for n in ('install-media-ui', 'install-layout', 'fat-plan-core',
+        if name in ('install-media', 'install-target'):
+            extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'fat-copy-identity', 'fat-copy-io', 'media-devices', 'floppy', 'media-state-write')]
+        if name in ('install-target-view', 'install-target'):
+            extra.extend(destination / (n + '.obj') for n in ('install-fat32', 'fat-image'))
         if name in ('fat-plan', 'fat16-format', 'fat32-format'):
             ui, io = ('fat-plan-ui', 'fat-copy-io') if name == 'fat-plan' else ('fat-format-ui', 'fat-write-io')
             extra = [destination / (n + '.obj') for n in (ui, io, 'fat-plan-core', 'geometry', 'saved-volume',
-                'fat-review', 'ide-pair', 'fat-copy-identity', 'fingerprint', 'floppy')]
+                'fat-review', 'fat-image', 'ide-pair', 'fat-copy-identity', 'fingerprint', 'floppy')]
         if name in ('mbr-restore', 'journal-recovery', 'profile-recovery'):
             adapter = ('mbr-restore-ui', 'restore-ata') if name == 'mbr-restore' else (name + '-ui', 'journal-ata', 'journal', 'dos-scope')
             extra = [destination / (n + '.obj') for n in (
@@ -381,7 +390,7 @@ def build(kind='rescue',language='en'):
         memory[name]=dict(header=header,segments=inspect_map(mapfile,header),symbols=symbols,
             headroom_bytes=check_headroom(header))
         remember(binary);floppy(name,data)
-    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img'):
+    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img'):
         template = destination / name
         template.write_bytes(allocate_profile(template.read_bytes(), fat12_set))
         remember(template)

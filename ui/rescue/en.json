@@ -293,5 +293,13 @@
   "IM_STOP": "Stop at the DOS prompt or the first setup screen.",
   "IM_DOS_TITLE": "RetroBoot external media test under FreeDOS",
   "IM_DOS_OK": "FreeDOS booted from A:. P2 is active on the only hard disk.",
-  "IM_DOS_BAD": "Unexpected boot drive, hard disk count or P2 partition view."
+  "IM_DOS_BAD": "Unexpected boot drive, hard disk count or P2 partition view.",
+  "IT_TITLE": "RetroBoot handoff for the FAT32 setup target",
+  "IT_CHECK": "Checking the FAT32 target on P2.",
+  "IT_READY": "P2 is ready as an empty FAT32 volume for Windows 95 OSR2.",
+  "IT_STOP": "At the DOS prompt, check the C: volume serial and list Setup on the CD.",
+  "IT_FOREIGN": "P2 does not match a freshly formatted RetroBoot FAT32 target.",
+  "IT_DOS_TITLE": "RetroBoot DOS drive check",
+  "IT_DOS_OK": "C: is the prepared, empty FAT32 volume on P2.",
+  "IT_DOS_BAD": "Drive C:, volume serial, root directory or P2 view does not match."
 }

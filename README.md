@@ -60,6 +60,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [Read-only DOS and Windows installation target planner](docs/InstallationPlan.md)
 - [Apply and restore the Windows 95 OSR2 setup view on P2](docs/InstallationView.md)
 - [Cold-boot external installation media with P2 isolated](docs/InstallationMedia.md)
+- [Verify the prepared OSR2 FAT32 target as C: under DOS](docs/InstallationTarget.md)
 - [Saved project state and resumption](docs/Arbeitsstand.md)
 - [Windows/Linux CI explained](docs/CI.md)
 - [All documents and archived drafts](docs/README.md)
