@@ -147,6 +147,12 @@ install-media-test: iso-deps
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_install_media.py
 
+.PHONY: install-target-test
+install-target-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_install_target.py
+
 rescue:
 	$(PYTHON) tools/build_rescue.py --language $(RB_LANGUAGE)
 

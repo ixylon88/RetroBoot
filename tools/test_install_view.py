@@ -28,7 +28,7 @@ ORDER = (10474380, 11647125, 0)
 CHANGES = HIDE_P1 + SHOW_P2 + HIDE_SHARED
 
 
-def package(work, artifacts):
+def reference_pair(work, uuids, serials):
     plan = load_plan(ROOT / 'profiles/rb-8g-chs255.json')
     size, extents = fixture_extents(plan)
     for lba, sector in visibility_tables().items():
@@ -36,10 +36,15 @@ def package(work, artifacts):
     raw, vdi = work / 'original.raw', work / 'base.vdi'
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
-    media = enrolled_vdis(work, vdi, size // SECTOR, (SYSTEM, BACKUP), UUIDS, SERIALS)
+    media = enrolled_vdis(work, vdi, size // SECTOR, (SYSTEM, BACKUP), uuids, serials)
+    return raw, extents, media
+
+
+def package(work, artifacts):
+    raw, extents, media = reference_pair(work, UUIDS, SERIALS)
     for lang, folder in LANGUAGES.items():
         media[folder + '/' + FLOPPY] = paired_floppy((artifacts[lang][0] / FLOPPY).read_bytes(),
-                                                    SERIALS, size // SECTOR)
+                                                    SERIALS, raw.stat().st_size // SECTOR)
     media['README.md'] = (ROOT / 'docs/InstallationView.md').read_bytes()
     kit, shipped = work / KIT, work / 'delivered'
     with zipfile.ZipFile(kit, 'x') as archive:

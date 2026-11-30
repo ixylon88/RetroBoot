@@ -24,6 +24,35 @@ KIT = 'RetroBoot-Startmedium.zip'
 CONTROL, DOS, CD = 'install-media.img', 'medientest.img', 'medientest.iso'
 
 
+def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None):
+    ui = load_catalog(lang)
+    prefix = 'IM' if volume_serial is None else 'IT'
+    lines = {name: ui[prefix + suffix] for name, suffix in
+             (('title', '_DOS_TITLE'), ('observed', '_DOS_OK'), ('unexpected', '_DOS_BAD'))}
+    (work / 'media_guest_text.inc').write_text(
+        ''.join(label + ' db ' + ','.join(map(str, value.encode('cp437'))) + ',13,10,0\n'
+                for label, value in lines.items()), encoding='ascii')
+    probe = work / 'RBMEDIA.COM'
+    flags = [] if volume_serial is None else [f'-DRB_TARGET_SERIAL={volume_serial}']
+    subprocess.run([nasm, *flags, '-Werror', '-f', 'bin', ROOT / 'tests/format/media_guest.asm',
+                    '-o', probe], cwd=work, check=True)
+    files = {b'KERNEL  SYS': kernel, b'FDCONFIGSYS': b'SHELL=A:\\RBMEDIA.COM\r\n',
+             b'RBMEDIA COM': probe.read_bytes()}
+    return boot_floppy(boot, files)
+
+
+def write_kit(work, filename, members):
+    kit, shipped = work / filename, work / 'delivered'
+    with zipfile.ZipFile(kit, 'x') as archive:
+        for name, data in members.items():
+            archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(kit) as archive:
+        archive.extractall(shipped)
+    if any((shipped / name).read_bytes() != data for name, data in members.items()):
+        raise ValueError('Kit member differs')
+    return kit, shipped
+
+
 def package(work):
     view = work / 'view'
     view.mkdir()
@@ -34,16 +63,7 @@ def package(work):
     controls = builds('install-media')
     members.update({name: (earlier / name).read_bytes() for name in (SYSTEM, BACKUP)})
     for lang, folder in LANGUAGES.items():
-        ui = load_catalog(lang)
-        lines = {'title': ui['IM_DOS_TITLE'], 'observed': ui['IM_DOS_OK'], 'unexpected': ui['IM_DOS_BAD']}
-        (work / 'media_guest_text.inc').write_text(
-            ''.join(label + ' db ' + ','.join(map(str, value.encode('cp437'))) + ',13,10,0\n'
-                    for label, value in lines.items()), encoding='ascii')
-        probe = work / 'RBMEDIA.COM'
-        subprocess.run([nasm, '-Werror', '-f', 'bin', ROOT / 'tests/format/media_guest.asm',
-                        '-o', probe], cwd=work, check=True)
-        medium = boot_floppy(boot, {b'KERNEL  SYS': kernel, b'FDCONFIGSYS': b'SHELL=A:\\RBMEDIA.COM\r\n',
-                                    b'RBMEDIA COM': probe.read_bytes()})
+        medium = probe_floppy(work, nasm, boot, kernel, lang)
         members[f'{folder}/{CONTROL}'] = (controls[lang][0] / CONTROL).read_bytes()
         members[f'{folder}/{VIEW}'] = (earlier / folder / VIEW).read_bytes()
         members[f'{folder}/{DOS}'] = medium
@@ -51,20 +71,13 @@ def package(work):
             medium, volume_id='RB_MEDIA_TEST', application='RETROBOOT FREEDOS MEDIA TEST',
             image_path='/MEDIA.IMG;1', readme_text=b'RetroBoot external media test. See README.md in the kit.\r\n')
     members['README.md'] = (ROOT / 'docs/InstallationMedia.md').read_bytes()
-    kit, shipped = work / KIT, work / 'delivered'
-    with zipfile.ZipFile(kit, 'x') as archive:
-        for name, data in members.items():
-            archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
-    with zipfile.ZipFile(kit) as archive:
-        archive.extractall(shipped)
-    if any((shipped / name).read_bytes() != data for name, data in members.items()):
-        raise ValueError('Kit member differs')
+    kit, shipped = write_kit(work, KIT, members)
     return kit, shipped, raw
 
 
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
-         swap_at=None, before_key=None, secondary_readback=None):
+         swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -75,7 +88,7 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
             '-global', 'isa-debugcon.iobase=0xe9', '-debugcon', 'file:' + str(log),
             '-trace', f'enable=blk_co_pwritev,file={trace}',
             '-boot', 'a' if floppy else 'd', '-no-reboot']
-    for device, path, ident, pos in [('target', disk, serial, (0, 0)), ('backup', extra, SERIALS[1], extra_pos)]:
+    for device, path, ident, pos in [('target', disk, serial, (0, 0)), ('backup', extra, extra_serial, extra_pos)]:
         if path:
             fmt = 'vdi' if path.suffix == '.vdi' else 'raw'
             args += ['-drive', f'file={path},if=none,format={fmt},id={device},cache=writethrough',
@@ -98,14 +111,14 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
         try:
             q = Qmp(proc)
             for prompt, key in keys:
-                wait_marker(proc, log, prompt + '\n', encoding='cp437')
+                wait_marker(proc, log, prompt + '\n', timeout=timeout, encoding='cp437')
                 if before_key:
                     before_key(q, prompt)
                 if swap_at and prompt == swap_at[0]:
                     q.call('blockdev-change-medium', {'device': 'floppy', 'filename': str(swap_at[1]),
                            'format': 'raw', 'read-only-mode': 'read-write'})
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 30})
-            wait_marker(proc, log, expected[-1] + '\n', timeout=30, encoding='cp437')
+            wait_marker(proc, log, expected[-1] + '\n', timeout=timeout, encoding='cp437')
             q.call('stop')
             q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
             screen = '\n'.join(screen_rows(vga.read_bytes()))

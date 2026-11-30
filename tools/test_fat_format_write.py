@@ -97,12 +97,12 @@ def formatted_fat16(ref):
     return dict(zip(ref.order, (fat, bytes(SECTOR), fat, bytes(boot)), strict=True))
 
 
-def formatted_fat32(ref):
+def formatted_fat32(ref, disk_id=0x52425431):
     boot, info, fat, third = (bytearray(SECTOR) for _ in range(4))
     struct.pack_into('<3s8sHBHBHHBHHHII', boot, 0, b'\xeb\x58\x90', b'RETROBT1',
                      512, 8, 32, 2, 0, 0, 0xf8, 0, 63, 255, ref.start, ref.length)
     struct.pack_into('<IHHIHH', boot, 36, 3075, 0, 0, 2, 1, 6)
-    struct.pack_into('<BBBI11s8s', boot, 64, 0x80, 0, 0x29, 0x52425431 ^ ref.start,
+    struct.pack_into('<BBBI11s8s', boot, 64, 0x80, 0, 0x29, disk_id ^ ref.start,
                      b'NO NAME    ', b'FAT32   ')
     boot[90:94] = b'\xcd\x18\xeb\xfe'
     boot[510:] = third[510:] = b'\x55\xaa'

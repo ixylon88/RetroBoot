@@ -45,74 +45,6 @@ static int valid_ticket(void)
         && ticket.metadata - 1 <= 0x0fffffffUL - ticket.start;
 }
 
-static void put16(rb_u8 *out, rb_u16 v)
-{
-    out[0] = (rb_u8)v; out[1] = (rb_u8)(v >> 8);
-}
-
-static void put32(rb_u8 *out, rb_u32 v)
-{
-    put16(out, (rb_u16)v); put16(out + 2, (rb_u16)(v >> 16));
-}
-
-static void field(rb_u8 *out, const char *s)
-{
-    while (*s) { *out++ = (rb_u8)*s++; }
-}
-
-static void boot_sector(void)
-{
-    rb_u16 drive_field, stub;
-    desired[0] = 0xeb; desired[2] = 0x90;
-    field(desired + 3, "RETROBT1"); put16(desired + 11, 512);
-    desired[13] = (rb_u8)ticket.spc; put16(desired + 14, view.plan.reserved);
-    desired[16] = 2; desired[21] = 0xf8;
-    put16(desired + 24, ticket.spt); put16(desired + 26, ticket.heads);
-    put32(desired + 28, ticket.start);
-    if (bits == 16) {
-        put16(desired + 17, 512);
-        if (ticket.length <= 65535UL) { put16(desired + 19, (rb_u16)ticket.length); }
-        else { put32(desired + 32, ticket.length); }
-        put16(desired + 22, (rb_u16)view.plan.sectors_per_fat);
-        drive_field = 36;
-    } else {
-        put32(desired + 32, ticket.length); put32(desired + 36, view.plan.sectors_per_fat);
-        put32(desired + 44, 2); /* root cluster */
-        put16(desired + 48, 1); put16(desired + 50, 6);
-        drive_field = 64;
-    }
-    desired[drive_field] = 0x80; desired[drive_field + 2] = 0x29;
-    put32(desired + drive_field + 3, ticket.disk_id ^ ticket.start);
-    field(desired + drive_field + 7, "NO NAME    ");
-    field(desired + drive_field + 18, bits == 16 ? "FAT16   " : "FAT32   ");
-    stub = drive_field + 26;
-    desired[1] = (rb_u8)(stub - 2);
-    desired[stub] = 0xcd; desired[stub + 1] = 0x18; /* BIOS next boot device */
-    desired[stub + 2] = 0xeb; desired[stub + 3] = 0xfe;
-    put16(desired + 510, 0xaa55);
-}
-
-static void render(rb_u32 lba)
-{
-    rb_u32 offset = lba - ticket.start;
-    clear(desired, 512);
-    if (!offset || (bits == 32 && offset == 6)) {
-        boot_sector();
-    } else if (lba == view.plan.fat1 || lba == view.plan.fat2) {
-        if (bits == 16) { put32(desired, 0xfffffff8UL); }
-        else {
-            put32(desired, 0x0ffffff8UL); put32(desired + 4, 0x0fffffffUL);
-            put32(desired + 8, 0x0fffffffUL); /* cluster 2 belongs to the empty root */
-        }
-    } else if (bits == 32 && (offset == 1 || offset == 7)) {
-        put32(desired, 0x41615252UL); put32(desired + 484, 0x61417272UL);
-        put32(desired + 488, view.plan.clusters - 1); put32(desired + 492, 3);
-        put32(desired + 508, 0xaa550000UL);
-    } else if (bits == 32 && (offset == 2 || offset == 8)) {
-        put16(desired + 510, 0xaa55); /* third sector of each FAT32 boot record */
-    }
-}
-
 static const char *tables(rb_u32 digest[2])
 {
     rb_format_comparison check;
@@ -150,7 +82,7 @@ static const char *read_pair(rb_u32 lba)
     if (bits == 32 && lba == ticket.start + 6 && !equal(original, zero, 512)) {
         return RB_RS_FW32_EXISTING;
     }
-    render(lba);
+    rb_fat_empty_sector(desired, &view.plan, ticket.start, ticket.length, ticket.disk_id, view.geometry, lba);
     return 0;
 }
 

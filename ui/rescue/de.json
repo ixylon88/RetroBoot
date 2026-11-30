@@ -293,5 +293,13 @@
   "IM_STOP": "Bis zur DOS-Eingabe oder ersten Setup-Seite starten. Dort anhalten.",
   "IM_DOS_TITLE": "RetroBoot Medienprobe unter FreeDOS",
   "IM_DOS_OK": "FreeDOS von A: gestartet. Auf der einzigen Festplatte ist P2 aktiv.",
-  "IM_DOS_BAD": "Startlaufwerk, Festplattenanzahl oder P2-Sicht stimmt nicht."
+  "IM_DOS_BAD": "Startlaufwerk, Festplattenanzahl oder P2-Sicht stimmt nicht.",
+  "IT_TITLE": "RetroBoot Startfreigabe für das FAT32-Setupziel",
+  "IT_CHECK": "Das FAT32-Ziel auf P2 wird geprüft.",
+  "IT_READY": "P2 ist als leeres FAT32-Volume für Windows 95 OSR2 bereit.",
+  "IT_STOP": "Unter DOS die Nummer von C: und die Setup-Datei auf CD prüfen.",
+  "IT_FOREIGN": "P2 stimmt nicht mit dem erwarteten leeren FAT32-Volume überein.",
+  "IT_DOS_TITLE": "RetroBoot Laufwerksprüfung unter DOS",
+  "IT_DOS_OK": "C: ist das vorbereitete, leere FAT32-Volume auf P2.",
+  "IT_DOS_BAD": "Laufwerk C:, Datenträgerkennung, Stammverzeichnis oder P2-Sicht weicht ab."
 }

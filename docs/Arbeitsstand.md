@@ -138,8 +138,15 @@ On 28 November the VirtualBox screenshots show the six-byte switch at
 
 The [external-media kit](InstallationMedia.md) records the OSR2/P2 handoff on
 its control floppy after the backup disk has been detached. The FreeDOS probe
-exercises both BIOS cold-boot routes. Original OSR2 startup, installation on
-a prepared filesystem and tracking setup reboots remain open under #51.
+exercises both BIOS cold-boot routes. On 29 November the original DOS startup
+reached the A: prompt with MSCDEX assigning D: to the optical drive. The same
+VirtualBox run completed the P2 handoff and restored the partition view.
+[Manual evidence for PR #101](https://github.com/ixylon88/RetroBoot/pull/101)
+
+The [formatted OSR2 target](InstallationTarget.md) brings the FAT32 formatter
+and the installer visibility writer together. The resulting disk can be tested
+under DOS as C: with volume serial `5272-42F5`. Executing Windows Setup and
+following its reboots remain open under #51.
 
 ## Original DOS boot and recovery milestones
 

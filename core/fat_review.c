@@ -46,11 +46,6 @@ const char *rb_format_check_tables(const observation *v, rb_format_comparison *r
     return 0;
 }
 
-rb_u32 rb_fat_metadata_last(const rb_fat_plan *plan)
-{
-    return plan->bits == 16 ? plan->data - 1 : plan->root + (plan->spc - 1);
-}
-
 const char *rb_format_compare(const observation *v, rb_format_comparison *r)
 {
     const rb_fat_plan *f = &v->plan;
