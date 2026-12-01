@@ -1,0 +1,19 @@
+{
+  "DU_TITLE": "RetroBoot - MS-DOS 6.22 on P1 / Windows 95 OSR2 on P2",
+  "DU_REQUEST": "Insert the verified MBR rescue floppy. Enter reads the backup.",
+  "DU_DOS": "Windows 95 is active. D selects MS-DOS on P1. Esc exits.",
+  "DU_CONFIRM": "1 writes FAT16 on P1 (C:) and hides Windows on P2. Esc exits.",
+  "DU_RESELECT": "DOS system files on P1 verified. 1 switches to DOS. Esc exits.",
+  "DU_SCAN": "Checking all of P1 for existing data. This may take several minutes.",
+  "DU_SETUP": "P1 is ready. Restart with the first MS-DOS Setup floppy.",
+  "DU_READY": "DOS is active. Eject the floppy and boot from the hard disk.",
+  "DU_WINDOWS": "W selects the saved Windows start on P2. Esc exits.",
+  "DU_UNDO": "2 restores the original Windows MBR. Esc exits.",
+  "DU_RESTORED": "Windows 95 is active. Eject the floppy and boot from the hard disk.",
+  "DU_PARTIAL": "An interrupted switch was found. Restore the Windows start.",
+  "DU_OCCUPIED": "Other data found on P1. Preparation stopped.",
+  "DU_VOLUME": "P1 does not have a matching DOS FAT16 boot sector.",
+  "DU_FILES": "The three DOS system files or their FAT chains are invalid.",
+  "DU_BACKUP": "The verified MBR rescue floppy for this installation is required.",
+  "DU_NATIVE": "Restore the saved original Windows MBR before preparing P1."
+}

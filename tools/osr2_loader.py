@@ -13,19 +13,29 @@ except ImportError:
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
 
 
-def hdd_messages(language):
+def messages_for(language, directory, prefix, keys):
     if language not in LANGUAGES:
         raise ValueError('Unsupported HDD menu language')
-    path = ROOT / 'ui/osr2' / (language + '.json')
+    path = ROOT / 'ui' / directory / (language + '.json')
     strings = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
-    keys = ('TITLE', 'REQUEST', 'RETURN', 'CONFIRM', 'SCAN', 'WRITING', 'DONE', 'ROLLBACK', 'UNDO',
-            'UNDONE', 'OCCUPIED', 'SOURCE', 'BACKUP', 'FOREIGN', 'MENU', 'START', 'INTERRUPTED')
-    if set(strings) != {'HD_' + key for key in keys}:
+    if set(strings) != {prefix + key for key in keys}:
         raise ValueError('Unexpected HDD text keys')
     for key, value in strings.items():
         if not isinstance(value, str) or not 1 <= len(value.encode('cp437')) <= 74 or not value.isprintable():
             raise ValueError('Invalid HDD text: ' + key)
     return strings
+
+
+def hdd_messages(language):
+    return messages_for(language, 'osr2', 'HD_', (
+        'TITLE', 'REQUEST', 'RETURN', 'CONFIRM', 'SCAN', 'WRITING', 'DONE', 'ROLLBACK', 'UNDO',
+        'UNDONE', 'OCCUPIED', 'SOURCE', 'BACKUP', 'FOREIGN', 'MENU', 'START', 'INTERRUPTED'))
+
+
+def dual_messages(language):
+    return messages_for(language, 'dual', 'DU_', (
+        'TITLE', 'REQUEST', 'DOS', 'CONFIRM', 'RESELECT', 'SCAN', 'SETUP', 'READY', 'WINDOWS',
+        'UNDO', 'RESTORED', 'PARTIAL', 'OCCUPIED', 'VOLUME', 'FILES', 'BACKUP', 'NATIVE'))
 
 
 def byte_array(name, data):
@@ -88,9 +98,9 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
         run(nasm, '-Werror', '-f', fmt, '-I', './', *flags, source, '-o', path)
         return path
 
-    def compile_c(name, source):
+    def compile_c(name, source, *flags):
         run(wcc, '-q', '-3', '-ms', '-ecc', '-s', '-zl', '-zld', '-w4', '-wx',
-            '-i=include', '-i=' + str(dest), '-fo=' + str(dest / (name + '.obj')), source)
+            '-i=include', '-i=' + str(dest), *flags, '-fo=' + str(dest / (name + '.obj')), source)
 
     common = ['installed-proof', 'installed-saved', 'installed-fat', 'install-layout', 'install-device',
               'fat-plan-core', 'geometry', 'fat-copy-identity', 'media-devices', 'saved-volume',
@@ -143,4 +153,34 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
                     f'-DRB_RESCUE_CRC={zlib.crc32(installer)}', f'-DRB_HDD_INSTALL_SECTORS={total}', fmt='bin')
     image = dest / 'osr2-install.img'
     image.write_bytes(make_image(boot.read_bytes(), installer, control=(bpb, [data for _, data in static])))
-    return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin']
+    (dest / 'dual_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in dual_messages(language).items()), encoding='ascii')
+    p1 = json.loads((ROOT / 'profiles/rb-8g-chs255.json').read_text())['primary'][0]
+    first, length = p1['start_lba'], p1['sectors']
+    mirror = first + 1 + p1['fat']['sectors_per_fat']
+    if p1['id'] != 'P1' or p1['type'] != 6 or p1['fat']['bits'] != 16 or not first + 9 < mirror < first + length:
+        raise ValueError('Unsupported DOS primary')
+    allowlist = [first + 1, first + 9, mirror, first, 0]
+    (dest / 'dual_layout.h').write_text(
+        f'#define DU_P1_START {first}UL\n#define DU_P1_COUNT {length}UL\n'
+        + 'static const rb_u32 dual_lbas[] = {' + ', '.join(map(str, allowlist)) + '};\n')
+    (dest / 'dual_lbas.inc').write_text('dd ' + ','.join(map(str, allowlist)) + '\n')
+    assemble('dual-writer', 'bios/ata.asm', '-I', str(dest) + '/',
+             '-DRB_DOS_P1_SETUP=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    assemble('dual-start', 'core/rescue_start.asm', '-DRB_RESCUE_DOS_P1=1')
+    compile_c('dual-layout', 'core/install_layout.c', '-dRB_DUAL_TABLES=1')
+    compile_c('dual-proof', 'core/installed_proof.c', '-dRB_DUAL_TABLES=1')
+    compile_c('dual-fat16', 'core/installed_fat.c', '-dRB_INSTALLED_FAT16=1')
+    compile_c('dual-view', 'core/dual_view.c')
+    compile_c('dual-setup', 'core/dual_setup.c')
+    observers = {'install-layout': 'dual-layout', 'installed-proof': 'dual-proof'}
+    program = link('dos-p1', ['dual-start', 'runtime', 'dual-setup', 'dual-view', 'dual-fat16',
+                              *(observers.get(obj, obj) for obj in common), 'fat-image',
+                              'osr2-zero', 'dual-writer'], seal_payload)
+    dual_boot = assemble('dos-p1-boot', 'boot/rescue.asm', '-DRB_DOS_P1_SETUP=1',
+                         f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
+    dual_image = dest / 'dos-p1.img'
+    dual_image.write_bytes(make_image(dual_boot.read_bytes(), program))
+    return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
+            dual_image, dual_boot, dest / 'dos-p1.bin']

@@ -28,10 +28,19 @@ relocated:
     loop .find
     jmp failed
 .found:
+%ifdef RB_DUAL_PRIMARY
+    cmp byte [si+4], 6
+    jne .p2
+    cmp dword [si+8], 63
+    jne failed
+    jmp .load
+.p2:
+%endif
     cmp byte [si+4], 0x0b
     jne failed
     cmp dword [si+8], 3148740
     jne failed
+.load:
     mov bx, 0x7c00
     mov dh, [si+1]
     mov cx, [si+2]

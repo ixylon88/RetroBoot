@@ -1,0 +1,94 @@
+/* Only the P1/P2 flags and type bytes may differ from the enrolled OSR2 map. */
+#include "dual_view.h"
+#include "mbr_compare.h"
+#include "rescue_text.h"
+#include "dual_text.h"
+
+rb_u16 __cdecl rb_ata_install_write(rb_u16 step, const rb_u8 *sector);
+rb_u16 __cdecl rb_zero_span(rb_u32 first, rb_u16 count);
+static rb_u8 readback[512];
+static rb_dual_disk *observing;
+
+rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
+{
+    rb_dual_disk *d = observing;
+    rb_u16 i;
+    (void)opaque;
+    if (!d || rb_installed_read(lba, readback, &d->target.disk)) { return 1; }
+    rb_copy_bytes(out, readback, 512);
+    if (lba != 0) { return 0; }
+    if (d->captured) {
+        if (!equal(out, d->live, 512)) { d->error = RB_RS_IP_CHANGED; return 1; }
+    } else {
+        rb_copy_bytes(d->live, out, 512);
+        d->captured = 1;
+        for (i = 440; i < 512; ++i) {
+            if (out[i] != d->saved.mbr[i] && out[i] != d->dos[i]) {
+                d->error = RB_RS_MR_TAIL; return 1;
+            }
+        }
+        if (equal(out + 440, d->saved.mbr + 440, 72)) { d->view = RB_DUAL_WINDOWS; }
+        else if (equal(out + 440, d->dos + 440, 72)) { d->view = RB_DUAL_DOS; }
+        else { d->view = RB_DUAL_PARTIAL; }
+    }
+    /* This is a read-only reference view for the existing P2 proof. The live
+       sector is retained separately for the next compare-before-write. */
+    rb_copy_bytes(out, d->saved.mbr, 512);
+    return 0;
+}
+
+const char *rb_dual_observe(rb_dual_disk *d)
+{
+    const char *error;
+    d->captured = 0;
+    d->error = 0;
+    observing = d;
+    error = rb_saved_check(&d->target, d->saved.mbr, d->saved.proof);
+    observing = 0;
+    if (error) { return d->error ? d->error : error; }
+    return 0;
+}
+
+const char *rb_dual_open(rb_dual_disk *d)
+{
+    const char *error;
+    if (!rb_installed_bound(d->saved.proof)) { return RB_RS_DU_BACKUP; }
+    rb_copy_bytes(d->dos, d->saved.mbr, 512);
+    d->dos[446] = 0x80; d->dos[450] = 0x06;
+    d->dos[462] = 0; d->dos[466] = 0x1b;
+    error = rb_dual_observe(d);
+    if (error) { return error; }
+    if (!rb_ata_identify(&d->device.device)
+            || !equal(d->device.device.serial, d->saved.proof + 8, 20)
+            || !rb_ata_target_can_flush(&d->device)) { return RB_RS_FW_FLUSH; }
+    return 0;
+}
+
+const char *rb_dual_write(rb_dual_disk *d, rb_u16 step, rb_u32 lba, const rb_u8 *before, const rb_u8 *after)
+{
+    if (!rb_ata_target_can_flush(&d->device)) { return RB_RS_FW_FLUSH; }
+    if (rb_installed_read(lba, readback, &d->target.disk)) { return RB_RS_FP_IO; }
+    if (!equal(readback, before, 512)) { return RB_RS_IP_CHANGED; }
+    if (equal(before, after, 512)) { return 0; }
+    if (rb_ata_install_write(step, after) || rb_installed_read(lba, readback, &d->target.disk)
+            || !equal(readback, after, 512)) { return RB_RS_IV_IO; }
+    return 0;
+}
+
+const char *rb_dual_blank(rb_install_snapshot *s, rb_u32 first, rb_u32 count)
+{
+    while (count) {
+        rb_u16 n = count > 32 ? 32 : (rb_u16)count, result;
+        if (!s->disk.mode) {
+            rb_u16 track = s->disk.sectors_per_track;
+            track -= (rb_u16)(first % track);
+            if (n > track) { n = track; }
+        }
+        s->error_lba = first;
+        result = rb_zero_span(first, n);
+        if (result == 0xffff) { return RB_RS_FP_IO; }
+        if (result) { s->error_lba += result - 1; return RB_RS_DU_OCCUPIED; }
+        first += n; count -= n;
+    }
+    return 0;
+}

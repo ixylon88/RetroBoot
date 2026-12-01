@@ -11,7 +11,7 @@ permissions:
 jobs:
   fat-format:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -78,6 +78,15 @@ jobs:
         with:
           name: retroboot-osr2-hdd
           path: build/osr2-hdd/RetroBoot-OSR2-Festplattenstart.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare DOS P1, boot both native primaries and restore Windows
+        run: python3 tools/test_dos_p1.py
+      - name: Upload the bilingual P1 selector
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-dos-p1
+          path: build/dos-p1/RetroBoot-DOS-P1.zip
           if-no-files-found: error
           retention-days: 30
       - name: Upload the bilingual setup visibility kit

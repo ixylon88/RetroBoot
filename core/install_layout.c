@@ -1,5 +1,6 @@
 /* Temporary DOS/Win9x installation visibility on the owned reference disk. */
 #include "install_layout.h"
+#include "install_table_io.h"
 #include "mbr_console.h"
 #include "mbr_compare.h"
 #include "rescue_text.h"
@@ -78,7 +79,7 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
             || (s->disk.mode == 1 && s->disk.capacity_low != INSTALL_CAPACITY)) { return RB_RS_IP_DISK; }
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
         s->error_lba = reference[i].lba;
-        if (rb_disk_read(s->error_lba, s->tables[i], 0)) { return RB_RS_FP_IO; }
+        if (rb_install_bios_table(s->error_lba, s->tables[i], 0)) { return RB_RS_FP_IO; }
         if (!i) {
             /* The post-setup launcher independently binds the ATA identity,
                volume serial and all table entries. It can observe a cleared

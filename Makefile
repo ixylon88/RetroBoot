@@ -203,3 +203,9 @@ osr2-hdd-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_osr2_hdd.py
+
+.PHONY: dos-p1-test
+dos-p1-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_dos_p1.py
