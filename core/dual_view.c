@@ -1,5 +1,8 @@
 /* Only the P1/P2 flags and type bytes may differ from the enrolled OSR2 map. */
 #include "dual_view.h"
+#ifdef RB_HDD_MENU
+#include "install_device.h"
+#endif
 #include "mbr_compare.h"
 #include "rescue_text.h"
 #include "dual_text.h"
@@ -8,6 +11,20 @@ rb_u16 __cdecl rb_ata_install_write(rb_u16 step, const rb_u8 *sector);
 rb_u16 __cdecl rb_zero_span(rb_u32 first, rb_u16 count);
 static rb_u8 readback[512];
 static rb_dual_disk *observing;
+#ifdef RB_HDD_MENU
+/* Firmware calls are synchronous. The ordinary open still verifies the full
+   P2 reference. The menu can also inspect just the disk and partition map. */
+static int tables_only;
+
+const char *rb_menu_open_tables(rb_dual_disk *d)
+{
+    const char *error;
+    tables_only = 1;
+    error = rb_dual_open(d);
+    tables_only = 0;
+    return error;
+}
+#endif
 
 rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
 {
@@ -43,7 +60,13 @@ const char *rb_dual_observe(rb_dual_disk *d)
     d->captured = 0;
     d->error = 0;
     observing = d;
-    error = rb_saved_check(&d->target, d->saved.mbr, d->saved.proof);
+#ifdef RB_HDD_MENU
+    if (tables_only) {
+        error = rb_install_single_disk(d->saved.proof + 8);
+        if (!error) { error = rb_install_observe_osr2(&d->target.disk); }
+    } else
+#endif
+    { error = rb_saved_check(&d->target, d->saved.mbr, d->saved.proof); }
     observing = 0;
     if (error) { return d->error ? d->error : error; }
     return 0;

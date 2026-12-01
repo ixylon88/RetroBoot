@@ -1,0 +1,19 @@
+{
+  "HM_TITLE": "RetroBoot - Choose an operating system",
+  "HM_OPTIONS": "D  MS-DOS 6.22 (P1)        W  Windows 95 OSR2 (P2)",
+  "HM_LAST_D": "Enter starts MS-DOS. Esc exits.",
+  "HM_LAST_W": "Enter starts Windows 95. Esc exits.",
+  "HM_INSTALLER": "RetroBoot - Hard-disk menu for DOS and Windows 95",
+  "HM_REQUEST": "Insert the verified MBR rescue floppy. Enter reads the backup.",
+  "HM_INSTALL": "I selects hard-disk menu installation. Esc exits.",
+  "HM_CONFIRM": "2 writes the menu files to L2 and activates the menu loader in the MBR.",
+  "HM_SCAN": "Checking the menu files and the remaining space on L2.",
+  "HM_DONE": "Menu installed. Eject the floppy and boot from the hard disk.",
+  "HM_REMOVE": "R selects a return to the original Windows startup. Esc exits.",
+  "HM_UNDO": "2 restores the saved Windows MBR.",
+  "HM_RESTORED": "Windows startup restored. Eject the floppy and reboot.",
+  "HM_SOURCE": "The menu installer floppy or its menu files are invalid.",
+  "HM_VOLUME": "L2 contains foreign data or an incomplete set of menu files.",
+  "HM_DOS_CHANGED": "The DOS boot files on P1 differ from the verified installation.",
+  "HM_FOREIGN": "The boot code or partition view does not match the hard-disk menu."
+}

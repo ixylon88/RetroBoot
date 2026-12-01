@@ -36,6 +36,7 @@
 | [Rettungsstart für Windows 95 auf P2](InstalledMbrRescue.md) | Ursprünglichen Festplatten-Startsektor auf Diskette sichern und damit starten |
 | [Festplattenstart für Windows 95 auf P2](InstalledHdd.md) | RetroBoot auf L2 einbauen, ohne Diskette starten und den Original-MBR wiederherstellen |
 | [MS-DOS 6.22 auf P1](DosP1Setup.md) | P1 als C: vorbereiten und zwischen DOS und Windows 95 auf P2 umschalten |
+| [Festplattenmenü für DOS und Windows](DualHddMenu.md) | Bei jedem Festplattenstart MS-DOS auf P1 oder Windows 95 OSR2 auf P2 wählen |
 | [Installation-state records](InstallationState.md) | F6, independent identities, current-VBR checks and the prepared DOS boot block |
 | [Configuration records](Configuration.md) | F5-Diagnose, A/B-Auswahl und Profilformat; englische Anleitung |
 | [Test-VBR handoff](Handoff.md) | T07-Übergabevertrag, separates F4-Testimage und Nachweise; englische Anleitung |

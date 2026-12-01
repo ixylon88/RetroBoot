@@ -15,7 +15,7 @@ try:
     from .build_inputs import source_hashes, check_build_inputs
     from .mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
     from .build_abi_probe import inspect_map, prepare_output
-    from .build_hdd import layout, write_fixture
+    from .build_hdd import inspect_stage2, layout, write_fixture
     from .rescue_text import LANGUAGES, load_catalog, metadata, output_name, render_header
     from .setup_toolchain import LOCK, ROOT, TOOLCHAIN, sha256, verify
     from .backup_vectors import model_header, cases as backup_cases, sources as backup_sources
@@ -39,7 +39,7 @@ except ImportError:
     from build_inputs import source_hashes, check_build_inputs
     from mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
     from build_abi_probe import inspect_map, prepare_output
-    from build_hdd import layout, write_fixture
+    from build_hdd import inspect_stage2, layout, write_fixture
     from rescue_text import LANGUAGES, load_catalog, metadata, output_name, render_header
     from setup_toolchain import LOCK, ROOT, TOOLCHAIN, sha256, verify
     from backup_vectors import model_header, cases as backup_cases, sources as backup_sources
@@ -413,10 +413,13 @@ def build(kind='rescue',language='en'):
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
         remember(path)
-    for name in ('osr2-install', 'dos-p1'):
+    for name in ('osr2-install', 'dos-p1', 'menu-install'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))
+    menu_stage = inspect_stage2((destination / 'dual-menu-stage2.bin').read_bytes())
+    memory['dual-menu-stage2'] = dict(header=menu_stage, headroom_bytes=check_headroom(menu_stage),
+                                       segments=inspect_map(destination / 'dual-menu-stage2.map', menu_stage))
     remember(stage1)
     for path in build_backup_diskette(destination, language, nasm, run):
         remember(path)
