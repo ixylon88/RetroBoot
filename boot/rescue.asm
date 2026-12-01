@@ -17,6 +17,8 @@ org 0x7C00
     nop
 %ifdef RB_BACKUP_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
+%elifdef RB_MBR_RESCUE_CONTROL
+    db 'RBMBRS01'
 %elifdef RB_INSTALLED_CONTROL
     db 'RBSTART1'
 %elifdef RB_MEDIA_CONTROL
@@ -31,7 +33,9 @@ org 0x7C00
     dw 1
     db 2
     dw 224
-%ifdef RB_MEDIA_CONTROL
+%ifdef RB_MBR_RESCUE_CONTROL
+    dw 2877                     ; label, native MBR payload, committed reference
+%elifdef RB_MEDIA_CONTROL
     dw 2878                     ; two private phase records after the FAT12 volume
 %else
     dw 2880

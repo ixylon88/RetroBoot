@@ -77,7 +77,8 @@ def package(work):
 
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
-         swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30):
+         swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30,
+         floppy_writes=None, rom=None):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -87,7 +88,9 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
             '-monitor', 'none', '-nic', 'none', '-serial', 'none', '-qmp', 'stdio',
             '-global', 'isa-debugcon.iobase=0xe9', '-debugcon', 'file:' + str(log),
             '-trace', f'enable=blk_co_pwritev,file={trace}',
-            '-boot', 'a' if floppy else 'd', '-no-reboot']
+            '-boot', 'a' if floppy else ('d' if cd else 'c'), '-no-reboot']
+    if rom:
+        args += ['-option-rom', str(rom)]
     for device, path, ident, pos in [('target', disk, serial, (0, 0)), ('backup', extra, extra_serial, extra_pos)]:
         if path:
             fmt = 'vdi' if path.suffix == '.vdi' else 'raw'
@@ -145,7 +148,9 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
         bus = trace.read_text()
         writes = [(int(pos), int(size)) for pos, size in re.findall(
             r'blk_co_pwritev[^\n]*offset[ =]+(\d+)[, ]+bytes[ =]+(\d+)', bus)]
-        if bus.count('blk_co_pwritev') != len(writes) or writes != ([(2879 * SECTOR, SECTOR)] if phase_write else []):
+        if floppy_writes is None:
+            floppy_writes = (2879,) if phase_write else ()
+        if bus.count('blk_co_pwritev') != len(writes) or writes != [(lba * SECTOR, SECTOR) for lba in floppy_writes]:
             raise ValueError(f'{name}: unexpected physical writes {writes}')
     print(f'{name}: {", ".join(expected)}', flush=True)
 
