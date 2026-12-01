@@ -8,6 +8,8 @@ typedef struct {
     rb_u8 record[512];
 } rb_installed_target;
 
+rb_u16 __cdecl rb_installed_read(rb_u32 lba, rb_u8 *out, void *snapshot);
+
 /* A saved MBR may supply only the bootstrap bytes for a read-only rescue.
    Its disk signature, reserved bytes, entries and sector signature must
    still match the live primary master byte for byte. */

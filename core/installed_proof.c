@@ -13,7 +13,7 @@ enum { P2 = 2, SLOT_ENTRY = 446 + (P2 - 1) * 16 };
 static rb_install_tables desired;
 static rb_u8 ata[512];
 
-static rb_u16 __cdecl read_both(rb_u32 lba, rb_u8 *out, void *opaque)
+rb_u16 __cdecl rb_installed_read(rb_u32 lba, rb_u8 *out, void *opaque)
 {
     rb_install_snapshot *s = (rb_install_snapshot *)opaque;
     s->error_lba = lba;
@@ -49,7 +49,7 @@ const char *rb_installed_observe(rb_installed_target *target, const rb_u8 *saved
         rb_fingerprint_sector(ref.digest, s->error_lba, t == 0 && saved_mbr ? saved_mbr : s->tables[t]);
     }
     rb_copy_bytes(boot->entry, s->tables[0] + SLOT_ENTRY, sizeof(boot->entry));
-    error = rb_installed_fat(s, boot, &ref, read_both);
+    error = rb_installed_fat(s, boot, &ref, rb_installed_read);
     if (error) { return error; }
     rb_copy_bytes(record, seed, 512);
     record[32] = 1;

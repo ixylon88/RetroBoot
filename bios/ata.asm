@@ -413,6 +413,10 @@ transfer:
 %ifdef RB_INSTALL_VIEW
 ; Both the C table indices and these absolute addresses come from the same layout.
 install_lbas:
+%ifdef RB_OSR2_INSTALL
+%include "osr2_lbas.inc"
+%else
 %include "install_view_lbas.inc"
+%endif
 install_lbas_end:
 %endif

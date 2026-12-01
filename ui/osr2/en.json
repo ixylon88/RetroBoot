@@ -1,0 +1,19 @@
+{
+  "HD_TITLE": "RetroBoot - install on the OSR2 hard disk",
+  "HD_REQUEST": "Insert the enrolled rescue floppy. Enter reads its backup.",
+  "HD_RETURN": "Insert the installer floppy. I selects installation. Esc ends.",
+  "HD_CONFIRM": "2 writes the loader on L2 and activates the hard-disk boot.",
+  "HD_SCAN": "RetroBoot is checking the entire reserved L2 volume.",
+  "HD_WRITING": "RetroBoot is writing and verifying the boot files on L2.",
+  "HD_DONE": "Installation verified. Eject the floppy and restart from the hard disk.",
+  "HD_ROLLBACK": "R selects the original hard-disk startup. Esc ends.",
+  "HD_UNDO": "Keep the rescue floppy inserted. 2 restores the original MBR.",
+  "HD_UNDONE": "Original MBR verified. Eject the floppy and restart.",
+  "HD_OCCUPIED": "L2 contains unexpected or incomplete data. Installation blocked.",
+  "HD_SOURCE": "Invalid installer floppy or boot files.",
+  "HD_BACKUP": "A rescue floppy with a matching backup is required.",
+  "HD_FOREIGN": "The active boot code differs from the original and this installation.",
+  "HD_MENU": "RetroBoot - hard-disk boot",
+  "HD_START": "Enter  Start Windows 95 on P2     Esc  End",
+  "HD_INTERRUPTED": "The MBR boot-code update was interrupted."
+}

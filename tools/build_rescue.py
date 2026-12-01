@@ -9,6 +9,7 @@ import sys
 import zlib
 
 try:
+    from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import allocate_profile
     from .build_inputs import source_hashes, check_build_inputs
@@ -32,6 +33,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
+    from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import allocate_profile
     from build_inputs import source_hashes, check_build_inputs
@@ -219,7 +221,7 @@ def build(kind='rescue',language='en'):
             ('journal','core/journal.c'),('dos-scope','core/dos_scope.c'),
             ('fat-plan-core','core/fat_plan.c'),('fat-plan-ui','core/fat_plan_ui.c'),('fat-plan-tests','tests/format/plan.c'),
             ('installed-boot-ui','core/installed_boot.c'),('installed-mbr-ui','core/installed_mbr.c'),
-            ('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
+            ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
@@ -367,6 +369,8 @@ def build(kind='rescue',language='en'):
             writer = 'mbr-rescue-write' if name == 'installed-mbr' else 'media-state-write'
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'install-device', 'fat-copy-identity', 'fat-copy-io', 'media-devices', 'floppy', writer)]
+        if name == 'installed-mbr':
+            extra.append(destination/'installed-saved.obj')
         if name in ('installed-boot', 'installed-mbr'):
             extra.extend(destination / (n + '.obj') for n in ('installed-proof', 'installed-fat', 'saved-volume', 'fingerprint', 'vbr-handoff'))
         if name in ('install-target-view', 'install-target'):
@@ -407,6 +411,11 @@ def build(kind='rescue',language='en'):
         template = destination / name
         template.write_bytes(allocate_profile(template.read_bytes(), fat12_set))
         remember(template)
+    for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
+        remember(path)
+    osr2 = inspect_payload((destination/'osr2-install.bin').read_bytes())
+    memory['osr2-install'] = dict(header=osr2, headroom_bytes=check_headroom(osr2),
+                                   segments=inspect_map(destination/'osr2-install.map', osr2))
     remember(stage1)
     for path in build_backup_diskette(destination, language, nasm, run):
         remember(path)
@@ -510,7 +519,7 @@ def build(kind='rescue',language='en'):
         scope='saved FAT reserved areas and READY VBR consistency; no live media match or restore')
     check_build_inputs(manifest, ROOT)
     (destination/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
-    print(f'Built {destination.name}: FAT12 1440 KiB, payload {len(payload)} bytes; no HDD loader dependency',flush=True)
+    print(f'Built {destination.name}: FAT12 1440 KiB, payload {len(payload)} bytes',flush=True)
     return manifest
 
 def main():
