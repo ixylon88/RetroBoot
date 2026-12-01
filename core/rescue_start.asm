@@ -5,7 +5,10 @@ group DGROUP _TEXT CONST CONST2 _DATA _BSS STACK
 segment _TEXT public align=16 class=CODE use16
 global rb_entry, rb_bss_begin
 extern rb_bss_end, rb_file_end, _rb_rescue_runtime, _rb_rescue_run, _rb_putc
-%ifdef RB_RESCUE_INSTALLED_MBR
+%ifdef RB_RESCUE_HDD_INSTALL
+extern _rb_osr2_install_run
+%define RB_RESCUE_HISTORY_ENTRY _rb_osr2_install_run
+%elifdef RB_RESCUE_INSTALLED_MBR
 extern _rb_installed_mbr_run
 %define RB_RESCUE_HISTORY_ENTRY _rb_installed_mbr_run
 %elifdef RB_RESCUE_INSTALLED_BOOT
@@ -230,7 +233,10 @@ print:
 .done:
     ret
 failure db 'RB RESCUE STARTUP ERROR', 13, 10, 0
-%ifdef RB_RESCUE_INSTALLED_MBR
+%ifdef RB_RESCUE_HDD_INSTALL
+restart_pass db 'RB HDD INSTALL END', 13, 10, 0
+restart_blocked db 'RB HDD INSTALL BLOCKED', 13, 10, 0
+%elifdef RB_RESCUE_INSTALLED_MBR
 restart_pass db 'RB SAVED MBR END', 13, 10, 0
 restart_blocked db 'RB SAVED MBR BLOCKED', 13, 10, 0
 %elifdef RB_RESCUE_INSTALLED_BOOT

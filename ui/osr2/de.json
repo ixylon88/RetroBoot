@@ -1,0 +1,19 @@
+{
+  "HD_TITLE": "RetroBoot - Einbau auf der OSR2-Festplatte",
+  "HD_REQUEST": "Geprüfte Rettungsdiskette einlegen. Eingabe liest die Sicherung.",
+  "HD_RETURN": "Einbaudiskette einlegen. I wählt den Einbau. Esc beendet.",
+  "HD_CONFIRM": "2 schreibt den Loader auf L2 und aktiviert den Festplattenstart.",
+  "HD_SCAN": "RetroBoot prüft den gesamten reservierten Bereich L2.",
+  "HD_WRITING": "RetroBoot schreibt und prüft die Startdateien auf L2.",
+  "HD_DONE": "Einbau geprüft. Diskette auswerfen und von Festplatte neu starten.",
+  "HD_ROLLBACK": "R wählt den ursprünglichen Festplattenstart. Esc beendet.",
+  "HD_UNDO": "Rettungsdiskette eingelegt lassen. 2 stellt den Original-MBR wieder her.",
+  "HD_UNDONE": "Original-MBR geprüft. Diskette auswerfen und neu starten.",
+  "HD_OCCUPIED": "L2 enthält fremde oder unvollständige Daten. Einbau gesperrt.",
+  "HD_SOURCE": "Die Einbaudiskette oder ihre Startdateien sind ungültig.",
+  "HD_BACKUP": "Eine Rettungsdiskette mit passender Sicherung ist erforderlich.",
+  "HD_FOREIGN": "Der aktive Startcode passt weder zum Original noch zu diesem Einbau.",
+  "HD_MENU": "RetroBoot - Festplattenstart",
+  "HD_START": "Eingabe  Windows 95 auf P2 starten     Esc  Ende",
+  "HD_INTERRUPTED": "Der MBR-Startcode wurde nur teilweise umgeschaltet."
+}

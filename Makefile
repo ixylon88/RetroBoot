@@ -197,3 +197,9 @@ installed-mbr-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_installed_mbr.py
+
+.PHONY: osr2-hdd-test
+osr2-hdd-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_osr2_hdd.py

@@ -82,7 +82,7 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
         if (!i) {
             /* The post-setup launcher independently binds the ATA identity,
                volume serial and all table entries. It can observe a cleared
-               disk signature and pins that exact MBR. Writers still require
+               disk signature and pins that exact MBR. Pre-setup table writers require
                the original nonzero ID. */
             static const rb_u8 zero_id[4] = {0};
             if (installed && equal(s->tables[0] + 440, zero_id, 4)) { disk_id = 0; }

@@ -71,6 +71,15 @@ jobs:
           path: build/installed-mbr/RetroBoot-OSR2-MBR-Rettung.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Install, boot and roll back the packaged OSR2 HDD loader
+        run: python3 tools/test_osr2_hdd.py
+      - name: Upload the bilingual OSR2 HDD installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-osr2-hdd
+          path: build/osr2-hdd/RetroBoot-OSR2-Festplattenstart.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload the bilingual setup visibility kit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -63,6 +63,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [Verify the prepared OSR2 FAT32 target as C: under DOS](docs/InstallationTarget.md)
 - [Start the installed Windows 95 OSR2 partition through RetroBoot](docs/InstalledBoot.md)
 - [Boot the original disk start sector from the OSR2 rescue floppy](docs/InstalledMbrRescue.md)
+- [Install RetroBoot on the OSR2 hard disk and restore native startup](docs/InstalledHdd.md)
 - [Saved project state and resumption](docs/Arbeitsstand.md)
 - [Windows/Linux CI explained](docs/CI.md)
 - [All documents and archived drafts](docs/README.md)

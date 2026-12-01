@@ -34,6 +34,7 @@
 | [Übergabe an das Startmedium](InstallationMedia.md) | Windows 95 OSR2 auf P2 vorbereiten und den Kaltstart mit FreeDOS oder eigenem Originalmedium prüfen |
 | [Windows 95 von P2 starten](InstalledBoot.md) | Installiertes System mit der RetroBoot-Diskette prüfen und starten |
 | [Rettungsstart für Windows 95 auf P2](InstalledMbrRescue.md) | Ursprünglichen Festplatten-Startsektor auf Diskette sichern und damit starten |
+| [Festplattenstart für Windows 95 auf P2](InstalledHdd.md) | RetroBoot auf L2 einbauen, ohne Diskette starten und den Original-MBR wiederherstellen |
 | [Installation-state records](InstallationState.md) | F6, independent identities, current-VBR checks and the prepared DOS boot block |
 | [Configuration records](Configuration.md) | F5-Diagnose, A/B-Auswahl und Profilformat; englische Anleitung |
 | [Test-VBR handoff](Handoff.md) | T07-Übergabevertrag, separates F4-Testimage und Nachweise; englische Anleitung |
