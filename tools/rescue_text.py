@@ -52,6 +52,8 @@ KEYS += tuple('IM_' + key for key in (
     'PRIMARY_SLAVE', 'SECONDARY_MASTER', 'SECONDARY_SLAVE'))
 KEYS += tuple('IT_' + key for key in ('TITLE', 'CHECK', 'READY', 'STOP', 'FOREIGN', 'DOS_TITLE', 'DOS_OK', 'DOS_BAD'))
 KEYS += tuple('IB_' + key for key in ('TITLE', 'WITNESS', 'SAVE', 'START', 'VOLUME', 'FILES', 'CHANGED', 'FLOPPY', 'WRITE', 'SAVED'))
+KEYS += tuple('MR_' + key for key in (
+    'TITLE', 'REQUEST', 'RETURN', 'SAVED', 'START', 'DIFFER', 'PROOF', 'MEDIUM', 'PARTIAL', 'WRITE', 'NATIVE', 'TAIL'))
 WIDTHS = dict.fromkeys(KEYS,74)
 WIDTHS.update(dict.fromkeys(KEYS[12:22],28));WIDTHS.update(TITLE=60,READ_ONLY=13)
 

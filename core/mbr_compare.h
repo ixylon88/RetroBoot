@@ -10,6 +10,11 @@ static int equal(const rb_u8 *a, const rb_u8 *b, rb_u16 size)
     return 1;
 }
 
+static __inline void rb_copy_bytes(rb_u8 *dst, const rb_u8 *src, rb_u16 size)
+{
+    while (size--) { *dst++ = *src++; }
+}
+
 static __inline void clear(rb_u8 *bytes, rb_u16 size)
 {
     while (size) { bytes[--size] = 0; }

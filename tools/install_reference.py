@@ -17,8 +17,15 @@ DISK_UUID = '52429901-d413-4b6c-a399-000011111111'
 VIEW_SERIALS = ('VB52421001-11111111', 'VB52421002-22222222')
 TARGET_SERIALS = ('VB52421201-11111111', 'VB52421202-22222222')
 MEDIA_VOLUME_SECTORS = 2878  # Last two physical sectors are outside FAT12.
-MEDIA_BPB = b'RBMEDI01' + struct.pack('<HBHBHHBHHHII', 512, 1, 1, 2, 224,
-                                        MEDIA_VOLUME_SECTORS, 0xf0, 9, 18, 2, 0, 0)
+
+
+def control_bpb(oem, sectors):
+    return oem + struct.pack('<HBHBHHBHHHII', 512, 1, 1, 2, 224, sectors, 0xf0, 9, 18, 2, 0, 0)
+
+
+MEDIA_BPB = control_bpb(b'RBMEDI01', MEDIA_VOLUME_SECTORS)
+INSTALLED_BPB = control_bpb(b'RBSTART1', MEDIA_VOLUME_SECTORS)
+MBR_RESCUE_BPB = control_bpb(b'RBMBRS01', 2877)
 
 
 # The first private sector stays immutable. The second starts identical.
@@ -29,6 +36,23 @@ def installed_seed():
     body[8:28] = TARGET_SERIALS[0].encode('ascii').ljust(20, b' ')
     struct.pack_into('<I', body, 28, DISK_ID)
     return bytes(body) + struct.pack('<I', zlib.crc32(body))
+
+
+def mbr_rescue_label():
+    body = bytearray(installed_seed()[:508])
+    body[:8] = b'RBP2MBR1'
+    return bytes(body) + struct.pack('<I', zlib.crc32(body))
+
+
+def control_template(name):
+    if name == 'installed-mbr':
+        label = mbr_rescue_label()
+        return MBR_RESCUE_BPB, (label, bytes(512), label)
+    if name == 'installed-boot':
+        return INSTALLED_BPB, (installed_seed(),) * 2
+    if name in ('install-media', 'install-target'):
+        return MEDIA_BPB, (media_states(formatted=name == 'install-target')[0],) * 2
+    return None
 
 
 def media_states(*, formatted=False):
@@ -106,7 +130,10 @@ def write_visibility_reference(output):
     (output / 'installed_reference.h').write_text(
         'static const rb_u8 seed[512] = {' + ','.join(map(str, installed_seed())) + '};\n'
         + 'static const rb_u8 installed_bpb[] = {'
-        + ','.join(map(str, b'RBSTART1' + MEDIA_BPB[8:])) + '};\n', encoding='ascii')
+        + ','.join(map(str, INSTALLED_BPB)) + '};\n', encoding='ascii')
+    (output / 'mbr_rescue_reference.h').write_text(
+        'static const rb_u8 rescue_label[512] = {' + ','.join(map(str, mbr_rescue_label())) + '};\n'
+        + 'static const rb_u8 rescue_bpb[] = {' + ','.join(map(str, MBR_RESCUE_BPB)) + '};\n', encoding='ascii')
     (output / 'install_media.h').write_text(
         f'#define MEDIA_STATE_A {MEDIA_VOLUME_SECTORS}UL\n'
         'static const rb_u8 control_bpb[] = {' + ','.join(map(str, MEDIA_BPB)) + '};\n'

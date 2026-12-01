@@ -311,5 +311,17 @@
   "IB_CHANGED": "The recorded boot data changed. Windows was not started.",
   "IB_FLOPPY": "The start floppy or its stored boot record is invalid.",
   "IB_WRITE": "Cannot save the boot reference. Check floppy A: for write protection.",
-  "IB_SAVED": "Boot reference saved on the floppy and verified."
+  "IB_SAVED": "Boot reference saved on the floppy and verified.",
+  "MR_TITLE": "RetroBoot - Windows 95 P2 rescue boot",
+  "MR_REQUEST": "Insert the used p2-start.img. Enter  Check    Esc  Exit",
+  "MR_RETURN": "Reinsert mbr-rettung.img. S  Save the disk boot sector    Esc  Exit",
+  "MR_SAVED": "Disk boot sector saved on the rescue floppy and read back.",
+  "MR_START": "Enter  Start Windows using the saved disk boot sector    Esc  Exit",
+  "MR_DIFFER": "The hard disk boot code differs from the saved copy.",
+  "MR_PROOF": "The used p2-start.img with its saved boot reference is required.",
+  "MR_MEDIUM": "The rescue floppy or its saved reference is invalid.",
+  "MR_PARTIAL": "Incomplete backup. Use a fresh copy of mbr-rettung.img.",
+  "MR_WRITE": "Save failed. Check the rescue floppy for write protection.",
+  "MR_NATIVE": "The native hard disk boot code is missing or belongs to RetroBoot.",
+  "MR_TAIL": "The disk identity or partition table differs from the saved boot sector."
 }

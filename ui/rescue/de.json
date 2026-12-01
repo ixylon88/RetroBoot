@@ -311,5 +311,17 @@
   "IB_CHANGED": "Der Startstand hat sich geändert. Windows wurde nicht gestartet.",
   "IB_FLOPPY": "Die Startdiskette oder ihr gespeicherter Startstand ist ungültig.",
   "IB_WRITE": "Startstand konnte nicht gespeichert werden. Schreibschutz von A: prüfen.",
-  "IB_SAVED": "Startstand auf der Diskette gespeichert und geprüft."
+  "IB_SAVED": "Startstand auf der Diskette gespeichert und geprüft.",
+  "MR_TITLE": "RetroBoot - Rettungsstart für Windows 95 auf P2",
+  "MR_REQUEST": "Benutzte p2-start.img einlegen. Eingabe  Prüfen    Esc  Ende",
+  "MR_RETURN": "mbr-rettung.img wieder einlegen. S  Startsektor sichern    Esc  Ende",
+  "MR_SAVED": "Startsektor auf der Rettungsdiskette gesichert und zurückgelesen.",
+  "MR_START": "Eingabe  Windows über den gesicherten Startsektor starten    Esc  Ende",
+  "MR_DIFFER": "Der Startcode auf der Festplatte weicht von der Sicherung ab.",
+  "MR_PROOF": "Die benutzte p2-start.img mit gespeichertem Startstand ist erforderlich.",
+  "MR_MEDIUM": "Die Rettungsdiskette oder ihr gespeicherter Startstand ist ungültig.",
+  "MR_PARTIAL": "Unvollständige Sicherung. Eine frische mbr-rettung.img verwenden.",
+  "MR_WRITE": "Speichern fehlgeschlagen. Schreibschutz der Rettungsdiskette prüfen.",
+  "MR_NATIVE": "Der ursprüngliche Festplatten-Startcode fehlt oder stammt von RetroBoot.",
+  "MR_TAIL": "Kennung oder Partitionstabelle passt nicht zum gesicherten Startsektor."
 }

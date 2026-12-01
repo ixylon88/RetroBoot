@@ -191,3 +191,9 @@ rescue-iso-test: rescue-iso
 	$(PYTHON) tools/test_rescue_match.py --language $(RB_LANGUAGE) --cdrom --bare
 	$(PYTHON) tools/test_rescue_plan.py --language $(RB_LANGUAGE) --cdrom
 	$(PYTHON) tools/test_rescue_plan.py --language $(RB_LANGUAGE) --cdrom --bare
+
+.PHONY: installed-mbr-test
+installed-mbr-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_installed_mbr.py

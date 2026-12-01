@@ -3,7 +3,9 @@ bits 16
 cpu 386
 %include "include/boot.inc"
 segment _TEXT public align=16 class=CODE use16
-%ifdef RB_MEDIA_STATE_WRITE
+%ifdef RB_MBR_RESCUE_WRITE
+%define RB_FIXTURE_WRITE 1
+%elifdef RB_MEDIA_STATE_WRITE
 %define RB_FIXTURE_WRITE 1
 %elifdef RB_ATA_HISTORY_WRITE
 %define RB_FIXTURE_WRITE 1
@@ -39,7 +41,10 @@ _rb_floppy_read:
     jne .bad
     mov si, ax
 %ifdef RB_FIXTURE_WRITE
-%ifdef RB_MEDIA_STATE_WRITE
+%ifdef RB_MBR_RESCUE_WRITE
+    cmp ax, 2878                ; only MBR payload and commit, within the common upper bound
+    jb .bad
+%elifdef RB_MEDIA_STATE_WRITE
     cmp ax, 2879                ; only phase B; A and the FAT volume are immutable
     jne .bad
 %elifdef RB_ATA_HISTORY_WRITE
