@@ -1,6 +1,7 @@
 """Describe the owned installer layout and its allowed visibility changes."""
 import json
 import struct
+import zlib
 
 try:
     from .build_hdd import ROOT, SECTOR, layout
@@ -18,6 +19,16 @@ TARGET_SERIALS = ('VB52421201-11111111', 'VB52421202-22222222')
 MEDIA_VOLUME_SECTORS = 2878  # Last two physical sectors are outside FAT12.
 MEDIA_BPB = b'RBMEDI01' + struct.pack('<HBHBHHBHHHII', 512, 1, 1, 2, 224,
                                         MEDIA_VOLUME_SECTORS, 0xf0, 9, 18, 2, 0, 0)
+
+
+# The first private sector stays immutable. The second starts identical.
+# The launcher may fill its status byte and boot fingerprint after confirmation.
+def installed_seed():
+    body = bytearray(508)
+    body[:8] = b'RBP2REF1'
+    body[8:28] = TARGET_SERIALS[0].encode('ascii').ljust(20, b' ')
+    struct.pack_into('<I', body, 28, DISK_ID)
+    return bytes(body) + struct.pack('<I', zlib.crc32(body))
 
 
 def media_states(*, formatted=False):
@@ -92,6 +103,10 @@ def write_visibility_reference(output):
                 ''.join('static const rb_u8 ' + key + '[] = {' + ','.join(map(str, data)) + '};\n'
                         for key, data in records.items()))
 
+    (output / 'installed_reference.h').write_text(
+        'static const rb_u8 seed[512] = {' + ','.join(map(str, installed_seed())) + '};\n'
+        + 'static const rb_u8 installed_bpb[] = {'
+        + ','.join(map(str, b'RBSTART1' + MEDIA_BPB[8:])) + '};\n', encoding='ascii')
     (output / 'install_media.h').write_text(
         f'#define MEDIA_STATE_A {MEDIA_VOLUME_SECTORS}UL\n'
         'static const rb_u8 control_bpb[] = {' + ','.join(map(str, MEDIA_BPB)) + '};\n'

@@ -53,6 +53,15 @@ jobs:
           path: build/install-target/RetroBoot-OSR2-Setupziel.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Start the installed P2 through RetroBoot and exercise blocked starts
+        run: python3 tools/test_installed_boot.py
+      - name: Upload the bilingual post-install boot floppy
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-osr2-installed-boot
+          path: build/installed-boot/RetroBoot-OSR2-Start.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload the bilingual setup visibility kit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

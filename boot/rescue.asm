@@ -17,6 +17,8 @@ org 0x7C00
     nop
 %ifdef RB_BACKUP_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
+%elifdef RB_INSTALLED_CONTROL
+    db 'RBSTART1'
 %elifdef RB_MEDIA_CONTROL
     db 'RBMEDI01'
 %elifdef RB_ATA_RECOVERY_PROFILE

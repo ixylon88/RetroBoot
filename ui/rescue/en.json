@@ -301,5 +301,15 @@
   "IT_FOREIGN": "P2 does not match a freshly formatted RetroBoot FAT32 target.",
   "IT_DOS_TITLE": "RetroBoot DOS drive check",
   "IT_DOS_OK": "C: is the prepared, empty FAT32 volume on P2.",
-  "IT_DOS_BAD": "Drive C:, volume serial, root directory or P2 view does not match."
+  "IT_DOS_BAD": "Drive C:, volume serial, root directory or P2 view does not match.",
+  "IB_TITLE": "RetroBoot - Windows 95 OSR2 on P2",
+  "IB_WITNESS": "Prerequisite: Windows has cold-booted from this hard disk.",
+  "IB_SAVE": "2  Remember this boot on the floppy    Esc  Exit",
+  "IB_START": "Enter  Start Windows 95 from P2    Esc  Exit",
+  "IB_VOLUME": "The FAT32 boot area does not match the installed P2.",
+  "IB_FILES": "The FAT32 chain or the DOS system files on P2 are invalid.",
+  "IB_CHANGED": "The recorded boot data changed. Windows was not started.",
+  "IB_FLOPPY": "The start floppy or its stored boot record is invalid.",
+  "IB_WRITE": "Cannot save the boot reference. Check floppy A: for write protection.",
+  "IB_SAVED": "Boot reference saved on the floppy and verified."
 }

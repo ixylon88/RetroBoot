@@ -153,6 +153,12 @@ install-target-test:
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_install_target.py
 
+.PHONY: installed-boot-test
+installed-boot-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_installed_boot.py
+
 rescue:
 	$(PYTHON) tools/build_rescue.py --language $(RB_LANGUAGE)
 

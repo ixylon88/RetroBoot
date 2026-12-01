@@ -61,8 +61,9 @@ static int matches_entries(const install_table *t, const rb_u8 *actual)
     return 1;
 }
 
-const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
+static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int installed)
 {
+    rb_u32 disk_id = INSTALL_DISK_ID;
     const rb_partition *target;
     rb_u16 i, status;
     s->error_lba = RB_INSTALL_NO_LBA;
@@ -78,12 +79,18 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
         s->error_lba = reference[i].lba;
         if (rb_disk_read(s->error_lba, s->tables[i], 0)) { return RB_RS_FP_IO; }
-        if (!i && !equal(s->tables[0] + 440, (const rb_u8 *)&rb_install_disk_id, sizeof(rb_install_disk_id))) {
-            return RB_RS_IP_DISK;
+        if (!i) {
+            /* The post-setup launcher independently binds the ATA identity,
+               volume serial and all table entries. It can observe a cleared
+               disk signature and pins that exact MBR. Writers still require
+               the original nonzero ID. */
+            static const rb_u8 zero_id[4] = {0};
+            if (installed && equal(s->tables[0] + 440, zero_id, 4)) { disk_id = 0; }
+            if (!equal(s->tables[0] + 440, (const rb_u8 *)&disk_id, 4)) { return RB_RS_IP_DISK; }
         }
         if (!matches_entries(&reference[i], s->tables[i] + 446)) { return RB_RS_IP_LAYOUT; }
     }
-    if (rb_scan_partitions(&scan, table_read, s, s->disk.capacity_low, s->disk.capacity_high, INSTALL_DISK_ID)) {
+    if (rb_scan_partitions(&scan, table_read, s, s->disk.capacity_low, s->disk.capacity_high, disk_id)) {
         s->error_lba = scan.error_lba;
         return RB_RS_IP_LAYOUT;
     }
@@ -99,6 +106,16 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
     s->start = target->start;
     s->end = s->start + target->sectors - 1;
     return 0;
+}
+
+const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
+{
+    return observe(s, os, slot, 0);
+}
+
+const char *rb_install_observe_osr2(rb_install_snapshot *s)
+{
+    return observe(s, 1, 2, 1);
 }
 
 const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
