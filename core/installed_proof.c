@@ -1,5 +1,6 @@
 /* Shared disk and floppy evidence for the installed OSR2/P2 start paths. */
 #include "installed_proof.h"
+#include "install_table_io.h"
 #include "install_device.h"
 #include "config.h"
 #include "fingerprint.h"
@@ -37,7 +38,7 @@ const char *rb_installed_observe(rb_installed_target *target, const rb_u8 *saved
     rb_install_render(desired, approved, P2);
     for (t = 0; t < RB_INSTALL_TABLES; ++t) {
         s->error_lba = rb_install_table_lba(t);
-        if (rb_install_ata_read(s->error_lba, ata, 0) || !equal(ata, s->tables[t], 512)) {
+        if (rb_install_ata_table(s->error_lba, ata, 0) || !equal(ata, s->tables[t], 512)) {
             return RB_RS_FP_IO;
         }
         /* Setup can replace bootstrap code. Only the released isolated map

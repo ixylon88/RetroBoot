@@ -1,0 +1,19 @@
+{
+  "DU_TITLE": "RetroBoot - MS-DOS 6.22 auf P1 / Windows 95 OSR2 auf P2",
+  "DU_REQUEST": "Geprüfte MBR-Rettungsdiskette einlegen. Eingabe liest die Sicherung.",
+  "DU_DOS": "Windows 95 ist aktiv. D wählt MS-DOS auf P1. Esc beendet.",
+  "DU_CONFIRM": "1 schreibt FAT16 auf P1 (C:) und verbirgt Windows auf P2. Esc beendet.",
+  "DU_RESELECT": "DOS-Systemdateien auf P1 geprüft. 1 schaltet auf DOS. Esc beendet.",
+  "DU_SCAN": "Prüfe ganz P1 auf vorhandene Daten. Das kann einige Minuten dauern.",
+  "DU_SETUP": "P1 ist bereit. Jetzt mit der ersten MS-DOS-Setupdiskette neu starten.",
+  "DU_READY": "DOS ist aktiv. Diskette auswerfen und von Festplatte starten.",
+  "DU_WINDOWS": "W wählt den gesicherten Windows-Start auf P2. Esc beendet.",
+  "DU_UNDO": "2 stellt den ursprünglichen Windows-MBR wieder her. Esc beendet.",
+  "DU_RESTORED": "Windows 95 ist aktiv. Diskette auswerfen und von Festplatte starten.",
+  "DU_PARTIAL": "Unterbrochene Umschaltung erkannt. Windows-Start wiederherstellen.",
+  "DU_OCCUPIED": "Weitere Daten auf P1 gefunden. Die Vorbereitung hält an.",
+  "DU_VOLUME": "Der Startsektor auf P1 ist kein passender DOS-FAT16-Startsektor.",
+  "DU_FILES": "Die drei DOS-Systemdateien oder ihre FAT-Ketten sind ungültig.",
+  "DU_BACKUP": "Die geprüfte MBR-Rettungsdiskette dieser Installation wird benötigt.",
+  "DU_NATIVE": "Zuerst den gesicherten ursprünglichen Windows-MBR wiederherstellen."
+}

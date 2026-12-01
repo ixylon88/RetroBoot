@@ -17,6 +17,8 @@ org 0x7C00
     nop
 %ifdef RB_BACKUP_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
+%elifdef RB_DOS_P1_SETUP
+    db 'RBDOSP01'
 %elifdef RB_HDD_INSTALL_SECTORS
     db 'RBHDDI01'
 %elifdef RB_MBR_RESCUE_CONTROL

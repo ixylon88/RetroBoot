@@ -3,6 +3,10 @@
 #include "fingerprint.h"
 #include "mbr_compare.h"
 #include "rescue_text.h"
+#ifdef RB_INSTALLED_FAT16
+#include "dual_view.h"
+#include "dual_text.h"
+#endif
 
 static const char names[3][12] = {"IO      SYS", "MSDOS   SYS", "COMMAND COM"};
 typedef struct {
@@ -33,6 +37,9 @@ static rb_u16 __cdecl staged_read(rb_u32 lba, rb_u8 *out, void *opaque)
 
 static int valid_cluster(rb_u32 n)
 {
+#ifdef RB_INSTALLED_FAT16
+    if (n >= 0xfff0U) { return 0; }
+#endif
     return n >= 2 && n <= fs.disk->fat.clusters + 1;
 }
 
@@ -40,17 +47,30 @@ static int valid_cluster(rb_u32 n)
    nibbles and unrelated entries do not participate in the comparison. */
 static int next_cluster(rb_u32 n, rb_u32 *next)
 {
+#ifdef RB_INSTALLED_FAT16
+    rb_u32 index = n / 256;
+    rb_u16 offset = (rb_u16)(n % 256) * 2;
+#else
     rb_u32 index = n / 128;
     rb_u16 offset = (rb_u16)(n % 128) * 4;
+#endif
     if (fs.cached != index) {
         if (fs.read(fs.disk->fat.fat1 + index, fs.fat[0], fs.disk)
                 || fs.read(fs.disk->fat.fat2 + index, fs.fat[1], fs.disk)) { return 0; }
         fs.cached = index;
     }
+#ifdef RB_INSTALLED_FAT16
+    *next = word(fs.fat[0] + offset);
+    fs.disk->error_lba = fs.disk->fat.fat1 + index;
+    if (*next != word(fs.fat[1] + offset)) { return 0; }
+    if (*next >= 0xfff8U) { *next = 0x0fffffffUL; return 1; }
+    return valid_cluster(*next);
+#else
     *next = dword(fs.fat[0] + offset) & 0x0fffffffUL;
     fs.disk->error_lba = fs.disk->fat.fat1 + index;
     return *next == (dword(fs.fat[1] + offset) & 0x0fffffffUL)
         && (valid_cluster(*next) || *next >= 0x0ffffff8UL);
+#endif
 }
 
 static int directory_entries(int *end)
@@ -63,7 +83,11 @@ static int directory_entries(int *end)
         for (i = 0; i < 3; ++i) {
             if (!equal(e, (const rb_u8 *)names[i], 11)) { continue; }
             if (fs.first[i] || (e[11] & 0xc0)) { return 0; }
+#ifdef RB_INSTALLED_FAT16
+            fs.first[i] = word(e + 26);
+#else
             fs.first[i] = ((rb_u32)word(e + 20) << 16) | word(e + 26);
+#endif
             fs.size[i] = dword(e + 28);
             if (!valid_cluster(fs.first[i]) || !fs.size[i]) { return 0; }
         }
@@ -93,7 +117,7 @@ static int fingerprint_io(rb_installed_reference *ref, rb_u32 cluster, rb_u32 *b
     for (i = 0; i < fs.disk->fat.spc && *bytes_left; ++i) {
         if (fs.read(lba + i, fs.sector, fs.disk)) { return 0; }
         used = *bytes_left >= 512 ? 512 : (rb_u16)*bytes_left;
-        /* Only bytes below the directory length belong to IO.SYS. */
+        /* Only bytes below the directory length belong to the file. */
         clear(fs.sector + used, 512 - used);
         rb_fingerprint_sector(ref->digest, lba + i, fs.sector);
         *bytes_left -= used;
@@ -107,6 +131,12 @@ static int system_files(rb_u32 root, rb_installed_reference *ref)
     cycle_check cycle;
     rb_u16 i, other;
     int end = 0;
+#ifdef RB_INSTALLED_FAT16
+    for (n = fs.disk->fat.root; !end && n < fs.disk->fat.data; ++n) {
+        if (fs.read(n, fs.sector, fs.disk) || !directory_entries(&end)) { return 0; }
+    }
+    last[0] = 0; /* The fixed root occupies no data cluster. */
+#else
     start_chain(&cycle, root);
     for (;;) {
         rb_u32 first_sector = fs.disk->fat.data + (n - 2) * fs.disk->fat.spc;
@@ -119,6 +149,7 @@ static int system_files(rb_u32 root, rb_installed_reference *ref)
         n = next;
     }
     last[0] = n;
+#endif
     for (i = 0; i < 3; ++i) {
         n = fs.first[i];
         if (!n) { return 0; }
@@ -130,7 +161,11 @@ static int system_files(rb_u32 root, rb_installed_reference *ref)
             if (!next_cluster(n, &next)) { return 0; }
             if ((next >= 0x0ffffff8UL) != (remaining == 1)) { return 0; }
             if (remaining > 1 && !advance(&cycle, next)) { return 0; }
+#ifdef RB_INSTALLED_FAT16
+            if (!fingerprint_io(ref, n, &bytes_left)) { return 0; }
+#else
             if (i == 0 && !fingerprint_io(ref, n, &bytes_left)) { return 0; }
+#endif
             last[i + 1] = n;
             n = next;
         } while (--remaining);
@@ -155,11 +190,17 @@ static int loader_present(const rb_u8 *vbr)
         if (displacement > 506) { return 0; }
         target = 3 + displacement;
     }
-    if (target < 90 || target > 506 || equal(vbr + target, empty, sizeof(empty))) { return 0; }
+#ifdef RB_INSTALLED_FAT16
+    if (target < 62 ||
+#else
+    if (target < 90 ||
+#endif
+            target > 506 || equal(vbr + target, empty, sizeof(empty))) { return 0; }
     for (i = target; i < 510; ++i) { if (vbr[i]) { return 1; } }
     return 0;
 }
 
+#ifndef RB_INSTALLED_FAT16
 const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
                             rb_installed_reference *ref, rb_sector_reader read)
 {
@@ -196,3 +237,35 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
     s->error_lba = RB_INSTALL_NO_LBA;
     return 0;
 }
+#else
+/* DOS may stamp its own FAT16 layout and serial during original-media setup.
+   Parse the BPB before following any bounded root or FAT chain. */
+const char *rb_installed_fat16(rb_install_snapshot *s, rb_handoff_buffer *boot,
+                              rb_installed_reference *ref, rb_sector_reader read)
+{
+    rb_volume_probe probe;
+    rb_partition p;
+    rb_u8 *vbr = boot->sector;
+    fs.disk = s; fs.read = read; fs.cached = RB_INSTALL_NO_LBA;
+    clear((rb_u8 *)fs.first, sizeof(fs.first));
+    p.type = 6; p.start = s->start; p.sectors = s->end - s->start + 1;
+    if (read(p.start, vbr, s)) { return RB_RS_FP_IO; }
+    if (rb_probe_volume(&probe, &p, staged_read, vbr, s->disk.capacity_low, s->disk.capacity_high)
+            || probe.fat_bits != 16 || probe.fats != 2 || probe.total_sectors != p.sectors
+            || word(vbr + 24) != s->geometry[2] || word(vbr + 26) != s->geometry[1]
+            || word(vbr + 17) % 16 || !loader_present(vbr)) { return RB_RS_DU_VOLUME; }
+    s->fat.bits = 16;
+    s->fat.spc = vbr[13];
+    s->fat.clusters = probe.clusters;
+    s->fat.fat1 = p.start + word(vbr + 14);
+    s->fat.fat2 = s->fat.fat1 + probe.fat_sectors;
+    s->fat.root = s->fat.fat2 + probe.fat_sectors;
+    s->fat.data = probe.data_lba;
+    if (read(s->fat.fat1, fs.fat[0], s) || read(s->fat.fat2, fs.fat[1], s)) { return RB_RS_FP_IO; }
+    if (!equal(fs.fat[0], fs.fat[1], 4) || word(fs.fat[0]) != 0xfff8U
+            || (word(fs.fat[0] + 2) & 0x3fffU) != 0x3fffU) { return RB_RS_DU_FILES; }
+    fs.cached = 0;
+    rb_fingerprint_sector(ref->digest, p.start, vbr);
+    return system_files(0, ref) ? 0 : RB_RS_DU_FILES;
+}
+#endif

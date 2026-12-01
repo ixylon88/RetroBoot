@@ -413,9 +413,10 @@ def build(kind='rescue',language='en'):
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
         remember(path)
-    osr2 = inspect_payload((destination/'osr2-install.bin').read_bytes())
-    memory['osr2-install'] = dict(header=osr2, headroom_bytes=check_headroom(osr2),
-                                   segments=inspect_map(destination/'osr2-install.map', osr2))
+    for name in ('osr2-install', 'dos-p1'):
+        header = inspect_payload((destination / (name + '.bin')).read_bytes())
+        memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
+                            segments=inspect_map(destination / (name + '.map'), header))
     remember(stage1)
     for path in build_backup_diskette(destination, language, nasm, run):
         remember(path)
