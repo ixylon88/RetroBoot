@@ -209,3 +209,9 @@ dos-p1-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_dos_p1.py
+
+.PHONY: dual-hdd-menu-test
+dual-hdd-menu-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_dual_hdd.py

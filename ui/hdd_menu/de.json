@@ -1,0 +1,19 @@
+{
+  "HM_TITLE": "RetroBoot - Betriebssystem wählen",
+  "HM_OPTIONS": "D  MS-DOS 6.22 (P1)        W  Windows 95 OSR2 (P2)",
+  "HM_LAST_D": "Eingabe startet MS-DOS. Esc beendet.",
+  "HM_LAST_W": "Eingabe startet Windows 95. Esc beendet.",
+  "HM_INSTALLER": "RetroBoot - Festplattenmenü für DOS und Windows 95",
+  "HM_REQUEST": "Geprüfte MBR-Rettungsdiskette einlegen. Eingabe liest die Sicherung.",
+  "HM_INSTALL": "I wählt den Einbau des Festplattenmenüs. Esc beendet.",
+  "HM_CONFIRM": "2 schreibt die Menüdateien auf L2 und aktiviert den Menüstarter im MBR.",
+  "HM_SCAN": "Prüfe die Menüdateien und den übrigen Platz auf L2.",
+  "HM_DONE": "Menü eingebaut. Diskette auswerfen und von der Festplatte starten.",
+  "HM_REMOVE": "R wählt die Rückkehr zum ursprünglichen Windows-Start. Esc beendet.",
+  "HM_UNDO": "2 stellt den gesicherten Windows-MBR wieder her.",
+  "HM_RESTORED": "Windows-Start wiederhergestellt. Diskette auswerfen und neu starten.",
+  "HM_SOURCE": "Die Menü-Einbaudiskette oder ihre Menüdateien sind ungültig.",
+  "HM_VOLUME": "L2 enthält fremde Daten oder unvollständige Menüdateien.",
+  "HM_DOS_CHANGED": "Die DOS-Startdateien auf P1 passen nicht zum geprüften Einbaustand.",
+  "HM_FOREIGN": "Der Startcode oder die Partitionssicht passt nicht zum Festplattenmenü."
+}

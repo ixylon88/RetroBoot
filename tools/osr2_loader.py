@@ -5,10 +5,12 @@ import zlib
 
 try:
     from .build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
+    from .dual_hdd_loader import build_dual_hdd
     from .install_reference import control_bpb
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
 except ImportError:
     from build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
+    from dual_hdd_loader import build_dual_hdd
     from install_reference import control_bpb
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
 
@@ -38,12 +40,18 @@ def dual_messages(language):
         'UNDO', 'RESTORED', 'PARTIAL', 'OCCUPIED', 'VOLUME', 'FILES', 'BACKUP', 'NATIVE'))
 
 
+def menu_messages(language):
+    return messages_for(language, 'hdd_menu', 'HM_', (
+        'TITLE', 'OPTIONS', 'LAST_D', 'LAST_W', 'INSTALLER', 'REQUEST', 'INSTALL', 'CONFIRM',
+        'SCAN', 'DONE', 'REMOVE', 'UNDO', 'RESTORED', 'SOURCE', 'VOLUME', 'DOS_CHANGED', 'FOREIGN'))
+
+
 def byte_array(name, data):
     return 'static const rb_u8 ' + name + '[] = {' + ','.join(map(str, data)) + '};\n'
 
 
-def release_sectors(admin, vbr, bootstrap, stage):
-    """Nonzero sectors of a FAT16 volume. Cluster 6 holds the two private sectors."""
+def release_sectors(admin, vbr, bootstrap, stage, *, stage_cluster=7, saved_sectors=2, archive_bytes=0):
+    """Nonzero release sectors of a FAT16 volume. Cluster 6 holds the private references."""
     start, count = admin['start_lba'], admin['sectors']
     spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
     root = start + 1 + 2 * spf
@@ -55,10 +63,13 @@ def release_sectors(admin, vbr, bootstrap, stage):
     struct.pack_into('<HH', fat, 0, 0xfff8, 0xffff)
     directory = bytearray(SECTOR)
     static = {}
-    for i, (name, first, length, payload) in enumerate((
+    files = [
             (b'RBBOOT  SYS', 2, len(bootstrap), bootstrap),
-            (b'RBP2SAVEBIN', 6, 2 * SECTOR, None),
-            (b'RBSTG2  BIN', 7, len(stage), stage))):
+            (b'RBP2SAVEBIN', 6, saved_sectors * SECTOR, None),
+            (b'RBSTG2  BIN', stage_cluster, len(stage), stage)]
+    if archive_bytes:
+        files.append((b'RBP2ONLYBIN', 7, archive_bytes, None))
+    for i, (name, first, length, payload) in enumerate(files):
         clusters = (length + cluster_bytes - 1) // cluster_bytes
         for n in range(first, first + clusters):
             struct.pack_into('<H', fat, n * 2, 0xffff if n == first + clusters - 1 else n + 1)
@@ -122,7 +133,8 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     vbr = assemble('osr2-vbr', 'boot/vbr.asm', fmt='bin').read_bytes()
     bootstrap = bytearray(assemble('osr2-bootstrap', 'boot/bootstrap.asm', fmt='bin').read_bytes())
     struct.pack_into('<H', bootstrap, 6, len(bootstrap))
-    static = release_sectors(admin, vbr, seal_sum(bootstrap, 8), stage)
+    bootstrap = seal_sum(bootstrap, 8)
+    static = release_sectors(admin, vbr, bootstrap, stage)
     steps = [(saved, 0), (saved + 1, 0), *((lba, zlib.crc32(data)) for lba, data in static)]
     lbas = [lba for lba, _ in steps]
     if len(lbas) != len(set(lbas)) or min(lbas) != start or max(lbas) >= start + count:
@@ -175,12 +187,22 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     compile_c('dual-view', 'core/dual_view.c')
     compile_c('dual-setup', 'core/dual_setup.c')
     observers = {'install-layout': 'dual-layout', 'installed-proof': 'dual-proof'}
+    dual_common = [observers.get(obj, obj) for obj in common]
     program = link('dos-p1', ['dual-start', 'runtime', 'dual-setup', 'dual-view', 'dual-fat16',
-                              *(observers.get(obj, obj) for obj in common), 'fat-image',
+                              *dual_common, 'fat-image',
                               'osr2-zero', 'dual-writer'], seal_payload)
     dual_boot = assemble('dos-p1-boot', 'boot/rescue.asm', '-DRB_DOS_P1_SETUP=1',
                          f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
     dual_image = dest / 'dos-p1.img'
     dual_image.write_bytes(make_image(dual_boot.read_bytes(), program))
+    (dest / 'menu_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in menu_messages(language).items()), encoding='ascii')
+
+    def volume(program, **options):
+        return dict(release_sectors(admin, vbr, bootstrap, program, **options))
+
+    menu_release = build_dual_hdd(dest, admin, p1, saved, stage, volume, dual_common,
+                                  assemble, compile_c, link, seal_payload, make_image)
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
-            dual_image, dual_boot, dest / 'dos-p1.bin']
+            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release]
