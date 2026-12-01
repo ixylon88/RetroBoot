@@ -15,6 +15,7 @@ typedef struct {
 
 /* One BIOS drive and one reviewed profile, refreshed on each observation. */
 const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot);
+const char *rb_install_observe_osr2(rb_install_snapshot *s);
 const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read);
 /* The released floppy selects its target policy at build time. The original
    empty-boot rehearsal and the freshly formatted target have distinct checks. */

@@ -301,5 +301,15 @@
   "IT_FOREIGN": "P2 stimmt nicht mit dem erwarteten leeren FAT32-Volume überein.",
   "IT_DOS_TITLE": "RetroBoot Laufwerksprüfung unter DOS",
   "IT_DOS_OK": "C: ist das vorbereitete, leere FAT32-Volume auf P2.",
-  "IT_DOS_BAD": "Laufwerk C:, Datenträgerkennung, Stammverzeichnis oder P2-Sicht weicht ab."
+  "IT_DOS_BAD": "Laufwerk C:, Datenträgerkennung, Stammverzeichnis oder P2-Sicht weicht ab.",
+  "IB_TITLE": "RetroBoot - Windows 95 OSR2 auf P2",
+  "IB_WITNESS": "Voraussetzung: Windows ist von dieser Festplatte kalt gestartet.",
+  "IB_SAVE": "2  Startstand auf dieser Diskette merken    Esc  Ende",
+  "IB_START": "Eingabe  Windows 95 von P2 starten    Esc  Ende",
+  "IB_VOLUME": "Der FAT32-Startbereich passt nicht zur installierten P2.",
+  "IB_FILES": "Die FAT32-Kette oder die DOS-Systemdateien auf P2 sind ungültig.",
+  "IB_CHANGED": "Der Startstand hat sich geändert. Windows wurde nicht gestartet.",
+  "IB_FLOPPY": "Die Startdiskette oder ihr gespeicherter Startstand ist ungültig.",
+  "IB_WRITE": "Startstand konnte nicht gespeichert werden. Schreibschutz von A: prüfen.",
+  "IB_SAVED": "Startstand auf der Diskette gespeichert und geprüft."
 }

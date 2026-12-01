@@ -1,0 +1,198 @@
+/* Read-only inspection of the installed system on the released OSR2/P2 disk. */
+#include "installed_fat.h"
+#include "fingerprint.h"
+#include "mbr_compare.h"
+#include "rescue_text.h"
+
+static const char names[3][12] = {"IO      SYS", "MSDOS   SYS", "COMMAND COM"};
+typedef struct {
+    rb_install_snapshot *disk;
+    rb_sector_reader read;
+    rb_u32 cached, first[3], size[3];
+    rb_u8 fat[2][512], sector[512];
+} fat_reader;
+static fat_reader fs;
+
+static rb_u16 word(const rb_u8 *p)
+{
+    return p[0] | ((rb_u16)p[1] << 8);
+}
+
+static rb_u32 dword(const rb_u8 *p)
+{
+    return word(p) | ((rb_u32)word(p + 2) << 16);
+}
+
+static rb_u16 __cdecl staged_read(rb_u32 lba, rb_u8 *out, void *opaque)
+{
+    rb_u16 i;
+    if (lba != fs.disk->start) { return 1; }
+    for (i = 0; i < 512; ++i) { out[i] = ((const rb_u8 *)opaque)[i]; }
+    return 0;
+}
+
+static int valid_cluster(rb_u32 n)
+{
+    return n >= 2 && n <= fs.disk->fat.clusters + 1;
+}
+
+/* Only inspect the link used by this walk. The two FATs' reserved high
+   nibbles and unrelated entries do not participate in the comparison. */
+static int next_cluster(rb_u32 n, rb_u32 *next)
+{
+    rb_u32 index = n / 128;
+    rb_u16 offset = (rb_u16)(n % 128) * 4;
+    if (fs.cached != index) {
+        if (fs.read(fs.disk->fat.fat1 + index, fs.fat[0], fs.disk)
+                || fs.read(fs.disk->fat.fat2 + index, fs.fat[1], fs.disk)) { return 0; }
+        fs.cached = index;
+    }
+    *next = dword(fs.fat[0] + offset) & 0x0fffffffUL;
+    fs.disk->error_lba = fs.disk->fat.fat1 + index;
+    return *next == (dword(fs.fat[1] + offset) & 0x0fffffffUL)
+        && (valid_cluster(*next) || *next >= 0x0ffffff8UL);
+}
+
+static int directory_entries(int *end)
+{
+    rb_u16 offset, i;
+    for (offset = 0; offset < 512; offset += 32) {
+        const rb_u8 *e = fs.sector + offset;
+        if (!e[0]) { *end = 1; break; }
+        if (e[0] == 0xe5 || (e[11] & 0x18)) { continue; } /* deleted, LFN, label or directory */
+        for (i = 0; i < 3; ++i) {
+            if (!equal(e, (const rb_u8 *)names[i], 11)) { continue; }
+            if (fs.first[i] || (e[11] & 0xc0)) { return 0; }
+            fs.first[i] = ((rb_u32)word(e + 20) << 16) | word(e + 26);
+            fs.size[i] = dword(e + 28);
+            if (!valid_cluster(fs.first[i]) || !fs.size[i]) { return 0; }
+        }
+    }
+    return 1;
+}
+
+/* Check loops early, including in a file with a corrupt, oversized length. */
+typedef struct { rb_u32 anchor, span, distance; } cycle_check;
+
+static void start_chain(cycle_check *c, rb_u32 first)
+{
+    c->anchor = first; c->span = 1; c->distance = 0;
+}
+
+static int advance(cycle_check *c, rb_u32 next)
+{
+    if (next == c->anchor) { return 0; }
+    if (++c->distance == c->span) { c->anchor = next; c->distance = 0; c->span *= 2; }
+    return 1;
+}
+
+static int fingerprint_io(rb_installed_reference *ref, rb_u32 cluster, rb_u32 *bytes_left)
+{
+    rb_u32 lba = fs.disk->fat.data + (cluster - 2) * fs.disk->fat.spc;
+    rb_u16 i, used;
+    for (i = 0; i < fs.disk->fat.spc && *bytes_left; ++i) {
+        if (fs.read(lba + i, fs.sector, fs.disk)) { return 0; }
+        used = *bytes_left >= 512 ? 512 : (rb_u16)*bytes_left;
+        /* Only bytes below the directory length belong to IO.SYS. */
+        clear(fs.sector + used, 512 - used);
+        rb_fingerprint_sector(ref->digest, lba + i, fs.sector);
+        *bytes_left -= used;
+    }
+    return 1;
+}
+
+static int system_files(rb_u32 root, rb_installed_reference *ref)
+{
+    rb_u32 n = root, next, last[4], remaining, bytes_left;
+    cycle_check cycle;
+    rb_u16 i, other;
+    int end = 0;
+    start_chain(&cycle, root);
+    for (;;) {
+        rb_u32 first_sector = fs.disk->fat.data + (n - 2) * fs.disk->fat.spc;
+        for (i = 0; !end && i < fs.disk->fat.spc; ++i) {
+            if (fs.read(first_sector + i, fs.sector, fs.disk) || !directory_entries(&end)) { return 0; }
+        }
+        if (!next_cluster(n, &next)) { return 0; }
+        if (next >= 0x0ffffff8UL) { break; }
+        if (!advance(&cycle, next)) { return 0; }
+        n = next;
+    }
+    last[0] = n;
+    for (i = 0; i < 3; ++i) {
+        n = fs.first[i];
+        if (!n) { return 0; }
+        start_chain(&cycle, n);
+        bytes_left = fs.size[i];
+        remaining = (fs.size[i] - 1) / (fs.disk->fat.spc * 512UL) + 1;
+        if (remaining > fs.disk->fat.clusters) { return 0; }
+        do {
+            if (!next_cluster(n, &next)) { return 0; }
+            if ((next >= 0x0ffffff8UL) != (remaining == 1)) { return 0; }
+            if (remaining > 1 && !advance(&cycle, next)) { return 0; }
+            if (i == 0 && !fingerprint_io(ref, n, &bytes_left)) { return 0; }
+            last[i + 1] = n;
+            n = next;
+        } while (--remaining);
+        /* Singly linked chains that merge necessarily have the same tail. */
+        for (other = 0; other <= i; ++other) {
+            if (last[other] == last[i + 1]) { return 0; }
+        }
+    }
+    ref->io_size = fs.size[0];
+    return 1;
+}
+
+static int loader_present(const rb_u8 *vbr)
+{
+    static const rb_u8 empty[] = {0xcd, 0x18, 0xeb, 0xfe};
+    rb_u16 target, i;
+    if (vbr[0] == 0xeb) {
+        if (vbr[1] >= 128) { return 0; }
+        target = 2 + vbr[1];
+    } else {
+        rb_u16 displacement = word(vbr + 1);
+        if (displacement > 506) { return 0; }
+        target = 3 + displacement;
+    }
+    if (target < 90 || target > 506 || equal(vbr + target, empty, sizeof(empty))) { return 0; }
+    for (i = target; i < 510; ++i) { if (vbr[i]) { return 1; } }
+    return 0;
+}
+
+const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
+                            rb_installed_reference *ref, rb_sector_reader read)
+{
+    static const rb_u8 offsets[] = {0, 1, 2, 6, 7, 8};
+    rb_partition p;
+    rb_volume_probe probe;
+    rb_u8 *vbr = boot->sector;
+    rb_u16 i;
+    fs.disk = s; fs.read = read; fs.cached = RB_INSTALL_NO_LBA;
+    clear((rb_u8 *)fs.first, sizeof(fs.first));
+    p.type = boot->entry[4]; p.start = s->start; p.sectors = s->end - s->start + 1;
+    if (read(s->start, vbr, s)) { return RB_RS_FP_IO; }
+    if (rb_probe_volume(&probe, &p, staged_read, vbr, s->disk.capacity_low, s->disk.capacity_high)
+            || probe.fat_bits != 32 || probe.fats != 2 || probe.clusters != s->fat.clusters
+            || probe.total_sectors != p.sectors || probe.fat_sectors != s->fat.sectors_per_fat
+            || probe.data_lba != s->fat.data || vbr[13] != s->fat.spc || word(vbr + 14) != s->fat.reserved
+            || word(vbr + 24) != s->geometry[2] || word(vbr + 26) != s->geometry[1]
+            || word(vbr + 40) != 0 || word(vbr + 48) != 1 || word(vbr + 50) != 6
+            || vbr[66] != 0x29 || dword(vbr + 67) != (rb_install_disk_id ^ s->start)
+            || !loader_present(vbr)) { return RB_RS_IB_VOLUME; }
+    rb_fingerprint_sector(ref->digest, s->start, vbr);
+    for (i = 1; i < sizeof(offsets); ++i) {
+        rb_u32 lba = s->start + offsets[i];
+        if (read(lba, fs.sector, s)) { return RB_RS_FP_IO; }
+        if (offsets[i] == 1 || offsets[i] == 7) {
+            if (dword(fs.sector) != 0x41615252UL || dword(fs.sector + 484) != 0x61417272UL
+                    || dword(fs.sector + 508) != 0xaa550000UL) { return RB_RS_IB_VOLUME; }
+            /* Windows updates the free-cluster count and next-free hint during normal use. */
+            clear(fs.sector + 488, 8);
+        }
+        rb_fingerprint_sector(ref->digest, lba, fs.sector);
+    }
+    if (!system_files(dword(vbr + 44), ref)) { return RB_RS_IB_FILES; }
+    s->error_lba = RB_INSTALL_NO_LBA;
+    return 0;
+}

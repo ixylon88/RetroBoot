@@ -1,7 +1,6 @@
 /* One cold handoff to external media for the released OSR2/P2 rehearsal. */
 #include "install_layout.h"
-#include "ide_pair.h"
-#include "mbr_ata.h"
+#include "install_device.h"
 #include "mbr_compare.h"
 #include "mbr_console.h"
 #include "mbr_floppy.h"
@@ -11,59 +10,30 @@
 #include "install_media.h"
 
 enum { OSR2 = 1, P2 = 2 };
-rb_u16 __cdecl rb_media_check_devices(rb_u8 *detail);
 static rb_install_snapshot disk;
 static rb_install_tables desired;
 static rb_u8 sector[512];
 
-static const char *check_isolation(void)
-{
-    /* In the order of the checks in bios/install_media.asm. */
-    static const char *const labels[] = {0, RB_RS_IM_BIOS_ERROR, RB_RS_IM_BIOS_COUNT, RB_RS_IM_BDA_COUNT,
-        RB_RS_IM_PRIMARY_SLAVE, RB_RS_IM_SECONDARY_MASTER, RB_RS_IM_SECONDARY_SLAVE};
-    enum { BIOS_COUNT = 2, BDA_COUNT = 3 };
-    rb_u8 detail;
-    rb_u16 reason = rb_media_check_devices(&detail);
-    if (!reason) { return 0; }
-    if (reason < sizeof(labels) / sizeof(labels[0])) {
-        print(labels[reason]); rb_putc(' ');
-        if (reason == BIOS_COUNT || reason == BDA_COUNT) { count("", detail); }
-        else { rb_install_hex(detail, 2); line(""); }
-    }
-    return RB_RS_IM_ISOLATE;
-}
-
-static rb_u16 __cdecl primary_read(rb_u32 lba, rb_u8 *out, void *opaque)
-{
-    (void)opaque;
-    return rb_ata_copy_read(0, lba, out);
-}
-
 static const char *inspect_target(void)
 {
     static const rb_u8 serial[20] = MEDIA_SERIAL " ";
-    static const rb_u8 model[40] = "VBOX HARDDISK                           ";
-    rb_ata_identity live;
     rb_u16 t;
     const char *error;
     disk.error_lba = RB_INSTALL_NO_LBA;
-    error = check_isolation();
+    error = rb_install_single_disk(serial);
     if (error) { return error; }
-    if (!rb_ata_identify(&live) || !equal(live.serial, serial, sizeof(serial))
-            || !equal(live.model, model, sizeof(model)) || live.sectors_high
-            || live.sectors_low != rb_install_capacity) { return RB_RS_FR_SOURCE_BAD; }
     error = rb_install_observe(&disk, OSR2, P2);
     if (error) { return error; }
     rb_install_render(desired, approved, P2);
     for (t = 0; t < RB_INSTALL_TABLES; ++t) {
         disk.error_lba = rb_install_table_lba(t);
-        if (primary_read(disk.error_lba, sector, 0)) { return RB_RS_FR_IO; }
+        if (rb_install_ata_read(disk.error_lba, sector, 0)) { return RB_RS_FR_IO; }
         if (!equal(sector, desired[t], 512) || !equal(disk.tables[t], desired[t], 512)) {
             return RB_RS_IM_VIEW;
         }
     }
     error = rb_install_check_target(&disk, rb_disk_read);
-    return error ? error : rb_install_check_target(&disk, primary_read);
+    return error ? error : rb_install_check_target(&disk, rb_install_ata_read);
 }
 
 /* The private A/B sectors are outside the declared FAT12 volume. A is the

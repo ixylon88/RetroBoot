@@ -9,7 +9,7 @@ import sys
 import zlib
 
 try:
-    from .install_reference import MEDIA_BPB, MEDIA_VOLUME_SECTORS, media_states, reference_header, write_visibility_reference
+    from .install_reference import MEDIA_BPB, MEDIA_VOLUME_SECTORS, installed_seed, media_states, reference_header, write_visibility_reference
     from .prepare_mbr_target import allocate_profile
     from .build_inputs import source_hashes, check_build_inputs
     from .mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
@@ -32,7 +32,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
-    from install_reference import MEDIA_BPB, MEDIA_VOLUME_SECTORS, media_states, reference_header, write_visibility_reference
+    from install_reference import MEDIA_BPB, MEDIA_VOLUME_SECTORS, installed_seed, media_states, reference_header, write_visibility_reference
     from prepare_mbr_target import allocate_profile
     from build_inputs import source_hashes, check_build_inputs
     from mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
@@ -100,7 +100,7 @@ def fat12_set(fat,cluster,value):
     pair=(pair&0x000F)|(value<<4) if cluster&1 else (pair&0xF000)|value
     struct.pack_into('<H',fat,at,pair)
 
-def make_image(boot,payload,*,media_control=False,formatted=False):
+def make_image(boot,payload,*,media_control=False,formatted=False,installed=False):
     inspect_payload(payload)
     if struct.unpack_from('<I',payload,12)[0]!=zlib.crc32(payload[32:]):raise ValueError('Unsealed rescue payload')
     total = MEDIA_VOLUME_SECTORS if media_control else 2880
@@ -118,9 +118,11 @@ def make_image(boot,payload,*,media_control=False,formatted=False):
     padded=payload+b'\xa5'*(-len(payload)%512)
     image[PAYLOAD_LBA*512:PAYLOAD_LBA*512+len(padded)]=padded
     if media_control:
-        if boot[3:36] != MEDIA_BPB or any(image[total * 512:]):
+        bpb = b'RBSTART1' + MEDIA_BPB[8:] if installed else MEDIA_BPB
+        if boot[3:36] != bpb or any(image[total * 512:]):
             raise ValueError('Invalid handoff control floppy')
-        image[total * 512:] = media_states(formatted=formatted)[0] * 2
+        initial = installed_seed() if installed else media_states(formatted=formatted)[0]
+        image[total * 512:] = initial * 2
     return bytes(image)
 
 
@@ -217,7 +219,8 @@ def build(kind='rescue',language='en'):
             ('journal-recovery-ui','core/journal_recovery.c'),('profile-recovery-ui','core/profile_recovery.c'),
             ('journal','core/journal.c'),('dos-scope','core/dos_scope.c'),
             ('fat-plan-core','core/fat_plan.c'),('fat-plan-ui','core/fat_plan_ui.c'),('fat-plan-tests','tests/format/plan.c'),
-            ('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
+            ('installed-boot-ui','core/installed_boot.c'),('installed-fat','core/installed_fat.c'),
+            ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
             ('fat-image','core/fat_image.c'),
@@ -248,6 +251,7 @@ def build(kind='rescue',language='en'):
     run(wcc,'-q','-3','-ms','-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-dRB_FORMAT_COPY=1',
         '-fo='+str(destination/'fat-copy-identity.obj'),'core/mbr_ata.c')
     run(nasm,'-Werror','-f','obj','-I','./','bios/floppy.asm','-o',destination/'floppy.obj')
+    run(nasm,'-Werror','-f','obj','-I','./','bios/handoff.asm','-o',destination/'vbr-handoff.obj')
     run(nasm,'-Werror','-f','obj','bios/install_media.asm','-o',destination/'media-devices.obj')
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_MEDIA_STATE_WRITE=1','bios/floppy.asm','-o',destination/'media-state-write.obj')
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_RESERVATION_WRITE=1','bios/floppy.asm','-o',destination/'fixture-write.obj')
@@ -265,13 +269,16 @@ def build(kind='rescue',language='en'):
     run(nasm,'-Werror','-f','obj','-DRB_BACKUP_DISK=1','-DRB_RESTORE_JOURNAL=1','bios/ata.asm','-o',destination/'journal-ata.obj')
     def floppy(name,payload):
         flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view') else []
-        media_control = name in ('install-media', 'install-target')
+        media_control = name in ('install-media', 'install-target', 'installed-boot')
         if media_control:
             flags = ['-DRB_MEDIA_CONTROL=1']
+            if name == 'installed-boot':
+                flags.append('-DRB_INSTALLED_CONTROL=1')
         boot=destination/(name+'-boot.bin');run(nasm,'-Werror','-f','bin','-I','./','-DRB_RESCUE_BYTES='+str(len(payload)),
             '-DRB_RESCUE_CRC='+str(zlib.crc32(payload)),*flags,'boot/rescue.asm','-o',boot)
         image=destination/(name+'.img')
-        image.write_bytes(make_image(boot.read_bytes(),payload,media_control=media_control,formatted=name=='install-target'))
+        image.write_bytes(make_image(boot.read_bytes(),payload,media_control=media_control,formatted=name=='install-target',
+                                     installed=name=='installed-boot'))
         remember(boot);remember(image)
     for name,defines in (('retroboot-rescue',[]),('rescue-bss-fault',['-DRB_RESCUE_BAD_BSS=1']),
             ('rescue-model',['-DRB_RESCUE_MODEL=1']),('backup-model',['-DRB_RESCUE_BACKUP_MODEL=1']),
@@ -282,6 +289,7 @@ def build(kind='rescue',language='en'):
             ('backup-disk',['-DRB_RESCUE_BACKUP_DISK=1']),('mbr-restore',['-DRB_RESCUE_MBR_RESTORE=1']),
             ('journal-recovery',['-DRB_RESCUE_JOURNAL_RECOVERY=1']),
             ('profile-recovery',['-DRB_RESCUE_PROFILE_RECOVERY=1']),('fat-plan',['-DRB_RESCUE_FAT_PLAN=1']),
+            ('installed-boot',['-DRB_RESCUE_INSTALLED_BOOT=1']),
             ('install-plan',['-DRB_RESCUE_INSTALL_PLAN=1']),('install-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
             ('install-media',['-DRB_RESCUE_INSTALL_MEDIA=1']),('install-target',['-DRB_RESCUE_INSTALL_MEDIA=1']),
             ('install-target-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
@@ -353,9 +361,11 @@ def build(kind='rescue',language='en'):
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]
-        if name in ('install-media', 'install-target'):
+        if name in ('install-media', 'install-target', 'installed-boot'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
-                'geometry', 'fat-copy-identity', 'fat-copy-io', 'media-devices', 'floppy', 'media-state-write')]
+                'geometry', 'install-device', 'fat-copy-identity', 'fat-copy-io', 'media-devices', 'floppy', 'media-state-write')]
+        if name == 'installed-boot':
+            extra.extend(destination / (n + '.obj') for n in ('installed-fat', 'saved-volume', 'fingerprint', 'vbr-handoff'))
         if name in ('install-target-view', 'install-target'):
             extra.extend(destination / (n + '.obj') for n in ('install-fat32', 'fat-image'))
         if name in ('fat-plan', 'fat16-format', 'fat32-format'):

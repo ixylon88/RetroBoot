@@ -41,6 +41,13 @@ Der Versuch endet vor dem Aufruf von `SETUP.EXE`.
 bestätigt die DOS-Zuordnung von C: und das leere Stammverzeichnis. Die Probe
 enthält keine Windows-CD und kann deshalb deren Setup-Pfad nicht bestätigen.
 
+## Anschließender Installationstest
+
+Im manuellen Test erreichte das OSR2-Setup auf P2 den Windows-95-Desktop.
+Der reguläre Start von der Festplatte wurde bestätigt. Der nächste Versuch
+startet genau dieses System mit der Diskette aus dem Paket
+`RetroBoot-OSR2-Start.zip`.
+
 ## English
 
 The target of this rehearsal is a readable, empty FAT32 **C:** and a directory
