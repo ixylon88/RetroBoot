@@ -16,7 +16,7 @@ from rescue_text import load_catalog, output_name
 from retroboot_layout import fat_geometry, load_plan, validate_plan
 from setup_toolchain import sha256
 from test_dos_countdown import compare
-from volume_fixtures import header
+from volume_fixtures import reference_p3_header
 
 KIT = 'RetroBoot-Formatvorschau.zip'
 PRIMARY = 'Format-Test.vdi'
@@ -53,13 +53,8 @@ def expected_layout(ui, volume, capacity, boot_message):
 
 def fixture_extents(plan, *, markers=None):
     size, _, sectors = layout(True)
-    target = plan['primary'][2]
-    start = target['start_lba']
-    vbr = header(32, start)
-    vbr[13] = target['fat']['sectors_per_cluster']
-    struct.pack_into('<HH', vbr, 24, 63, 255)
-    struct.pack_into('<II', vbr, 32, target['sectors'], target['fat']['sectors_per_fat'])
-    sectors[start * SECTOR] = bytes(vbr)
+    start = plan['primary'][2]['start_lba']
+    sectors[start * SECTOR] = reference_p3_header(plan)
     # P1 has a zero first sector and nonzero data farther into the volume.
     sectors[(plan['primary'][0]['start_lba'] + 9) * SECTOR] = b'RB occupied sector'
     if markers:

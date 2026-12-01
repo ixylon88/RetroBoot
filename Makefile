@@ -215,3 +215,9 @@ dual-hdd-menu-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_dual_hdd.py
+
+.PHONY: win98-p3-test
+win98-p3-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_win98_p3.py

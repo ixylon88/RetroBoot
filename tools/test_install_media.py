@@ -78,7 +78,7 @@ def package(work):
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
          swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30,
-         floppy_writes=None, rom=None):
+         floppy_writes=None, rom=None, progress=()):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -121,6 +121,8 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
                     q.call('blockdev-change-medium', {'device': 'floppy', 'filename': str(swap_at[1]),
                            'format': 'raw', 'read-only-mode': 'read-write'})
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 30})
+            for marker in progress:
+                wait_marker(proc, log, marker + '\n', timeout=timeout, encoding='cp437')
             wait_marker(proc, log, expected[-1] + '\n', timeout=timeout, encoding='cp437')
             q.call('stop')
             q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})

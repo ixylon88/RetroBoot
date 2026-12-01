@@ -8,11 +8,13 @@ try:
     from .dual_hdd_loader import build_dual_hdd
     from .install_reference import control_bpb
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
+    from .volume_fixtures import reference_p3_header
 except ImportError:
     from build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
     from dual_hdd_loader import build_dual_hdd
     from install_reference import control_bpb
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
+    from volume_fixtures import reference_p3_header
 
 
 def messages_for(language, directory, prefix, keys):
@@ -44,6 +46,29 @@ def menu_messages(language):
     return messages_for(language, 'hdd_menu', 'HM_', (
         'TITLE', 'OPTIONS', 'LAST_D', 'LAST_W', 'INSTALLER', 'REQUEST', 'INSTALL', 'CONFIRM',
         'SCAN', 'DONE', 'REMOVE', 'UNDO', 'RESTORED', 'SOURCE', 'VOLUME', 'DOS_CHANGED', 'FOREIGN'))
+
+
+def p3_messages(language):
+    return messages_for(language, 'win98_p3', 'P3_', (
+        'TITLE', 'MENU', 'FORMAT', 'RESTORE', 'SCAN', 'OCCUPIED', 'READY', 'ORIGINAL', 'REBOOT'))
+
+
+def p3_layout(dest, profile):
+    """Limit the floppy writer to the eight nonzero FAT32 sectors of P3."""
+    p3 = profile['primary'][2]
+    start, count = p3['start_lba'], p3['sectors']
+    fat1 = start + 32
+    fat2 = fat1 + p3['fat']['sectors_per_fat']
+    steps = [start + offset for offset in (1, 2, 7, 8)] + [fat1, fat2, start + 6, start]
+    if (p3['id'], p3['type'], p3['fat']['bits']) != ('P3', 0x0b, 32) or not start + 8 < fat1 < fat2 < start + count:
+        raise ValueError('Unsupported P3 FAT32 reference layout')
+    lbas = ', '.join(map(str, steps))
+    (dest / 'win98_p3_lbas.inc').write_text('dd ' + lbas + '\n', encoding='ascii')
+    (dest / 'win98_p3_layout.h').write_text(
+        f'#define P3_FIRST {start}UL\n#define P3_COUNT {count}UL\n'
+        + 'static const rb_u32 steps[] = {' + lbas + '};\n'
+        + byte_array('by_lba', sorted(range(len(steps)), key=steps.__getitem__))
+        + byte_array('reference_vbr', reference_p3_header(profile)), encoding='ascii')
 
 
 def byte_array(name, data):
@@ -168,7 +193,8 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     (dest / 'dual_text.h').write_text(''.join(
         '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
         for key, value in dual_messages(language).items()), encoding='ascii')
-    p1 = json.loads((ROOT / 'profiles/rb-8g-chs255.json').read_text())['primary'][0]
+    profile = json.loads((ROOT / 'profiles/rb-8g-chs255.json').read_text())
+    p1 = profile['primary'][0]
     first, length = p1['start_lba'], p1['sectors']
     mirror = first + 1 + p1['fat']['sectors_per_fat']
     if p1['id'] != 'P1' or p1['type'] != 6 or p1['fat']['bits'] != 16 or not first + 9 < mirror < first + length:
@@ -204,5 +230,20 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
 
     menu_release = build_dual_hdd(dest, admin, p1, saved, stage, volume, dual_common,
                                   assemble, compile_c, link, seal_payload, make_image)
+    p3_layout(dest, profile)
+    (dest / 'win98_p3_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in p3_messages(language).items()), encoding='ascii')
+    assemble('p3-start', 'core/rescue_start.asm', '-DRB_RESCUE_WIN98_P3=1')
+    assemble('p3-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_WIN98_P3=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    compile_c('p3-view', 'core/dual_view.c', '-dRB_WIN98_P3=1')
+    compile_c('win98-p3-ui', 'core/win98_p3.c')
+    program = link('win98-p3', ['p3-start', 'runtime', 'win98-p3-ui', 'p3-view',
+                  'menu-system', 'dual-fat16', *dual_common, 'fat-image', 'osr2-zero', 'p3-writer'], seal_payload)
+    p3_boot = assemble('win98-p3-boot', 'boot/rescue.asm', '-DRB_WIN98_P3=1',
+                       f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
+    p3_image = dest / 'win98-p3.img'
+    p3_image.write_bytes(make_image(p3_boot.read_bytes(), program))
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
-            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release]
+            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin']

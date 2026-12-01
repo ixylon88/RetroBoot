@@ -43,6 +43,16 @@ def header(bits, start):
     return block
 
 
+def reference_p3_header(plan):
+    """The single header sector shipped on P3 of the original installer disk."""
+    volume = plan['primary'][2]
+    sector = header(32, volume['start_lba'])
+    sector[13] = volume['fat']['sectors_per_cluster']
+    struct.pack_into('<HH', sector, 24, plan['geometry']['sectors_per_track'], plan['geometry']['heads'])
+    struct.pack_into('<II', sector, 32, volume['sectors'], volume['fat']['sectors_per_fat'])
+    return bytes(sector)
+
+
 def mutate_volume_fixture(size, source, name):
     if name not in VOLUME_CASES or size != 64 * 1024 * 1024:
         raise ValueError("Unknown volume fixture or unexpected base image")

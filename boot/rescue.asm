@@ -17,6 +17,8 @@ org 0x7C00
     nop
 %ifdef RB_BACKUP_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
+%elifdef RB_WIN98_P3
+    db 'RB98P301'
 %elifdef RB_MENU_INSTALL
     db 'RB2MENU1'
 %elifdef RB_DOS_P1_SETUP

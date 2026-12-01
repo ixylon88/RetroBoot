@@ -1,0 +1,11 @@
+{
+  "P3_TITLE": "RetroBoot - Windows 98 SE auf P3 vorbereiten",
+  "P3_MENU": "F bereitet P3 als FAT32 vor. R stellt den Testzustand her. Esc beendet.",
+  "P3_FORMAT": "3 bestätigt das leere FAT32-Volume auf der verborgenen P3. Esc beendet.",
+  "P3_RESTORE": "3 bestätigt die Rückkehr zum ursprünglichen P3-Testsektor. Esc beendet.",
+  "P3_SCAN": "Prüfe ganz P3 auf vorhandene Daten. Das kann einige Minuten dauern.",
+  "P3_OCCUPIED": "Auf P3 liegen unerwartete Daten. Die angezeigte LBA ist betroffen.",
+  "P3_READY": "P3 ist als leeres FAT32-Volume vorbereitet und weiterhin verborgen.",
+  "P3_ORIGINAL": "Der ursprüngliche P3-Testzustand ist wiederhergestellt.",
+  "P3_REBOOT": "Diskette auswerfen. Der nächste Festplattenstart führt ins DOS/95-Menü."
+}
