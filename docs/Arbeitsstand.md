@@ -1,6 +1,6 @@
 # Project state and resumption
 
-Updated 1 December 2026.
+Updated 2 December 2026.
 
 ## Current milestone
 
@@ -154,6 +154,18 @@ reported `MS-DOS Version 6.22`. On the next boot, the Windows entry showed
 `RB HDD MENU P2 HANDOFF` followed by `Windows 95 wird gestartet...`. The
 maintainer confirmed that Windows 95 OSR2 reached the desktop.
 [Hard-disk menu, PR #107](https://github.com/ixylon88/RetroBoot/pull/107)
+
+On 2 December 2026, the German P3 preparation floppy reached 100% in
+VirtualBox and reported that P3 was empty, formatted as FAT32 and still hidden.
+It displayed `RB WIN98 P3 FAT32 READY` followed by `RB WIN98 P3 END`. On the
+next hard-disk boot, the menu again offered MS-DOS 6.22 on P1 and Windows 95
+OSR2 on P2, with Windows 95 as the default for Enter.
+[Windows 98 SE partition preparation, PR #108](https://github.com/ixylon88/RetroBoot/pull/108)
+
+The [Windows 98 SE setup kit](Win98Setup.md) temporarily gives the prepared
+P3 the drive letter C: under DOS. Its external selector can restore either
+DOS/95 menu default after Setup changes the native MBR. The original Windows
+98 SE installation through to its desktop is the next VirtualBox check.
 
 ## Original DOS boot and recovery milestones
 

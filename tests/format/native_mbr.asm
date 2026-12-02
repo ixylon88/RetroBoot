@@ -1,5 +1,5 @@
 ; Independent test MBR, installed only in disposable QEMU disks. It emits
-; evidence that the MBR ran, then loads the active P2 using the saved CHS.
+; evidence that the MBR ran, then loads the active test primary using CHS.
 bits 16
 cpu 386
 org 0x0600
@@ -38,6 +38,10 @@ relocated:
 %endif
     cmp byte [si+4], 0x0b
     jne failed
+%ifdef RB_DUAL_PRIMARY
+    cmp dword [si+8], 6297480
+    je .load
+%endif
     cmp dword [si+8], 3148740
     jne failed
 .load:

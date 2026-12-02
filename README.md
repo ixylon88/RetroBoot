@@ -67,6 +67,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [Prepare MS-DOS 6.22 on P1 and switch back to Windows 95 on P2](docs/DosP1Setup.md)
 - [Choose installed DOS or Windows at every hard-disk boot](docs/DualHddMenu.md)
 - [Prepare the hidden P3 for Windows 98 SE on the dual-boot disk](docs/Win98P3.md)
+- [Install Windows 98 SE on P3 as C: and restore the DOS/95 menu](docs/Win98Setup.md)
 - [Saved project state and resumption](docs/Arbeitsstand.md)
 - [Windows/Linux CI explained](docs/CI.md)
 - [All documents and archived drafts](docs/README.md)

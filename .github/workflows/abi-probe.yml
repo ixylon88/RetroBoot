@@ -34,6 +34,15 @@ jobs:
           path: build/win98-p3/RetroBoot-Win98-P3.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Expose P3 to DOS and verify native setup reboots and external menu recovery
+        run: python3 tools/test_win98_setup.py
+      - name: Upload the bilingual selector and P3 drive check
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-win98-setup
+          path: build/win98-setup/RetroBoot-Win98-Setup.zip
+          if-no-files-found: error
+          retention-days: 30
 
   fat-format:
     runs-on: ubuntu-24.04

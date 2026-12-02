@@ -1,6 +1,6 @@
 /* Prepare the hidden P3 of the enrolled DOS/OSR2 disk. The ATA write table
    contains only FAT32 sectors inside P3. Its primary VBR is published last. */
-#include "menu_system.h"
+#include "win98_disk.h"
 #include "fat_image.h"
 #include "mbr_compare.h"
 #include "mbr_console.h"
@@ -13,55 +13,17 @@
 
 enum { STEP_COUNT = sizeof(steps) / sizeof(steps[0]), VBR = STEP_COUNT - 1 };
 static rb_dual_disk disk;
-static rb_saved_start external;
 static rb_fat_plan plan;
-static rb_u8 reviewed_mbr[512], reviewed_dos[512], dos[512], sector[512], formatted[512];
+static rb_u8 sector[512], formatted[512];
 static const rb_u8 zero[512] = {0};
 
 static const char *observe(rb_u16 *drive, int first)
 {
-    rb_install_snapshot *s = &disk.target.disk;
-    const rb_partition p3 = {P3_FIRST, P3_COUNT, 0, 0x1b, 0, 3, 0};
-    const rb_u8 *entry = disk.saved.mbr + 478;
-    int fresh;
-    const char *error;
-
-    s->error_lba = RB_INSTALL_NO_LBA;
-    error = rb_saved_medium(drive, &external, &fresh);
-    if (error || fresh) { return RB_RS_DU_BACKUP; }
-    if (first) {
-        rb_copy_bytes((rb_u8 *)&disk.saved, (const rb_u8 *)&external, sizeof(external));
-    } else if (!equal((const rb_u8 *)&disk.saved, (const rb_u8 *)&external, sizeof(external))) {
-        return RB_RS_DU_BACKUP;
-    }
-    error = rb_dual_open(&disk);
+    const char *error = rb_win98_pair(&disk, drive, first);
     if (error) { return error; }
-    s->error_lba = 0;
+    disk.target.disk.error_lba = 0;
     if (disk.view == RB_DUAL_PARTIAL || !equal(disk.live, hdd_code, 440)) { return RB_RS_HM_FOREIGN; }
-    if (!first && !equal(reviewed_mbr, disk.live, 512)) { return RB_RS_IP_CHANGED; }
-
-    /* Match the original external backup and the two installed OS references
-       on L2 before accepting this instance of the dual-boot disk. */
-    if (rb_installed_read(HD_SAVED_LBA, sector, s)) { return RB_RS_FP_IO; }
-    if (!equal(sector, disk.saved.mbr, 512)) { return RB_RS_DU_BACKUP; }
-    if (rb_installed_read(HD_SAVED_LBA + 1, sector, s)) { return RB_RS_FP_IO; }
-    if (!equal(sector, disk.saved.proof, 512)) { return RB_RS_DU_BACKUP; }
-    error = rb_menu_dos(&disk, dos);
-    if (error) { return error; }
-    if (rb_installed_read(HD_SAVED_LBA + 2, sector, s)) { return RB_RS_FP_IO; }
-    if (!equal(sector, dos, 512)) { return RB_RS_HM_DOS_CHANGED; }
-    if (first) {
-        rb_copy_bytes(reviewed_mbr, disk.live, 512);
-        rb_copy_bytes(reviewed_dos, dos, 512);
-    } else if (!equal(reviewed_dos, dos, 512)) { return RB_RS_IP_CHANGED; }
-
-    s->error_lba = 0;
-    if (entry[0] != 0 || entry[4] != 0x1b
-            || rb_plan_primary_fat(&plan, &p3, entry, &s->disk, s->geometry, 0)
-            || plan.bits != 32 || plan.fat1 != steps[4] || plan.fat2 != steps[5]) {
-        return RB_RS_IP_LAYOUT;
-    }
-    return 0;
+    return rb_win98_plan_p3(&disk, &plan);
 }
 
 static const rb_u8 *original(rb_u16 step)
