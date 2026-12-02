@@ -6,6 +6,12 @@
 #include "mbr_compare.h"
 #include "rescue_text.h"
 #include "dual_text.h"
+#ifdef RB_WIN98_P3
+#include "win98_p3_text.h"
+#define SPAN_OCCUPIED RB_RS_P3_OCCUPIED
+#else
+#define SPAN_OCCUPIED RB_RS_DU_OCCUPIED
+#endif
 
 rb_u16 __cdecl rb_ata_install_write(rb_u16 step, const rb_u8 *sector);
 rb_u16 __cdecl rb_zero_span(rb_u32 first, rb_u16 count);
@@ -110,7 +116,7 @@ const char *rb_dual_blank(rb_install_snapshot *s, rb_u32 first, rb_u32 count)
         s->error_lba = first;
         result = rb_zero_span(first, n);
         if (result == 0xffff) { return RB_RS_FP_IO; }
-        if (result) { s->error_lba += result - 1; return RB_RS_DU_OCCUPIED; }
+        if (result) { s->error_lba += result - 1; return SPAN_OCCUPIED; }
         first += n; count -= n;
     }
     return 0;

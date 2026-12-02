@@ -1,0 +1,11 @@
+{
+  "P3_TITLE": "RetroBoot - Prepare P3 for Windows 98 SE",
+  "P3_MENU": "F prepares FAT32 on P3. R restores the reference header. Esc exits.",
+  "P3_FORMAT": "3 confirms an empty FAT32 volume on hidden P3. Esc exits.",
+  "P3_RESTORE": "3 confirms restoration of the original P3 test header. Esc exits.",
+  "P3_SCAN": "Checking all of P3 for existing data. This can take several minutes.",
+  "P3_OCCUPIED": "Unexpected data on P3. The affected LBA is shown below.",
+  "P3_READY": "P3 is ready as an empty FAT32 volume and remains hidden.",
+  "P3_ORIGINAL": "The original P3 reference state has been restored.",
+  "P3_REBOOT": "Eject the floppy. The next hard-disk boot opens the DOS/95 menu."
+}

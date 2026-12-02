@@ -1,6 +1,6 @@
 # Project state and resumption
 
-Updated 28 November 2026.
+Updated 1 December 2026.
 
 ## Current milestone
 
@@ -145,8 +145,15 @@ VirtualBox run completed the P2 handoff and restored the partition view.
 
 The [formatted OSR2 target](InstallationTarget.md) brings the FAT32 formatter
 and the installer visibility writer together. The resulting disk can be tested
-under DOS as C: with volume serial `5272-42F5`. Executing Windows Setup and
-following its reboots remain open under #51.
+under DOS as C: with volume serial `5272-42F5`. At that stage, Windows Setup
+and its reboots were still pending under #51.
+
+On 1 December 2026, both entries in the installed German hard-disk menu passed
+in VirtualBox. After `RB HDD MENU P1 HANDOFF`, `VER` at the `C:\>` prompt
+reported `MS-DOS Version 6.22`. On the next boot, the Windows entry showed
+`RB HDD MENU P2 HANDOFF` followed by `Windows 95 wird gestartet...`. The
+maintainer confirmed that Windows 95 OSR2 reached the desktop.
+[Hard-disk menu, PR #107](https://github.com/ixylon88/RetroBoot/pull/107)
 
 ## Original DOS boot and recovery milestones
 

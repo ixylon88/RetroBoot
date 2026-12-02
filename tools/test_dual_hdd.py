@@ -115,8 +115,8 @@ def new_volume(old, archived, stage, original, proof, dos):
     return final
 
 
-def campaign(w, qemu, bios, selector, rescue_template, old_disk, legacy_stage, build, lang, mode):
-    ui = load_catalog(lang) | dual_messages(lang) | menu_messages(lang)
+def installed_pair(w):
+    """Create the two bootable FreeDOS volumes and their native P2 reference."""
     disk = fixture(w, freedos_loader=True)
     nasm, _, kernel, _ = kernel_parts(w, ROOT / 'build/freedos-2046')
     native = w / 'native.bin'
@@ -127,6 +127,12 @@ def campaign(w, qemu, bios, selector, rescue_template, old_disk, legacy_stage, b
     for lba, data in formatted_fat16(FAT16).items():
         store(disk, lba, data)
     dos_setup_fixture(w, disk, nasm, kernel)
+    return disk, original, proof
+
+
+def campaign(w, qemu, bios, selector, rescue_template, old_disk, legacy_stage, build, lang, mode):
+    ui = load_catalog(lang) | dual_messages(lang) | menu_messages(lang)
+    disk, original, proof = installed_pair(w)
     dos_view = bytearray(original)
     dos_view[446], dos_view[450], dos_view[462], dos_view[466] = 0x80, 6, 0, 0x1b
     dos_view = bytes(dos_view)
