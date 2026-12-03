@@ -3,7 +3,7 @@
 #include "installed_saved.h"
 #include "mbr_ata.h"
 
-enum rb_dual_view { RB_DUAL_WINDOWS, RB_DUAL_DOS, RB_DUAL_PARTIAL };
+enum rb_dual_view { RB_DUAL_WINDOWS, RB_DUAL_DOS, RB_DUAL_PARTIAL, RB_WIN98_ACTIVE };
 typedef struct {
     rb_installed_target target;
     rb_saved_start saved;

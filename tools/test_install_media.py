@@ -11,6 +11,7 @@ from build_dos_guest import boot_floppy, freedos, kernel_parts
 from build_hdd import ROOT, SECTOR
 from build_rescue_iso import package as bootable_cd
 from install_reference import media_states
+from osr2_loader import win98_setup_messages
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_dos_countdown import compare
@@ -24,9 +25,11 @@ KIT = 'RetroBoot-Startmedium.zip'
 CONTROL, DOS, CD = 'install-media.img', 'medientest.img', 'medientest.iso'
 
 
-def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None):
-    ui = load_catalog(lang)
-    prefix = 'IM' if volume_serial is None else 'IT'
+def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None, p3=False):
+    if p3 and volume_serial is None:
+        raise ValueError('The P3 drive check requires its volume serial')
+    ui = win98_setup_messages(lang) if p3 else load_catalog(lang)
+    prefix = 'WS' if p3 else ('IM' if volume_serial is None else 'IT')
     lines = {name: ui[prefix + suffix] for name, suffix in
              (('title', '_DOS_TITLE'), ('observed', '_DOS_OK'), ('unexpected', '_DOS_BAD'))}
     (work / 'media_guest_text.inc').write_text(
@@ -34,6 +37,8 @@ def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None):
                 for label, value in lines.items()), encoding='ascii')
     probe = work / 'RBMEDIA.COM'
     flags = [] if volume_serial is None else [f'-DRB_TARGET_SERIAL={volume_serial}']
+    if p3:
+        flags.append('-DRB_TARGET_P3=1')
     subprocess.run([nasm, *flags, '-Werror', '-f', 'bin', ROOT / 'tests/format/media_guest.asm',
                     '-o', probe], cwd=work, check=True)
     files = {b'KERNEL  SYS': kernel, b'FDCONFIGSYS': b'SHELL=A:\\RBMEDIA.COM\r\n',

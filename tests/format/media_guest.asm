@@ -1,4 +1,4 @@
-; Read-only external FreeDOS shell for the OSR2/P2 cold-boot rehearsal.
+; Read-only FreeDOS shell for the external-media and setup-drive checks.
 bits 16
 cpu 386
 org 100h
@@ -28,8 +28,13 @@ org 100h
     jc failed
     cmp word [sector+510], 0aa55h
     jne failed
+%ifdef RB_TARGET_P3
+    cmp dword [sector+440], 0    ; an enrolled post-OSR2 disk may have a cleared signature
+    je .identity
+%endif
     cmp dword [sector+440], 52424931h
     jne failed
+.identity:
     mov si, sector+446
     mov di, flags_and_types
     mov cx, 4
@@ -43,7 +48,13 @@ org 100h
     add si, 16
     add di, 2
     loop .slot
+%ifdef RB_TARGET_P3
+    cmp dword [sector+490], 4176900
+    jne failed
+    cmp dword [sector+486], 6297480
+%else
     cmp dword [sector+470], 3148740
+%endif
     jne failed
 %ifdef RB_TARGET_SERIAL
     ; Query the filesystem that DOS actually mounted as C:. The physical MBR
@@ -95,12 +106,21 @@ line:
     jmp line
 .done:
     ret
+%ifdef RB_TARGET_P3
+flags_and_types db 0,16h,0,1bh,80h,0bh,0,05h
+%else
 flags_and_types db 0,16h,80h,0bh,0,1bh,0,05h
+%endif
 %ifdef RB_TARGET_SERIAL
 root_files db 'C:',92,'*.*',0
 volume_id times 32 db 0
+%ifdef RB_TARGET_P3
+passed db 'RB WIN98 P3 DRIVE PASS',13,10,0
+blocked db 'RB WIN98 P3 DRIVE BLOCKED',13,10,0
+%else
 passed db 'RB SETUP TARGET PASS',13,10,0
 blocked db 'RB SETUP TARGET BLOCKED',13,10,0
+%endif
 %else
 passed db 'RB EXTERNAL DOS PASS',13,10,0
 blocked db 'RB EXTERNAL DOS BLOCKED',13,10,0

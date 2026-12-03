@@ -1,5 +1,8 @@
-/* Only the P1/P2 flags and type bytes may differ from the enrolled OSR2 map. */
+/* Verify live MBR views against the independently enrolled OSR2 map. */
 #include "dual_view.h"
+#ifdef RB_WIN98_SETUP
+#include "win98_disk.h"
+#endif
 #ifdef RB_HDD_MENU
 #include "install_device.h"
 #endif
@@ -35,7 +38,9 @@ const char *rb_menu_open_tables(rb_dual_disk *d)
 rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
 {
     rb_dual_disk *d = observing;
+#ifndef RB_WIN98_SETUP
     rb_u16 i;
+#endif
     (void)opaque;
     if (!d || rb_installed_read(lba, readback, &d->target.disk)) { return 1; }
     rb_copy_bytes(out, readback, 512);
@@ -45,6 +50,10 @@ rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
     } else {
         rb_copy_bytes(d->live, out, 512);
         d->captured = 1;
+#ifdef RB_WIN98_SETUP
+        d->error = rb_win98_classify(d);
+        if (d->error) { return 1; }
+#else
         for (i = 440; i < 512; ++i) {
             if (out[i] != d->saved.mbr[i] && out[i] != d->dos[i]) {
                 d->error = RB_RS_MR_TAIL; return 1;
@@ -53,6 +62,7 @@ rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
         if (equal(out + 440, d->saved.mbr + 440, 72)) { d->view = RB_DUAL_WINDOWS; }
         else if (equal(out + 440, d->dos + 440, 72)) { d->view = RB_DUAL_DOS; }
         else { d->view = RB_DUAL_PARTIAL; }
+#endif
     }
     /* This is a read-only reference view for the existing P2 proof. The live
        sector is retained separately for the next compare-before-write. */

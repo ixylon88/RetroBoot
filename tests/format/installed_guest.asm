@@ -1,4 +1,4 @@
-; Test-only shell loaded by the real FreeDOS kernel from P2 after the handoff.
+; Test-only shell for a real FreeDOS kernel on the selected primary.
 bits 16
 cpu 386
 org 100h
@@ -44,6 +44,9 @@ halt:
 %ifdef RB_DOS_P1
 passed db 'RB P1 DOS PASS',13,10,0
 failed db 'RB P1 DOS FAIL',13,10,0
+%elifdef RB_DOS_P3
+passed db 'RB P3 DOS PASS',13,10,0
+failed db 'RB P3 DOS FAIL',13,10,0
 %else
 passed db 'RB P2 DOS PASS',13,10,0
 failed db 'RB P2 DOS FAIL',13,10,0

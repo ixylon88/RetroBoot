@@ -221,3 +221,9 @@ win98-p3-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_win98_p3.py
+
+.PHONY: win98-setup-test
+win98-setup-test:
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_win98_setup.py

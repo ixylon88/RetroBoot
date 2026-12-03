@@ -53,6 +53,12 @@ def p3_messages(language):
         'TITLE', 'MENU', 'FORMAT', 'RESTORE', 'SCAN', 'OCCUPIED', 'READY', 'ORIGINAL', 'REBOOT'))
 
 
+def win98_setup_messages(language):
+    return messages_for(language, 'win98_setup', 'WS_', (
+        'TITLE', 'OFFER', 'CONFIRM', 'CHECK', 'VOLUME', 'MEDIA', 'ACTIVE', 'PARTIAL',
+        'RETURN', 'DEFAULT', 'REBOOT', 'DOS_TITLE', 'DOS_OK', 'DOS_BAD'))
+
+
 def p3_layout(dest, profile):
     """Limit the floppy writer to the eight nonzero FAT32 sectors of P3."""
     p3 = profile['primary'][2]
@@ -64,8 +70,11 @@ def p3_layout(dest, profile):
         raise ValueError('Unsupported P3 FAT32 reference layout')
     lbas = ', '.join(map(str, steps))
     (dest / 'win98_p3_lbas.inc').write_text('dd ' + lbas + '\n', encoding='ascii')
-    (dest / 'win98_p3_layout.h').write_text(
+    (dest / 'win98_disk_layout.h').write_text(
         f'#define P3_FIRST {start}UL\n#define P3_COUNT {count}UL\n'
+        f'#define P3_FAT1 {fat1}UL\n#define P3_FAT2 {fat2}UL\n', encoding='ascii')
+    (dest / 'win98_p3_layout.h').write_text(
+        '#include "win98_disk_layout.h"\n'
         + 'static const rb_u32 steps[] = {' + lbas + '};\n'
         + byte_array('by_lba', sorted(range(len(steps)), key=steps.__getitem__))
         + byte_array('reference_vbr', reference_p3_header(profile)), encoding='ascii')
@@ -127,7 +136,8 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
     saved = start + 1 + 2 * spf + 32 + (6 - 2) * spc
     code = patch_mbr(tables[0], (dest / 'restore-stage1.bin').read_bytes(), start)[:440]
-    (dest / 'osr2_layout.h').write_text(f'#define HD_SAVED_LBA {saved}UL\n' + byte_array('hdd_code', code))
+    (dest / 'osr2_saved.h').write_text(f'#define HD_SAVED_LBA {saved}UL\n', encoding='ascii')
+    (dest / 'osr2_layout.h').write_text('#include "osr2_saved.h"\n' + byte_array('hdd_code', code))
 
     def assemble(name, source, *flags, fmt='obj'):
         path = dest / (name + ('.bin' if fmt == 'bin' else '.obj'))
@@ -238,12 +248,26 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     assemble('p3-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_WIN98_P3=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     compile_c('p3-view', 'core/dual_view.c', '-dRB_WIN98_P3=1')
+    compile_c('win98-disk', 'core/win98_disk.c')
     compile_c('win98-p3-ui', 'core/win98_p3.c')
-    program = link('win98-p3', ['p3-start', 'runtime', 'win98-p3-ui', 'p3-view',
-                  'menu-system', 'dual-fat16', *dual_common, 'fat-image', 'osr2-zero', 'p3-writer'], seal_payload)
+    p3_common = ['win98-disk', 'menu-system', 'dual-fat16', *dual_common, 'fat-image', 'osr2-zero']
+    program = link('win98-p3', ['p3-start', 'runtime', 'win98-p3-ui', 'p3-view', *p3_common, 'p3-writer'], seal_payload)
     p3_boot = assemble('win98-p3-boot', 'boot/rescue.asm', '-DRB_WIN98_P3=1',
                        f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
     p3_image = dest / 'win98-p3.img'
     p3_image.write_bytes(make_image(p3_boot.read_bytes(), program))
+    (dest / 'win98_setup_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in win98_setup_messages(language).items()), encoding='ascii')
+    assemble('win98-setup-start', 'core/rescue_start.asm', '-DRB_RESCUE_WIN98_SETUP=1')
+    compile_c('win98-setup-view', 'core/dual_view.c', '-dRB_WIN98_SETUP=1')
+    compile_c('win98-setup-ui', 'core/win98_setup.c')
+    program = link('win98-setup', ['win98-setup-start', 'runtime', 'win98-setup-ui', 'win98-setup-view',
+                   *p3_common, 'install-fat32', 'menu-mbr-io'], seal_payload)
+    setup_boot = assemble('win98-setup-boot', 'boot/rescue.asm', '-DRB_WIN98_SETUP=1',
+                          f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
+    setup_image = dest / 'win98-setup.img'
+    setup_image.write_bytes(make_image(setup_boot.read_bytes(), program))
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
-            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin']
+            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin',
+            setup_image, setup_boot, dest / 'win98-setup.bin']

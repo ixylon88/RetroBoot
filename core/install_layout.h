@@ -20,6 +20,8 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
 /* The released floppy selects its target policy at build time. The original
    empty-boot rehearsal and the freshly formatted target have distinct checks. */
 const char *rb_install_empty_fat32(rb_install_snapshot *s, rb_sector_reader read);
+const char *rb_install_verify_fat32(rb_install_snapshot *s, rb_sector_reader read,
+                                    void *context, const char *mismatch);
 #ifdef RB_INSTALL_FORMATTED
 #define rb_install_check_target rb_install_empty_fat32
 #else

@@ -1,0 +1,16 @@
+{
+  "WS_TITLE": "RetroBoot - Windows 98 SE installation on P3",
+  "WS_OFFER": "S selects the prepared P3 as setup drive C:. Esc exits.",
+  "WS_CONFIRM": "3 activates P3 and hides DOS and Windows 95. Esc exits.",
+  "WS_CHECK": "Checking the boot sectors, both FATs and the root directory on P3.",
+  "WS_VOLUME": "P3 does not match the prepared empty FAT32 volume.",
+  "WS_MEDIA": "Reboot with the drive check or the Windows 98 SE installation medium.",
+  "WS_ACTIVE": "P3 is active for installation.",
+  "WS_PARTIAL": "An interrupted switch was detected.",
+  "WS_RETURN": "R restores the DOS/95 menu. Esc exits.",
+  "WS_DEFAULT": "W confirms Windows 95 as the default, D confirms MS-DOS. Esc exits.",
+  "WS_REBOOT": "Eject the floppy and boot the hard disk for the DOS/95 menu.",
+  "WS_DOS_TITLE": "RetroBoot - Windows 98 SE drive check",
+  "WS_DOS_OK": "C: is the empty FAT32 partition P3. Serial number 5222-5EB9.",
+  "WS_DOS_BAD": "The P3 view, drive C:, volume serial or root directory differs."
+}

@@ -1,0 +1,16 @@
+{
+  "WS_TITLE": "RetroBoot - Windows 98 SE auf P3 installieren",
+  "WS_OFFER": "S wählt die vorbereitete P3 als Setup-Laufwerk C:. Esc beendet.",
+  "WS_CONFIRM": "3 aktiviert P3 und verbirgt DOS und Windows 95. Esc beendet.",
+  "WS_CHECK": "Prüfe Startsektoren, beide FATs und das Stammverzeichnis von P3.",
+  "WS_VOLUME": "P3 entspricht nicht dem vorbereiteten leeren FAT32-Volume.",
+  "WS_MEDIA": "Jetzt mit dem Laufwerkstest oder dem Windows-98-SE-Medium neu starten.",
+  "WS_ACTIVE": "P3 ist für die Installation aktiv.",
+  "WS_PARTIAL": "Unterbrochene Umschaltung erkannt.",
+  "WS_RETURN": "R stellt das DOS/95-Menü wieder her. Esc beendet.",
+  "WS_DEFAULT": "W bestätigt Windows 95 als Standard, D bestätigt MS-DOS. Esc beendet.",
+  "WS_REBOOT": "Diskette auswerfen und von der Festplatte ins DOS/95-Menü starten.",
+  "WS_DOS_TITLE": "RetroBoot - Laufwerksprüfung für Windows 98 SE",
+  "WS_DOS_OK": "C: ist die leere FAT32-Partition P3. Seriennummer 5222-5EB9.",
+  "WS_DOS_BAD": "P3-Sicht, Laufwerk C:, Seriennummer oder Stammverzeichnis weicht ab."
+}
