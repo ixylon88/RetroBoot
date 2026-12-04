@@ -174,8 +174,11 @@ a formatting error after the option to keep the files was selected. After
 exiting text-mode Setup, the maintainer started graphical Setup manually
 and reached the Windows 98 SE desktop. On 4 December the maintainer also
 confirmed that Windows 98 SE booted directly from the hard disk with P3
-active. The installed RetroBoot menu still offers DOS on P1 and Windows 95
-on P2. Starting Windows 98 from that menu is a separate pending test.
+active. The DOS/95 menu installed before that report has two entries.
+The [three-system HDD menu](ThreeHddMenu.md) adds the installed P3 and
+can restore the native Windows 98 MBR. Its three partition handoffs run
+with FreeDOS in QEMU. A Windows 98 desktop reached through that menu in
+VirtualBox is still pending.
 
 ## Original DOS boot and recovery milestones
 

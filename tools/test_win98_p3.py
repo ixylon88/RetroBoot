@@ -34,10 +34,12 @@ P3 = Reference(32, 3, 6297480, 4176900, 6305670, 6305678,
                (6297481, 6297482, 6297487, 6297488, 6297512, 6301591, 6297486, 6297480), (), ())
 
 
-def dual_disk(work, build, *, disk_id=0):
+def dual_disk(work, build, *, disk_id=0, menu_stage=None):
     disk, original, proof = installed_pair(work, disk_id=disk_id)
     old = old_volume((build / 'osr2-install.img').read_bytes(), (build / 'osr2-stage2.bin').read_bytes())
-    installed = new_volume(old, b'', (build / 'dual-menu-stage2.bin').read_bytes(),
+    if menu_stage is None:
+        menu_stage = (build / 'dual-menu-stage2.bin').read_bytes()
+    installed = new_volume(old, b'', menu_stage,
                            original, proof, p1_record(disk, original, proof))
     for lba, data in installed.items():
         store(disk, lba, data)

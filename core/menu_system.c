@@ -18,6 +18,13 @@ static void table_hash(const rb_install_snapshot *s, rb_u32 digest[2])
     }
 }
 
+#ifdef RB_THREE_MENU
+void rb_menu_table_hash(const rb_install_snapshot *s, rb_u32 digest[2])
+{
+    table_hash(s, digest);
+}
+#endif
+
 int rb_menu_same_tables(const rb_u8 *record, const rb_install_snapshot *s)
 {
     rb_u32 digest[2];

@@ -21,6 +21,8 @@ org 0x7C00
     db 'RB98SET1'
 %elifdef RB_WIN98_P3
     db 'RB98P301'
+%elifdef RB_THREE_INSTALL
+    db 'RB3MENU1'
 %elifdef RB_MENU_INSTALL
     db 'RB2MENU1'
 %elifdef RB_DOS_P1_SETUP

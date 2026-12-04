@@ -1,0 +1,15 @@
+{
+  "TM_TITLE": "RetroBoot - Add Windows 98 SE to the hard disk menu",
+  "TM_OPTION": "8  Windows 98 SE (P3)",
+  "TM_LAST": "Enter starts Windows 98. Esc exits.",
+  "TM_INSTALL": "I selects the menu for the three installed systems. Esc exits.",
+  "TM_CONFIRM": "3 saves the Windows 98 MBR on L2 and activates the three-system menu.",
+  "TM_READY": "Three-system menu ready. Eject the floppy and boot from the hard disk.",
+  "TM_REMOVE": "R selects the saved native Windows 98 boot. Esc exits.",
+  "TM_UNDO": "3 restores the saved Windows 98 MBR. Esc exits.",
+  "TM_NATIVE": "Native Windows 98 boot ready. Eject the floppy and restart.",
+  "TM_CHANGED": "P3 boot data differs from the saved Windows 98 reference.",
+  "TM_VIEW": "First installation requires a working native Windows 98 boot from P3.",
+  "TM_FILES": "Invalid FAT chains or system files on P3.",
+  "TM_VOLUME": "Invalid FAT32 boot area on P3."
+}

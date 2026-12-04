@@ -417,6 +417,8 @@ install_lbas:
 %include "win98_p3_lbas.inc"
 %elifdef RB_MENU_MBR_ONLY
 dd 0
+%elifdef RB_THREE_INSTALL
+%include "three_lbas.inc"
 %elifdef RB_MENU_INSTALL
 %include "menu_lbas.inc"
 %elifdef RB_DOS_P1_SETUP

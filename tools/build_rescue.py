@@ -413,13 +413,14 @@ def build(kind='rescue',language='en'):
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
         remember(path)
-    for name in ('osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup'):
+    for name in ('osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))
-    menu_stage = inspect_stage2((destination / 'dual-menu-stage2.bin').read_bytes())
-    memory['dual-menu-stage2'] = dict(header=menu_stage, headroom_bytes=check_headroom(menu_stage),
-                                       segments=inspect_map(destination / 'dual-menu-stage2.map', menu_stage))
+    for name in ('dual-menu-stage2', 'three-menu-stage2'):
+        header = inspect_stage2((destination / (name + '.bin')).read_bytes())
+        memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
+                            segments=inspect_map(destination / (name + '.map'), header))
     remember(stage1)
     for path in build_backup_diskette(destination, language, nasm, run):
         remember(path)
