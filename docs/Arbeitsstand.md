@@ -174,11 +174,18 @@ a formatting error after the option to keep the files was selected. After
 exiting text-mode Setup, the maintainer started graphical Setup manually
 and reached the Windows 98 SE desktop. On 4 December the maintainer also
 confirmed that Windows 98 SE booted directly from the hard disk with P3
-active. The DOS/95 menu installed before that report has two entries.
-The [three-system HDD menu](ThreeHddMenu.md) adds the installed P3 and
-can restore the native Windows 98 MBR. Its three partition handoffs run
-with FreeDOS in QEMU. A Windows 98 desktop reached through that menu in
-VirtualBox is still pending.
+active.
+
+Later on 4 December 2026, the German three-system menu installer in
+VirtualBox displayed `RB THREE MENU READY` followed by `RB THREE MENU END`.
+The hard-disk menu offered **D** for MS-DOS 6.22 on P1, **W** for Windows 95
+OSR2 on P2 and **8** for Windows 98 SE on P3. It showed Windows 98 as the
+default for Enter. The DOS screenshot shows `RB HDD MENU P1 HANDOFF` and
+the `C:\>` prompt. The maintainer confirmed that both Windows entries reached
+their respective desktops from this menu. The automated QEMU tests exercise
+all three handoffs with FreeDOS and verify restoration of the native Windows
+98 MBR.
+[Three-system HDD menu and recovery](ThreeHddMenu.md)
 
 ## Original DOS boot and recovery milestones
 
