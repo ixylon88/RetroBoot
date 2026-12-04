@@ -43,6 +43,15 @@ jobs:
           path: build/win98-setup/RetroBoot-Win98-Setup.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Boot all three installed systems and restore native Windows 98
+        run: python3 tools/test_three_hdd.py
+      - name: Upload the bilingual three-system hard disk menu
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-three-hdd-menu
+          path: build/three-hdd-menu/RetroBoot-Dreiermenue.zip
+          if-no-files-found: error
+          retention-days: 30
 
   fat-format:
     runs-on: ubuntu-24.04

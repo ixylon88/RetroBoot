@@ -1,0 +1,15 @@
+{
+  "TM_TITLE": "RetroBoot - Festplattenmenü um Windows 98 SE erweitern",
+  "TM_OPTION": "8  Windows 98 SE (P3)",
+  "TM_LAST": "Eingabe startet Windows 98. Esc beendet.",
+  "TM_INSTALL": "I wählt das Menü für die drei installierten Systeme. Esc beendet.",
+  "TM_CONFIRM": "3 sichert den Windows-98-MBR auf L2 und aktiviert das Dreiermenü.",
+  "TM_READY": "Dreiermenü bereit. Diskette auswerfen und von Festplatte starten.",
+  "TM_REMOVE": "R wählt den gesicherten Direktstart von Windows 98. Esc beendet.",
+  "TM_UNDO": "3 stellt den gesicherten Windows-98-MBR wieder her. Esc beendet.",
+  "TM_NATIVE": "Direktstart von Windows 98 bereit. Diskette auswerfen und neu starten.",
+  "TM_CHANGED": "Die Startdaten von P3 passen nicht zur Sicherung von Windows 98.",
+  "TM_VIEW": "Zum ersten Einbau muss das installierte Windows 98 von P3 direkt starten.",
+  "TM_FILES": "Die FAT-Ketten oder Systemdateien auf P3 sind ungültig.",
+  "TM_VOLUME": "Der FAT32-Startbereich auf P3 ist ungültig."
+}

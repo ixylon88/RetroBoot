@@ -227,3 +227,9 @@ win98-setup-test:
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_win98_setup.py
+
+.PHONY: three-menu-test
+three-menu-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(PYTHON) tools/test_three_hdd.py

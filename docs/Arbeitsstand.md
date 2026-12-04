@@ -1,6 +1,6 @@
 # Project state and resumption
 
-Updated 2 December 2026.
+Updated 4 December 2026.
 
 ## Current milestone
 
@@ -164,8 +164,28 @@ OSR2 on P2, with Windows 95 as the default for Enter.
 
 The [Windows 98 SE setup kit](Win98Setup.md) temporarily gives the prepared
 P3 the drive letter C: under DOS. Its external selector can restore either
-DOS/95 menu default after Setup changes the native MBR. The original Windows
-98 SE installation through to its desktop is the next VirtualBox check.
+DOS/95 menu default after Setup changes the native MBR.
+
+On 3 December, the VirtualBox selector reported `RB WIN98 SETUP P3 READY`.
+The drive check identified the empty FAT32 P3 as `C:` with volume serial
+`5222-5EB9` and reported `RB WIN98 P3 DRIVE PASS`. Windows 98 SE text-mode
+Setup warned about files belonging to another operating system and reported
+a formatting error after the option to keep the files was selected. After
+exiting text-mode Setup, the maintainer started graphical Setup manually
+and reached the Windows 98 SE desktop. On 4 December the maintainer also
+confirmed that Windows 98 SE booted directly from the hard disk with P3
+active.
+
+Later on 4 December 2026, the German three-system menu installer in
+VirtualBox displayed `RB THREE MENU READY` followed by `RB THREE MENU END`.
+The hard-disk menu offered **D** for MS-DOS 6.22 on P1, **W** for Windows 95
+OSR2 on P2 and **8** for Windows 98 SE on P3. It showed Windows 98 as the
+default for Enter. The DOS screenshot shows `RB HDD MENU P1 HANDOFF` and
+the `C:\>` prompt. The maintainer confirmed that both Windows entries reached
+their respective desktops from this menu. The automated QEMU tests exercise
+all three handoffs with FreeDOS and verify restoration of the native Windows
+98 MBR.
+[Three-system HDD menu and recovery](ThreeHddMenu.md)
 
 ## Original DOS boot and recovery milestones
 

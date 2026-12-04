@@ -5,12 +5,14 @@ import zlib
 
 try:
     from .build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
+    from .three_hdd_loader import build_three_hdd
     from .dual_hdd_loader import build_dual_hdd
     from .install_reference import control_bpb
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
     from .volume_fixtures import reference_p3_header
 except ImportError:
     from build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
+    from three_hdd_loader import build_three_hdd
     from dual_hdd_loader import build_dual_hdd
     from install_reference import control_bpb
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
@@ -46,6 +48,12 @@ def menu_messages(language):
     return messages_for(language, 'hdd_menu', 'HM_', (
         'TITLE', 'OPTIONS', 'LAST_D', 'LAST_W', 'INSTALLER', 'REQUEST', 'INSTALL', 'CONFIRM',
         'SCAN', 'DONE', 'REMOVE', 'UNDO', 'RESTORED', 'SOURCE', 'VOLUME', 'DOS_CHANGED', 'FOREIGN'))
+
+
+def three_messages(language):
+    return messages_for(language, 'three_menu', 'TM_', (
+        'TITLE', 'OPTION', 'LAST', 'INSTALL', 'CONFIRM', 'READY', 'REMOVE', 'UNDO',
+        'NATIVE', 'CHANGED', 'VIEW', 'FILES', 'VOLUME'))
 
 
 def p3_messages(language):
@@ -261,13 +269,18 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
         for key, value in win98_setup_messages(language).items()), encoding='ascii')
     assemble('win98-setup-start', 'core/rescue_start.asm', '-DRB_RESCUE_WIN98_SETUP=1')
     compile_c('win98-setup-view', 'core/dual_view.c', '-dRB_WIN98_SETUP=1')
+    compile_c('win98-view', 'core/win98_view.c')
     compile_c('win98-setup-ui', 'core/win98_setup.c')
     program = link('win98-setup', ['win98-setup-start', 'runtime', 'win98-setup-ui', 'win98-setup-view',
-                   *p3_common, 'install-fat32', 'menu-mbr-io'], seal_payload)
+                   'win98-view', *p3_common, 'install-fat32', 'menu-mbr-io'], seal_payload)
     setup_boot = assemble('win98-setup-boot', 'boot/rescue.asm', '-DRB_WIN98_SETUP=1',
                           f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
     setup_image = dest / 'win98-setup.img'
     setup_image.write_bytes(make_image(setup_boot.read_bytes(), program))
+    (dest / 'three_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in three_messages(language).items()), encoding='ascii')
+    triple = build_three_hdd(dest, admin, volume, dual_common, assemble, compile_c, link, seal_payload, make_image)
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
             dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin',
-            setup_image, setup_boot, dest / 'win98-setup.bin']
+            setup_image, setup_boot, dest / 'win98-setup.bin', *triple]

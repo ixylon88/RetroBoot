@@ -3,6 +3,9 @@
 #include "fingerprint.h"
 #include "mbr_compare.h"
 #include "rescue_text.h"
+#ifdef RB_THREE_MENU
+#include "three_text.h"
+#endif
 #ifdef RB_INSTALLED_FAT16
 #include "dual_view.h"
 #include "dual_text.h"
@@ -201,8 +204,13 @@ static int loader_present(const rb_u8 *vbr)
 }
 
 #ifndef RB_INSTALLED_FAT16
+#ifdef RB_THREE_MENU
+static const char *installed_fat32(rb_install_snapshot *s, rb_handoff_buffer *boot,
+                               rb_installed_reference *ref, rb_sector_reader read, int installed_p3)
+#else
 const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
                             rb_installed_reference *ref, rb_sector_reader read)
+#endif
 {
     static const rb_u8 offsets[] = {0, 1, 2, 6, 7, 8};
     rb_partition p;
@@ -213,6 +221,22 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
     clear((rb_u8 *)fs.first, sizeof(fs.first));
     p.type = boot->entry[4]; p.start = s->start; p.sectors = s->end - s->start + 1;
     if (read(s->start, vbr, s)) { return RB_RS_FP_IO; }
+#ifdef RB_THREE_MENU
+    if (installed_p3) {
+        /* Native Setup can choose its own serial, FAT sizes and cluster count.
+           rb_probe_volume bounds every derived extent to the selected primary. */
+        if (rb_probe_volume(&probe, &p, staged_read, vbr, s->disk.capacity_low, s->disk.capacity_high)
+                || probe.fat_bits != 32 || probe.fats != 2 || word(vbr + 14) < 9
+                || word(vbr + 24) != s->geometry[2] || word(vbr + 26) != s->geometry[1]
+                || word(vbr + 40) != 0 || word(vbr + 48) != 1 || word(vbr + 50) != 6
+                || vbr[66] != 0x29 || !loader_present(vbr)) { return RB_RS_TM_VOLUME; }
+        s->fat.clusters = probe.clusters;
+        s->fat.spc = vbr[13];
+        s->fat.fat1 = p.start + word(vbr + 14);
+        s->fat.fat2 = s->fat.fat1 + probe.fat_sectors;
+        s->fat.data = probe.data_lba;
+    } else
+#endif
     if (rb_probe_volume(&probe, &p, staged_read, vbr, s->disk.capacity_low, s->disk.capacity_high)
             || probe.fat_bits != 32 || probe.fats != 2 || probe.clusters != s->fat.clusters
             || probe.total_sectors != p.sectors || probe.fat_sectors != s->fat.sectors_per_fat
@@ -221,22 +245,62 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
             || word(vbr + 40) != 0 || word(vbr + 48) != 1 || word(vbr + 50) != 6
             || vbr[66] != 0x29 || dword(vbr + 67) != (rb_install_disk_id ^ s->start)
             || !loader_present(vbr)) { return RB_RS_IB_VOLUME; }
-    rb_fingerprint_sector(ref->digest, s->start, vbr);
+#ifdef RB_THREE_MENU
+    if (installed_p3) {
+        /* Mask the FAT32 status byte in the fingerprint, retaining the exact
+           sector from disk for the real-mode handoff. */
+        rb_copy_bytes(fs.sector, vbr, 512);
+        fs.sector[65] = 0;
+        rb_fingerprint_sector(ref->digest, s->start, fs.sector);
+    } else
+#endif
+    { rb_fingerprint_sector(ref->digest, s->start, vbr); }
     for (i = 1; i < sizeof(offsets); ++i) {
         rb_u32 lba = s->start + offsets[i];
         if (read(lba, fs.sector, s)) { return RB_RS_FP_IO; }
         if (offsets[i] == 1 || offsets[i] == 7) {
             if (dword(fs.sector) != 0x41615252UL || dword(fs.sector + 484) != 0x61417272UL
-                    || dword(fs.sector + 508) != 0xaa550000UL) { return RB_RS_IB_VOLUME; }
+                    || dword(fs.sector + 508) != 0xaa550000UL) {
+#ifdef RB_THREE_MENU
+                if (installed_p3) {
+                    /* A native format may leave the backup FSInfo sector empty. */
+                    rb_u16 n;
+                    if (offsets[i] != 7) { return RB_RS_TM_VOLUME; }
+                    for (n = 0; n < 512; ++n) { if (fs.sector[n]) { return RB_RS_TM_VOLUME; } }
+                } else
+#endif
+                { return RB_RS_IB_VOLUME; }
+            }
             /* Windows updates the free-cluster count and next-free hint during normal use. */
             clear(fs.sector + 488, 8);
         }
+#ifdef RB_THREE_MENU
+        if (installed_p3 && offsets[i] == 6) { fs.sector[65] = 0; }
+#endif
         rb_fingerprint_sector(ref->digest, lba, fs.sector);
     }
-    if (!system_files(dword(vbr + 44), ref)) { return RB_RS_IB_FILES; }
+    if (!system_files(dword(vbr + 44), ref)) {
+#ifdef RB_THREE_MENU
+        if (installed_p3) { return RB_RS_TM_FILES; }
+#endif
+        return RB_RS_IB_FILES;
+    }
     s->error_lba = RB_INSTALL_NO_LBA;
     return 0;
 }
+#ifdef RB_THREE_MENU
+const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
+                            rb_installed_reference *ref, rb_sector_reader read)
+{
+    return installed_fat32(s, boot, ref, read, 0);
+}
+
+const char *rb_installed_win98(rb_install_snapshot *s, rb_handoff_buffer *boot,
+                              rb_installed_reference *ref, rb_sector_reader read)
+{
+    return installed_fat32(s, boot, ref, read, 1);
+}
+#endif
 #else
 /* DOS may stamp its own FAT16 layout and serial during original-media setup.
    Parse the BPB before following any bounded root or FAT chain. */
