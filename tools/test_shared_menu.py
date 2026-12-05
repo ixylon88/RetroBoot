@@ -1,0 +1,202 @@
+"""Boot the shipped migration in both directions and exchange files through DOS."""
+import argparse
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+import zipfile
+
+from build_dos_guest import freedos, kernel_parts
+from build_drive_view import FLOPPY as PROBE, package as drive_kit
+from build_hdd import ROOT, SECTOR, directory_entry
+from install_reference import TARGET_SERIALS
+from osr2_loader import dual_messages, menu_messages, shared_menu_messages, three_messages
+from setup_toolchain import download, sha256
+from test_drive_view import fixture
+from test_dual_hdd import DATA, FAT1, FAT2, ROOT_LBA, SPC
+from test_fat_format_plan import LANGUAGES, builds
+from test_install_media import boot, write_kit
+from test_install_plan import TABLES
+from test_install_target import sector_change
+from test_installed_mbr import exchange
+from test_menu import screen_rows
+from test_osr2_hdd import sector, store, writes
+from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
+from test_three_hdd import STAGE
+
+KIT, FLOPPY = 'RetroBoot-Datenfreigabe.zip', 'datenfreigabe.img'
+READY, RESTORED, END, BLOCKED = ('RB SHARED MENU ' + s for s in ('READY', 'RESTORED', 'END', 'BLOCKED'))
+FIRST = DATA + (96 - 2) * SPC
+
+
+def migration(disk, stage):
+    """Independently construct every expected sector from the original disk."""
+    count = (len(stage) + SPC * SECTOR - 1) // (SPC * SECTOR)
+    padded = stage.ljust(count * SPC * SECTOR, b'\0')
+    new = {FIRST + i // SECTOR: padded[i:i + SECTOR] for i in range(0, len(padded), SECTOR)}
+    fat = bytearray(sector(disk, FAT1))
+    for i in range(count):
+        struct.pack_into('<H', fat, 2 * (96 + i), 0xffff if i + 1 == count else 97 + i)
+    new[FAT1] = new[FAT2] = bytes(fat)
+    root = bytearray(sector(disk, ROOT_LBA))
+    slot = next(n for n in range(96, SECTOR, 32) if root[n] == 0)
+    root[slot:slot + 32] = b'RBTHREE BIN' + root[75:96]
+    root[64:96] = directory_entry(b'RBSTG2  BIN', 96, len(stage))
+    new[ROOT_LBA] = bytes(root)
+    for lba, kind in ((TABLES[1], 6), (TABLES[3], 11)):
+        block = bytearray(sector(disk, lba))
+        block[450] = kind
+        new[lba] = bytes(block)
+    return {lba: b for lba, b in new.items() if b != sector(disk, lba)}
+
+
+def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel):
+    prev = 'en' if lang == 'de' else 'de'
+    build = builds_by_lang[lang][0]
+    nasm, _, kernel, _ = kernel_parts(work, ROOT / 'build/freedos-2046')
+    disk, views, _ = fixture(work, builds_by_lang[prev][0], nasm, kernel, p1_kernel=p1_kernel, archived=lang == 'de')
+    rescue = work / 'used-rescue.img'
+    original_rescue = rescue.read_bytes()
+    for lba, data in expected_sectors().items():
+        store(disk, lba, data)
+    store(disk, 0, views[2])
+    original = work / 'original.raw'
+    subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'raw', disk, original], check=True)
+    new = migration(disk, (build / 'shared-menu-stage2.bin').read_bytes())
+    reversed_lbas = list(reversed(new))
+    image, probe = [shipped / LANGUAGES[lang] / f for f in (FLOPPY, PROBE)]
+    ui = shared_menu_messages(lang) | dual_messages(lang) | three_messages(lang) | menu_messages(lang)
+    prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
+
+    def control(name, result, key=None, addresses=(), *, confirm='ret', medium=rescue, **opts):
+        keys = [(ui['DU_REQUEST'], 'ret')]
+        if key:
+            keys += [(ui['SM_OPTIONS'], key), (ui['SM_CONFIRM'], confirm)]
+        boot(qemu, bios, work, name, disk, image, result, keys=keys,
+             before_key=lambda q, prompt: exchange(q, medium, False) if prompt == ui['DU_REQUEST'] else None,
+             serial=opts.pop('serial', TARGET_SERIALS[0]), hdd_sectors=len(addresses), **opts)
+        writes(work, list(addresses))
+
+    def compare(other):
+        subprocess.run(['qemu-img', 'compare', '-q', '-f', 'raw', '-F', 'raw', disk, other], check=True)
+
+    control('cancel at confirmation', [END], 'a', confirm='esc')
+    control('different rescue', [BLOCKED], medium=build / 'installed-mbr.img')
+    control('wrong ATA serial', [BLOCKED], serial=TARGET_SERIALS[1])
+    for name, lba, offset, byte, key in (
+            ('changed original stage', STAGE + 1, 30, b'!', None),
+            ('unrecognized EBR code', TABLES[1], 12, b'!', None),
+            ('management volume visible', TABLES[2], 450, b'\x06', None),
+            ('foreign new-stage sector', FIRST + 4, 400, b'!', None),
+            ('unprepared L3', L3.start, 67, b'!', 'a'),
+            ('unrecognized visible-layout prefix', TABLES[3], 450, b'\x0b', None)):
+        with sector_change(disk, lba, offset, byte) as inject:
+            inject()
+            control(name, [BLOCKED], key)
+    compare(original)
+    control('enable shared HDD menu', [READY, END], 'a', new)
+    expected = work / 'enabled.raw'
+    subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'raw', original, expected], check=True)
+    for lba, data in new.items():
+        store(expected, lba, data)
+    compare(expected)
+    control('enable again', [READY, END], 'a')
+    control('restore earlier release', [RESTORED, END], 'r', reversed_lbas)
+    compare(original)
+    # Simulate loss of power with the new stage selected and only L1 exposed.
+    for lba, data in new.items():
+        if lba != TABLES[3]:
+            store(disk, lba, data)
+    boot(qemu, bios, work, 'mixed EBR state cannot hand off', disk, None, ['RB HDD MENU BLOCKED'],
+         serial=TARGET_SERIALS[0])
+    if lang == 'de':
+        control('finish interrupted activation on CHS', [READY, END], 'a', [TABLES[3]],
+                rom=build / 'int13-no-edd.rom')
+    else:
+        control('reverse interrupted activation', [RESTORED, END], 'r', reversed_lbas[1:])
+        compare(original)
+        control('enable for file tests', [READY, END], 'a', new)
+    compare(expected)
+
+    def guest(name, previous, selected, argument, code, screen_lines, *, ranges=()):
+        keys = [(prompts[previous - 1], ('d', 'w', '8')[selected - 1]), ('RB VIEW TEST SHELL', argument)]
+        boot(qemu, bios, work, name, disk, probe, ['RB VIEW TEST END'], keys=keys, boot_order='c',
+             serial=TARGET_SERIALS[0], hdd_sectors=int(previous != selected), guest_write_ranges=ranges)
+        log = (work / 'debug.log').read_text(encoding='cp437').splitlines()
+        screen = [s.rstrip() for s in screen_rows((work / 'vga.bin').read_bytes())]
+        if (f'RB HDD MENU P{selected} HANDOFF' not in log or f'RB VIEW EXIT {code}' not in log
+                or any(s not in screen for s in screen_lines)):
+            raise ValueError(f'{name}: unexpected boot or DOS result\n' + '\n'.join(screen))
+        if previous != selected:
+            writes(work, [0])
+        if sector(disk, 0) != views[selected - 1]:
+            raise ValueError('Wrong primary MBR following selection')
+
+    for previous, selected in ((3, 1), (1, 2), (2, 3)):
+        rows = [f'C: P{selected} (FAT{16 if selected == 1 else 32})', 'D: L1 (FAT16)',
+                f'RB DRIVE SHARED P{selected} PASS']
+        if selected != 1:
+            rows.append('E: L3 (FAT32)')
+        guest('shared view', previous, selected, str(selected + 3), 0, rows)
+        guest('strict hidden view rejects exposed shares', selected, selected, ('d', 'w', '8')[selected - 1],
+              1, ['RB DRIVE FAIL'])
+    guest('missing DOS witness', 3, 3, '3', 1, ['RB SHARE FILE FAIL'])
+    guest('switch to P1', 3, 1, '4', 0, ['RB DRIVE SHARED P1 PASS'])
+    guest('wrong OS cannot write', 1, 1, '2', 1, ['RB DRIVE FAIL'])
+    guest('DOS creates FAT16 witness', 1, 1, '1', 0, ['RB SHARE FILE P1 PASS'], ranges=((L1, L1 + L1_LENGTH),))
+    guest('DOS repeat only reads', 1, 1, '1', 0, ['RB SHARE FILE P1 PASS'])
+    guest('switch to P2', 1, 2, '5', 0, ['RB DRIVE SHARED P2 PASS'])
+    guest('95 reads FAT16 and creates FAT32 witness', 2, 2, '2', 0, ['RB SHARE FILE P2 PASS'],
+          ranges=((L3.start, L3.start + L3.length),))
+    guest('95 repeat only reads', 2, 2, '2', 0, ['RB SHARE FILE P2 PASS'])
+    guest('98 reads both after cold boot', 2, 3, '3', 0, ['RB SHARE FILE P3 PASS'])
+    with sector_change(disk, L1 + 1 + 2 * 255 + 32, 0, b'!') as inject:
+        inject()
+        guest('existing different file is preserved', 3, 1, '1', 1, ['RB SHARE FILE FAIL'])
+        guest('switch back to P3', 1, 3, '6', 0, ['RB DRIVE SHARED P3 PASS'])
+    control('restore after real guest writes', [RESTORED, END], 'r', reversed_lbas)
+    control('restore again', [RESTORED, END], 'r')
+    boot(qemu, bios, work, 'previous HDD stage boots again', disk, probe, ['RB VIEW TEST END'],
+         boot_order='c', keys=[(three_messages(prev)['TM_LAST'], 'ret'), ('RB VIEW TEST SHELL', '8')],
+         serial=TARGET_SERIALS[0])
+    screen = [s.rstrip() for s in screen_rows((work / 'vga.bin').read_bytes())]
+    if 'RB DRIVE P3 PASS' not in screen or rescue.read_bytes() != original_rescue:
+        raise ValueError('Hidden HDD view or external rescue changed')
+    control('re-enable with user files', [READY, END], 'a', new)
+    guest('witnesses survived hiding and re-enabling', 3, 3, '3', 0, ['RB SHARE FILE P3 PASS'])
+
+
+def run(qemu, bios):
+    out, cache = ROOT / 'build/shared-menu', ROOT / 'build/freedos-2046'
+    out.mkdir(exist_ok=True)
+    controls = builds('shared-menu')
+    freedos(cache)
+    name = 'ke2046_386f16.zip'
+    download(dict(url='https://github.com/FDOS/kernel/releases/download/ke2046/' + name,
+                  sha256='1e672ddd67fbd6158e37cf9d2682fbb224f744feaf4d9a382fca228ab81d46aa'), cache / name)
+    with zipfile.ZipFile(cache / name) as archive:
+        kernel = archive.read('bin/kernel.sys')
+    with tempfile.TemporaryDirectory(dir=out) as temp:
+        work = Path(temp)
+        probe_dir = work / 'probe'
+        probe_dir.mkdir()
+        _, probes = drive_kit(probe_dir)
+        members = {'README.md': (ROOT / 'docs/SharedMenu.md').read_bytes()}
+        for lang, folder in LANGUAGES.items():
+            members[folder + '/' + FLOPPY] = (controls[lang][0] / 'shared-menu.img').read_bytes()
+            members[folder + '/' + PROBE] = (probes / folder / PROBE).read_bytes()
+        kit, shipped = write_kit(work, KIT, members)
+        for lang in LANGUAGES:
+            with tempfile.TemporaryDirectory(dir=work) as run_dir:
+                campaign(Path(run_dir), qemu, bios, shipped, controls, lang, kernel)
+        kit.replace(out / KIT)
+    print(f'{KIT} {sha256(out / KIT)}', flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qemu', default='qemu-system-i386')
+    parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
+    args = parser.parse_args()
+    run(shutil.which(args.qemu) or args.qemu, args.bios)

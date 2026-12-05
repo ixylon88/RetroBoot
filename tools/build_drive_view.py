@@ -1,4 +1,4 @@
-"""Package the read-only DOS drive check on a FAT12 data floppy."""
+"""Package the DOS drive and optional shared-file check on a FAT12 data floppy."""
 import argparse
 import json
 from pathlib import Path

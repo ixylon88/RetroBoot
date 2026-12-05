@@ -14,12 +14,16 @@ Die Prüfdiskette wird im bereits gestarteten System als Datendiskette in A: ein
 
 `RB DRIVE FAIL` bezeichnet eine beobachtete Abweichung. `RB DRIVE UNVERIFIED` bedeutet, dass DOS die Zuordnung mindestens eines Laufwerks nicht eindeutig bestätigt hat. Die Zeilen davor nennen das Laufwerk und gegebenenfalls den DOS-Fehlercode. In beiden Fällen genügt ein Bildschirmfoto. Der Test liest die Laufwerkssicht und gibt das Ergebnis auf der Konsole aus.
 
+Für das Dreiermenü mit freigegebenen Datenlaufwerken gelten die
+[Befehle für die Datenfreigabe](SharedMenu.md). Dort prüft `/S` die
+Laufwerksbuchstaben und `/T` zusätzlich den Dateiaustausch.
+
 ## English
 
 Boot the existing reference VDI from its HDD menu. After the selected system starts, insert `English/laufwerkssicht.img` as a data floppy in A:. Use the command in the table at the DOS prompt or in an MS-DOS Prompt window on the Windows desktop. Record the drive list and final marker, eject the floppy and restart the guest normally before testing the next system.
 
 The check asks DOS for its boot drive, scans C: through Z:, and identifies local filesystems using the mounted BIOS Parameter Block and the reference partition extents. The menu key in the command identifies the expected partition. A recognised network or CD-ROM letter beyond C: is reported separately. A substituted letter or unreadable local drive keeps the result unverified. Results describe the DOS drive namespace in the tested guest on the sole reference VDI.
 
-This tests system-drive isolation in the installed menu under roadmap #53. Access to shared data volumes after they are enabled and full-volume hashes before and after guest writes are separate acceptance checks.
+This tests system-drive isolation under roadmap #53. The [shared menu procedure](SharedMenu.md) adds the read-only `/S` view and the `/T` file exchange. Full-volume hashes across guest writes are a separate acceptance check.
 
 The QEMU regression boots FreeDOS from each of the three primaries and executes the command from each packaged floppy. It also exposes a second primary on a disposable disk, checks the legacy FAT16 query and models a CD-ROM and a block driver that rejects the query. The test checks the DOS exit codes, the VGA output and the block trace for writes to either attached disk.

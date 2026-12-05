@@ -83,7 +83,7 @@ def package(work):
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
          swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30,
-         floppy_writes=None, rom=None, progress=(), boot_order=None):
+         floppy_writes=None, rom=None, progress=(), boot_order=None, guest_write_ranges=()):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -138,7 +138,11 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
                 raise ValueError(f'{name}: expected {expected} in {screen}')
             writes = {dev['device']: dev['stats']['wr_bytes'] for dev in q.call('query-blockstats')
                       if dev.get('device')}
-            if writes.get('target') != hdd_sectors * SECTOR or writes.get('backup', 0) or writes.get('cd', 0):
+            if guest_write_ranges:
+                target_ok = not hdd_sectors and writes.get('target', 0) > 0
+            else:
+                target_ok = writes.get('target') == hdd_sectors * SECTOR
+            if not target_ok or writes.get('backup', 0) or writes.get('cd', 0):
                 raise ValueError(f'{name}: unexpected disk writes {writes}')
             q.call('quit')
             if proc.wait(timeout=5):
@@ -156,6 +160,14 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
         bus = trace.read_text()
         writes = [(int(pos), int(size)) for pos, size in re.findall(
             r'blk_co_pwritev[^\n]*offset[ =]+(\d+)[, ]+bytes[ =]+(\d+)', bus)]
+        if guest_write_ranges:
+            if (not writes or bus.count('blk_co_pwritev') != len(writes)
+                    or any(pos % SECTOR or size <= 0 or size % SECTOR or not any(
+                        first * SECTOR <= pos and pos + size <= end * SECTOR for first, end in guest_write_ranges)
+                           for pos, size in writes)):
+                raise ValueError(f'{name}: guest writes outside the expected data volume: {writes}')
+            print(f'{name}: {", ".join(expected)}, {len(writes)} guest writes', flush=True)
+            return
         if floppy_writes is None:
             floppy_writes = (2879,) if phase_write else ()
         if bus.count('blk_co_pwritev') != len(writes) or writes != [(lba * SECTOR, SECTOR) for lba in floppy_writes]:

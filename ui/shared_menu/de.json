@@ -1,0 +1,10 @@
+{
+  "SM_TITLE": "RetroBoot - Datenlaufwerke im Dreiermenü",
+  "SM_OPTIONS": "A gibt L1 und L3 frei. R stellt das bisherige Menü wieder her. Esc endet.",
+  "SM_CONFIRM": "Eingabe bestätigt die Änderung. Esc beendet.",
+  "SM_READY": "Datenlaufwerke freigegeben. Diskette auswerfen und von Festplatte starten.",
+  "SM_HIDDEN": "Bisheriges Menü wiederhergestellt. Diskette auswerfen.",
+  "SM_ACTIVE": "Gemeinsame Daten: L1 (FAT16) und L3 (FAT32).",
+  "SM_FORMAT": "Die Datenlaufwerke passen nicht zur vorbereiteten FAT16/FAT32-Belegung.",
+  "SM_LAYOUT": "Der Datenträger passt zu keinem bestätigten Zwischenstand."
+}

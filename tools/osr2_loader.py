@@ -61,6 +61,11 @@ def shared_messages(language):
         'TITLE', 'FORMAT', 'CONFIRM', 'SCAN_L1', 'SCAN_L3', 'OCCUPIED', 'READY', 'REBOOT'))
 
 
+def shared_menu_messages(language):
+    return messages_for(language, 'shared_menu', 'SM_', (
+        'TITLE', 'OPTIONS', 'CONFIRM', 'READY', 'HIDDEN', 'ACTIVE', 'FORMAT', 'LAYOUT'))
+
+
 def p3_messages(language):
     return messages_for(language, 'win98_p3', 'P3_', (
         'TITLE', 'MENU', 'FORMAT', 'RESTORE', 'SCAN', 'OCCUPIED', 'READY', 'ORIGINAL', 'REBOOT'))
@@ -288,6 +293,9 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     (dest / 'shared_data_text.h').write_text(''.join(
         '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
         for key, value in shared_messages(language).items()), encoding='ascii')
+    (dest / 'shared_menu_text.h').write_text(''.join(
+        '#define RB_RS_' + key + ' ' + c_literal(value) + '\n'
+        for key, value in shared_menu_messages(language).items()), encoding='ascii')
     triple = build_three_hdd(dest, admin, volume, dual_common, assemble, compile_c, link, seal_payload, make_image,
                              profile)
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
