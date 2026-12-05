@@ -2,6 +2,8 @@
 bits 16
 org 100h
     mov al, [82h]                  ; D, W or 8 from the fixture shell
+    or al, 20h                     ; accept either case, digit 8 is unchanged
+    cld
     mov di, keys
     mov cx, 3
     repne scasb
@@ -31,7 +33,7 @@ org 100h
 failed:
     mov ax, 4c01h
     int 21h
-keys db 'DW8'
+keys db 'dw8'
 name db 'C:\RB01ABCD.T14', 0
 marker db 'RBT14-P'
 slot db '?', '-OK', 13, 10

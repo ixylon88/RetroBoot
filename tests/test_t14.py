@@ -216,7 +216,9 @@ class VBoxIntegration(unittest.TestCase):
             raw = base / 'probe.raw'
             vdi = base / 'probe.vdi'
             disk = Disk()
-            raw.write_bytes(disk.data)
+            with raw.open('wb') as stream:
+                stream.write(disk.data)
+                stream.truncate(16 * 1024 * 1024)
             name = 'RB T14 media test'
             def command(*args):
                 subprocess.run([exe, *args], check=True, stdout=subprocess.DEVNULL)
