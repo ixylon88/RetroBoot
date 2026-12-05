@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 import uuid
@@ -276,22 +277,38 @@ class VBoxIntegration(unittest.TestCase):
         # No VM boot or kernel driver required. Give the process its own VirtualBox registry.
         exe = shutil.which('VBoxManage')
         self.assertIsNotNone(exe)
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, VBOX_USER_HOME=tmp):
-            base = Path(tmp)
+        workspace = tempfile.TemporaryDirectory()
+
+        def cleanup_registry():
+            # VBoxSVC on Windows holds its registry log briefly after the last command.
+            for _ in range(30):
+                try:
+                    workspace.cleanup()
+                    return
+                except PermissionError:
+                    time.sleep(1)
+            workspace.cleanup()
+
+        self.addCleanup(cleanup_registry)
+        with patch.dict(os.environ, VBOX_USER_HOME=workspace.name):
+            base = Path(workspace.name)
             raw = base / 'probe.raw'
             vdi = base / 'probe.vdi'
             disk = Disk()
             probe_at = 400 * S
             binary = bytes(range(256)) * 8
             disk.data[probe_at:probe_at + len(binary)] = binary
+            high = 1 << 32
+            high_sector = binary[:S][::-1]
             with raw.open('wb') as stream:
                 stream.write(disk.data)
-                stream.truncate(16 * 1024 * 1024)
+                stream.seek(high)
+                stream.write(high_sector)
+                stream.truncate(high + 16 * 1024 * 1024)
             name = 'RB T14 media test'
             def command(*args):
                 subprocess.run([exe, *args], check=True, stdout=subprocess.DEVNULL)
             command('convertfromraw', str(raw), str(vdi), '--format', 'VDI')
-            command('modifymedium', 'disk', str(vdi), '--resize', '4112')
             command('createvm', '--name', name, '--basefolder', str(base), '--register')
             try:
                 command('storagectl', name, '--name', 'PIIX IDE', '--add', 'ide')
@@ -310,15 +327,15 @@ class VBoxIntegration(unittest.TestCase):
                 print(f'Legacy VBoxManage stdout probe: {len(piped.stdout)}/{len(binary)} bytes, '
                       f'exit {piped.returncode}, exact={piped.stdout == binary}, '
                       f'CRLF-expanded={crlf_expanded}')
-                # The second export starts at 4 GiB, whose low 32 bits address the MBR.
+                # The second export starts at 4 GiB and contains the independent sentinel.
                 large = 64 * 1024 * 1024
                 digest = hashlib.sha256()
-                base_disk.transfer((1 << 32) - large, large + S, digest.update)
+                base_disk.transfer(high - large, large + S, digest.update)
                 expected = hashlib.sha256()
                 zeroes = bytes(1024 * 1024)
                 for _ in range(large // len(zeroes)):
                     expected.update(zeroes)
-                expected.update(bytes(S))
+                expected.update(high_sector)
                 self.assertEqual(digest.digest(), expected.digest())
                 before = t14.capture(base_disk, disk.plan, NAME, 0, progress=lambda _: None)
                 command('snapshot', name, 'take', 'offline baseline')
