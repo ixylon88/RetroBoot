@@ -126,8 +126,9 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
                     q.call('blockdev-change-medium', {'device': 'floppy', 'filename': str(swap_at[1]),
                            'format': 'raw', 'read-only-mode': 'read-write'})
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 30})
-            for marker in progress:
-                wait_marker(proc, log, marker + '\n', timeout=timeout, encoding='cp437')
+            for item in progress:
+                marker, occurrence = item if isinstance(item, tuple) else (item, 1)
+                wait_marker(proc, log, marker + '\n', timeout=timeout, encoding='cp437', occurrence=occurrence)
             wait_marker(proc, log, expected[-1] + '\n', timeout=timeout, encoding='cp437')
             q.call('stop')
             q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})

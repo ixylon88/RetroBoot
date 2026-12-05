@@ -1,0 +1,10 @@
+{
+  "SD_TITLE": "RetroBoot - Prepare shared data volumes",
+  "SD_FORMAT": "F selects FAT16 for L1 and FAT32 for L3. Esc exits.",
+  "SD_CONFIRM": "Enter checks both areas and creates the empty filesystems.",
+  "SD_SCAN_L1": "Checking all of L1 for existing data.",
+  "SD_SCAN_L3": "Checking all of L3 for existing data.",
+  "SD_OCCUPIED": "Unexpected data in a shared volume. Preparation stopped.",
+  "SD_READY": "L1 (FAT16) and L3 (FAT32) are prepared and remain hidden.",
+  "SD_REBOOT": "Eject the floppy and start from the hard disk menu."
+}

@@ -239,3 +239,9 @@ drive-view-test:
 	$(MAKE) rescue RB_LANGUAGE=en
 	$(MAKE) rescue RB_LANGUAGE=de
 	$(PYTHON) tools/test_drive_view.py
+
+.PHONY: shared-data-test
+shared-data-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(PYTHON) tools/test_shared_data.py

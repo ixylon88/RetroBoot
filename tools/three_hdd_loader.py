@@ -6,17 +6,20 @@ try:
     from .build_hdd import SECTOR, directory_entry, seal_stage2
     from .dual_hdd_loader import ARCHIVES, STAGE_CLUSTER
     from .install_reference import control_bpb
+    from .shared_data_loader import build_shared_data
 except ImportError:
     from build_hdd import SECTOR, directory_entry, seal_stage2
     from dual_hdd_loader import ARCHIVES, STAGE_CLUSTER
     from install_reference import control_bpb
+    from shared_data_loader import build_shared_data
 
 BACKUP_CLUSTER, MENU_CLUSTER = 63, 64
 # Exact stage lengths in the published English and German dual-menu directories.
 DUAL_SIZES = (30172, 30384)
 
 
-def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal_payload, make_image):
+def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal_payload, make_image,
+                    profile):
     start = admin['start_lba']
     spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
     fat1, fat2 = start + 1, start + 1 + spf
@@ -103,4 +106,5 @@ def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal
                     f'-DRB_HDD_INSTALL_SECTORS={total}', fmt='bin')
     image = dest / 'three-menu-install.img'
     image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
-    return [image, boot, dest / 'three-menu-install.bin', dest / 'three-menu-stage2.bin']
+    preparation = build_shared_data(dest, profile, shared, assemble, compile_c, link, seal_payload, make_image)
+    return [image, boot, dest / 'three-menu-install.bin', dest / 'three-menu-stage2.bin', *preparation]
