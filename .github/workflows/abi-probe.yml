@@ -86,6 +86,15 @@ jobs:
           path: build/shared-data/RetroBoot-Datenlaufwerke.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Enable shared storage and exchange files across three HDD boots
+        run: python3 tools/test_shared_menu.py
+      - name: Upload the shared HDD menu and the DOS file check
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-shared-menu
+          path: build/shared-menu/RetroBoot-Datenfreigabe.zip
+          if-no-files-found: error
+          retention-days: 30
 
   fat-format:
     runs-on: ubuntu-24.04

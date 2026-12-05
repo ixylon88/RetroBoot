@@ -1,6 +1,6 @@
 {
   "title": "RetroBoot - Laufwerke des gestarteten Systems",
-  "usage": "Aufruf: A:\\RBVIEW D (MS-DOS), W (Windows 95) oder 8 (Windows 98).",
+  "usage": "A:\\RBVIEW D|W|8  [/S Laufwerkssicht mit Daten | /T zusätzlich Dateitest]",
   "boot": "DOS meldet als Startlaufwerk ",
   "boot_unknown": "Das DOS-Startlaufwerk ist unbestimmt.",
   "expected": "Erwartet auf C: ",

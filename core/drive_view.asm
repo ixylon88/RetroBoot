@@ -1,4 +1,4 @@
-; Read-only DOS command for the installed three-primary reference VDI.
+; Drive check for the installed three-primary reference VDI. /T also tests files.
 ; Query mounted DOS devices. No BIOS I/O or raw-volume access is required.
 bits 16
 cpu 386
@@ -31,6 +31,22 @@ start:
     cmp al, '8'
     jne .usage
 .parsed:
+    call skip_spaces
+    jcxz .one_arg
+    cmp cx, 2
+    jb .usage
+    lodsw
+    sub cx, 2
+    or ah, 20h
+    cmp ax, '/t'
+    jne .view_switch
+    inc byte [files]
+    jmp short .shared_switch
+.view_switch:
+    cmp ax, '/s'                    ; little-endian bytes from the command tail
+    jne .usage
+.shared_switch:
+    inc byte [shared]
     call skip_spaces
     jcxz .one_arg
 .usage:
@@ -86,11 +102,120 @@ start:
     add al, '0'
     mov [pass_digit], al
     mov dx, passed
+    cmp byte [shared], 0
+    je .finish
+    mov [shared_digit], al
+    mov dx, shared_pass
 .finish:
     call line
+    cmp byte [files], 0
+    je .exit
+    cmp byte [verdict], 0
+    jne .exit
+    call file_test
+.exit:
     mov al, [verdict]
     mov ah, 4ch
     int 21h
+
+; Only the separately requested /T path reaches DOS file I/O, after /S passed.
+; P1 creates the FAT16 witness, P2 reads it and creates the FAT32 witness,
+; and P3 reads both. Repeats verify the exact contents of existing files.
+file_test:
+    mov si, file16
+    mov di, data16
+    mov bp, data16_end - data16
+    mov al, [expected]
+    cmp al, 1
+    sete byte [allow_create]
+    call witness
+    jc .fail
+    cmp byte [expected], 1
+    je .pass
+    mov si, file32
+    mov di, data32
+    mov bp, data32_end - data32
+    cmp byte [expected], 2
+    sete byte [allow_create]
+    call witness
+    jc .fail
+.pass:
+    mov al, [expected]
+    add al, '0'
+    mov [file_digit], al
+    mov dx, file_pass
+    jmp line
+.fail:
+    mov byte [verdict], 1
+    mov dx, file_fail
+    jmp line
+
+witness:
+    push si
+.name:
+    lodsb
+    test al, al
+    jz .named
+    mov dl, al
+    call putc
+    jmp short .name
+.named:
+    call newline
+    pop si
+    mov dx, si
+    mov ax, 3d00h
+    int 21h
+    jnc .read
+    cmp ax, 2                      ; file not found
+    jne .error
+    cmp byte [allow_create], 1
+    jne .error
+    xor cx, cx
+    mov dx, si
+    mov ah, 5bh                    ; create new, refuses an existing path
+    int 21h
+    jc .error
+    mov bx, ax
+    mov dx, di
+    mov cx, bp
+    mov ah, 40h
+    int 21h
+    jc .close_error
+    cmp ax, bp
+    jne .close_error
+    mov ah, 3eh
+    int 21h
+    jc .error
+    mov dx, si
+    mov ax, 3d00h
+    int 21h
+    jc .error
+.read:
+    mov bx, ax
+    mov dx, file_buffer
+    mov cx, bp
+    inc cx                         ; also detect a trailing byte
+    mov ah, 3fh
+    int 21h
+    jc .close_error
+    cmp ax, bp
+    jne .close_error
+    mov si, file_buffer
+    mov cx, bp
+    push ds
+    pop es
+    cld
+    repe cmpsb
+    jne .close_error
+    mov ah, 3eh
+    int 21h
+    ret
+.close_error:
+    mov ah, 3eh
+    int 21h
+.error:
+    stc
+    ret
 
 skip_spaces:
 .next:
@@ -140,8 +265,9 @@ inspect_drive:
 .query_error:
     cmp ax, 0fh                    ; invalid drive is the only absent result
     jne .error
-    cmp byte [drive], 3
-    jne .done
+    call wanted_volume
+    test al, al
+    jz .done
     mov dx, msg_missing
     jmp short .mismatch
 .mapped:
@@ -151,8 +277,9 @@ inspect_drive:
     jz .local
     mov dx, msg_remote
 .external:
-    cmp byte [drive], 3
-    je .mismatch
+    call wanted_volume
+    test al, al
+    jnz .mismatch
     jmp short .named
 .alias:
     call unverified
@@ -188,10 +315,9 @@ inspect_drive:
     jz .unknown
     push ax
     call show_volume
-    pop ax
-    cmp byte [drive], 3
-    jne .wrong
-    cmp al, [expected]
+    pop bx
+    call wanted_volume
+    cmp al, bl
     je .done
 .wrong:
     mov byte [verdict], 1
@@ -209,6 +335,30 @@ inspect_drive:
     call unverified
     mov dx, msg_unknown
     jmp line
+
+; Volume numbers are P1..P3, L1, L2, L3 (1..6). Zero means that this
+; letter may be absent or external, but may not name a local disk volume.
+wanted_volume:
+    mov al, [expected]
+    cmp byte [drive], 3
+    je .done
+    cmp byte [shared], 0
+    je .none
+    cmp byte [drive], 4
+    je .fat16
+    cmp byte [drive], 5
+    jne .none
+    cmp al, 1
+    je .none
+    mov al, 6
+    ret
+.fat16:
+    mov al, 4
+    ret
+.none:
+    xor al, al
+.done:
+    ret
 
 device_flags:
     movzx bx, byte [drive]
@@ -388,10 +538,25 @@ expected db 0
 boot_drive db 0
 drive db 3
 verdict db 0
+shared db 0
+files db 0
+allow_create db 0
 crlf db 13,10,'$'
 hex_prefix db '0x$'
 passed db 'RB DRIVE P'
 pass_digit db '0',' PASS$'
+shared_pass db 'RB DRIVE SHARED P'
+shared_digit db '0',' PASS$'
+file_pass db 'RB SHARE FILE P'
+file_digit db '0',' PASS$'
+file_fail db 'RB SHARE FILE FAIL$'
+file16 db 'D:\RB13DOS.TXT',0
+file32 db 'E:\RB13WIN.TXT',0
+data16 db 'RetroBoot T13 L1 DOS',13,10
+data16_end:
+data32 db 'RetroBoot T13 L3 Windows 95',13,10
+data32_end:
+file_buffer times (data32_end - data32 + 1) db 0
 failed db 'RB DRIVE FAIL$'
 uncertain db 'RB DRIVE UNVERIFIED$'
 %include "drive_view.inc"

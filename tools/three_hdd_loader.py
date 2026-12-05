@@ -7,15 +7,30 @@ try:
     from .dual_hdd_loader import ARCHIVES, STAGE_CLUSTER
     from .install_reference import control_bpb
     from .shared_data_loader import build_shared_data
+    from .shared_menu_loader import build_shared_menu
 except ImportError:
     from build_hdd import SECTOR, directory_entry, seal_stage2
     from dual_hdd_loader import ARCHIVES, STAGE_CLUSTER
     from install_reference import control_bpb
     from shared_data_loader import build_shared_data
+    from shared_menu_loader import build_shared_menu
 
 BACKUP_CLUSTER, MENU_CLUSTER = 63, 64
 # Exact stage lengths in the published English and German dual-menu directories.
 DUAL_SIZES = (30172, 30384)
+
+
+def three_metadata(old, root, fat1, size, archive, stage_size, cluster_bytes):
+    directory, fat = bytearray(old[root]), bytearray(old[fat1])
+    pos = 128 if archive else 96
+    directory[pos:pos + 32] = directory_entry(b'RBDUAL  BIN', STAGE_CLUSTER, size)
+    directory[pos + 32:pos + 64] = directory_entry(b'RB98SAVEBIN', BACKUP_CLUSTER, 2 * SECTOR)
+    directory[64:96] = directory_entry(b'RBSTG2  BIN', MENU_CLUSTER, stage_size)
+    struct.pack_into('<H', fat, BACKUP_CLUSTER * 2, 0xffff)
+    count = (stage_size + cluster_bytes - 1) // cluster_bytes
+    for n in range(MENU_CLUSTER, MENU_CLUSTER + count):
+        struct.pack_into('<H', fat, n * 2, 0xffff if n + 1 == MENU_CLUSTER + count else n + 1)
+    return bytes(directory), bytes(fat)
 
 
 def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal_payload, make_image,
@@ -60,14 +75,7 @@ def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal
             if 7 + (archive + cluster_bytes - 1) // cluster_bytes > STAGE_CLUSTER:
                 raise ValueError('Archived P2 stage overlaps the dual menu')
             old = volume(bytes(size), stage_cluster=STAGE_CLUSTER, saved_sectors=3, archive_bytes=archive)
-            directory, fat = bytearray(old[root]), bytearray(old[fat1])
-            pos = 128 if archive else 96
-            directory[pos:pos + 32] = directory_entry(b'RBDUAL  BIN', STAGE_CLUSTER, size)
-            directory[pos + 32:pos + 64] = directory_entry(b'RB98SAVEBIN', BACKUP_CLUSTER, 2 * SECTOR)
-            directory[64:96] = directory_entry(b'RBSTG2  BIN', MENU_CLUSTER, len(stage))
-            struct.pack_into('<H', fat, BACKUP_CLUSTER * 2, 0xffff)
-            for n in range(MENU_CLUSTER, MENU_CLUSTER + clusters):
-                struct.pack_into('<H', fat, n * 2, 0xffff if n + 1 == MENU_CLUSTER + clusters else n + 1)
+            directory, fat = three_metadata(old, root, fat1, size, archive, len(stage), cluster_bytes)
             metadata.append(tuple(map(token, (old[root], directory, old[fat1], fat))))
     # New extents must be entirely empty or match a prefix of this release,
     # including sector padding in the two newly allocated FAT16 chains.
@@ -107,4 +115,12 @@ def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal
     image = dest / 'three-menu-install.img'
     image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
     preparation = build_shared_data(dest, profile, shared, assemble, compile_c, link, seal_payload, make_image)
-    return [image, boot, dest / 'three-menu-install.bin', dest / 'three-menu-stage2.bin', *preparation]
+    def released_directories(length):
+        for size in sizes:
+            for archive in archives:
+                old = volume(bytes(size), stage_cluster=STAGE_CLUSTER, saved_sectors=3, archive_bytes=archive)
+                yield three_metadata(old, root, fat1, size, archive, length, cluster_bytes)
+
+    upgrade = build_shared_menu(dest, profile, stage, released_directories, fixed, shared,
+                                assemble, compile_c, link, seal_payload, make_image)
+    return [image, boot, dest / 'three-menu-install.bin', dest / 'three-menu-stage2.bin', *preparation, *upgrade]

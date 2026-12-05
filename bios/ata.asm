@@ -413,7 +413,9 @@ transfer:
 %ifdef RB_INSTALL_VIEW
 ; Both the C table indices and these absolute addresses come from the same layout.
 install_lbas:
-%ifdef RB_SHARED_DATA
+%ifdef RB_SHARED_MENU_INSTALL
+%include "shared_menu_lbas.inc"
+%elifdef RB_SHARED_DATA
 %include "shared_data_lbas.inc"
 %elifdef RB_WIN98_P3
 %include "win98_p3_lbas.inc"
