@@ -9,9 +9,10 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 
 from tools import t14
@@ -175,6 +176,13 @@ class T14Tests(unittest.TestCase):
                     t14.run(args)
                 self.assertFalse((folder / t14.FILES[1]).exists())
                 attach.side_effect = lambda *_: machine.copy()
+                baseline = (folder / t14.FILES[0]).read_bytes()
+                with patch.object(disk, 'transfer', side_effect=OSError('invalid binary output')), redirect_stdout(io.StringIO()) as log:
+                    with self.assertRaisesRegex(OSError, r'invalid binary output .*VBoxManage 7\.2'):
+                        t14.run(args)
+                self.assertNotIn('ECHO', log.getvalue())
+                self.assertFalse((folder / t14.FILES[1]).exists())
+                self.assertEqual((folder / t14.FILES[0]).read_bytes(), baseline)
                 for slot in (1, 2, 3):
                     disk.select(slot)
                     disk.write_file(slot)
@@ -192,17 +200,74 @@ class T14Tests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'powered off'):
                     vm_attachment('VBoxManage', 'RetroBoot-Test')
 
-    def test_short_or_extra_transport_data_rejected(self):
-        import sys
-        for size in (511, 513):
-            with tempfile.TemporaryDirectory() as tmp:
-                output = Path(tmp) / 'out.py'
-                output.write_text(f'import sys\nsys.stdout.buffer.write(bytes({size}))\n')
-                real_popen = subprocess.Popen
-                with patch('tools.virtualbox_host.subprocess.Popen',
-                           side_effect=lambda cmd, **kwargs: real_popen([sys.executable, str(output)], **kwargs)):
-                    with self.assertRaises(ValueError):
-                        VBoxDisk('unused', 'uuid').read(0, S)
+    def test_binary_output_isolated_from_stdout_and_aligned_ranges(self):
+        # Simulate console text and CRLF expansion on stdout, and binary data in --output.
+        stub = r"""
+import sys
+from pathlib import Path
+offset, size, dest = [arg.split('=', 1)[1] for arg in sys.argv[-3:]]
+offset, size = int(offset), int(size)
+data = bytes((offset + n) % 256 for n in range(size))
+sys.stdout.buffer.write(b'console header\r\n')
+if dest == '-':
+    sys.stdout.buffer.write(data.replace(b'\n', b'\r\n'))
+else:
+    Path(dest).write_bytes(data)
+"""
+        run_process = subprocess.run
+        old = run_process([sys.executable, '-c', stub, '--offset=0', '--size=512', '--output=-'],
+                          capture_output=True, check=True)
+        self.assertGreater(len(old.stdout), S)
+        calls = []
+
+        def invoke(cmd, **kwargs):
+            calls.append(cmd)
+            return run_process([sys.executable, '-c', stub, *cmd[1:]], **kwargs)
+
+        high = 1 << 32
+        with patch('tools.virtualbox_host.subprocess.run', side_effect=invoke), patch('tools.virtualbox_host.EXPORT_BYTES', 2*S):
+            result = VBoxDisk('VBoxManage', 'fixture').read(high + S - 1, 2*S + 21)
+        expected = (bytes(range(256)) * 8)[S - 1:3*S + 20]
+        self.assertEqual(result, expected)
+        self.assertEqual([c[4:6] for c in calls], [[f'--offset={high}', '--size=1024'],
+                                                   [f'--offset={high + 2*S}', '--size=1024']])
+        self.assertFalse(Path(calls[0][-1].split('=', 1)[1]).parent.exists())
+
+    def test_wrong_size_or_failed_export_never_reaches_consumer(self):
+        for received, status in ((0, 0), (S - 1, 0), (S + 1, 0), (S, 1)):
+            with self.subTest(received=received, status=status):
+                files = []
+
+                def export(command, **kwargs):
+                    target = Path(command[-1].split('=', 1)[1])
+                    files.append(target)
+                    if received:
+                        target.write_bytes(bytes(received))
+                    return subprocess.CompletedProcess(command, status, stderr=b'VirtualBox diagnostic')
+
+                consume = Mock()
+                with patch('tools.virtualbox_host.subprocess.run', side_effect=export):
+                    message = rf'{received}/512 bytes at byte offset 512 .*exit {status}.*VirtualBox diagnostic'
+                    with self.assertRaisesRegex(OSError, message):
+                        VBoxDisk('fixture', 'uuid').transfer(S, S, consume)
+                consume.assert_not_called()
+                self.assertFalse(files[0].parent.exists())
+
+    def test_a_missing_later_block_cannot_reuse_an_old_export(self):
+        calls = 0
+
+        def export(command, **kwargs):
+            nonlocal calls
+            if calls == 0:
+                Path(command[-1].split('=', 1)[1]).write_bytes(b'A' * S)
+            calls += 1
+            return subprocess.CompletedProcess(command, 0, stderr=b'')
+
+        chunks = []
+        with patch('tools.virtualbox_host.subprocess.run', side_effect=export), patch('tools.virtualbox_host.EXPORT_BYTES', S):
+            with self.assertRaisesRegex(OSError, '0/512 bytes at byte offset 512'):
+                VBoxDisk('fixture', 'uuid').transfer(0, 2*S, chunks.append)
+        self.assertEqual(chunks, [b'A' * S])
 
 
 @unittest.skipUnless(os.environ.get('RB_T14_VBOX_SMOKE'), 'dedicated offline VirtualBox integration job')
@@ -216,6 +281,9 @@ class VBoxIntegration(unittest.TestCase):
             raw = base / 'probe.raw'
             vdi = base / 'probe.vdi'
             disk = Disk()
+            probe_at = 400 * S
+            binary = bytes(range(256)) * 8
+            disk.data[probe_at:probe_at + len(binary)] = binary
             with raw.open('wb') as stream:
                 stream.write(disk.data)
                 stream.truncate(16 * 1024 * 1024)
@@ -223,6 +291,7 @@ class VBoxIntegration(unittest.TestCase):
             def command(*args):
                 subprocess.run([exe, *args], check=True, stdout=subprocess.DEVNULL)
             command('convertfromraw', str(raw), str(vdi), '--format', 'VDI')
+            command('modifymedium', 'disk', str(vdi), '--resize', '4112')
             command('createvm', '--name', name, '--basefolder', str(base), '--register')
             try:
                 command('storagectl', name, '--name', 'PIIX IDE', '--add', 'ide')
@@ -230,7 +299,27 @@ class VBoxIntegration(unittest.TestCase):
                         '--type', 'hdd', '--medium', str(vdi))
                 machine = vm_attachment(exe, name)
                 base_disk = VBoxDisk(exe, machine['disk_uuid'])
-                self.assertEqual(base_disk.read(129*S, S), disk.read(129*S, S))
+                self.assertEqual(base_disk.read(probe_at, len(binary)), binary)
+                self.assertEqual(base_disk.read(probe_at + 255, 1027), binary[255:1282])
+                # Record how the old transport treats the same synthetic byte pattern.
+                # Its behavior varies by host and is not a requirement for a pass.
+                piped = subprocess.run([exe, 'mediumio', '--disk=' + machine['disk_uuid'], 'cat',
+                                        f'--offset={probe_at}', f'--size={len(binary)}', '--output=-'],
+                                       capture_output=True)
+                crlf_expanded = piped.stdout == binary.replace(b'\n', b'\r\n')
+                print(f'Legacy VBoxManage stdout probe: {len(piped.stdout)}/{len(binary)} bytes, '
+                      f'exit {piped.returncode}, exact={piped.stdout == binary}, '
+                      f'CRLF-expanded={crlf_expanded}')
+                # The second export starts at 4 GiB, whose low 32 bits address the MBR.
+                large = 64 * 1024 * 1024
+                digest = hashlib.sha256()
+                base_disk.transfer((1 << 32) - large, large + S, digest.update)
+                expected = hashlib.sha256()
+                zeroes = bytes(1024 * 1024)
+                for _ in range(large // len(zeroes)):
+                    expected.update(zeroes)
+                expected.update(bytes(S))
+                self.assertEqual(digest.digest(), expected.digest())
                 before = t14.capture(base_disk, disk.plan, NAME, 0, progress=lambda _: None)
                 command('snapshot', name, 'take', 'offline baseline')
                 leaf = vm_attachment(exe, name)

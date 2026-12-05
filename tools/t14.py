@@ -227,6 +227,8 @@ def run(args):
     plan = json.loads(PROFILE.read_bytes())
     try:
         sample = capture(VBoxDisk(exe, machine['disk_uuid']), plan, name, stage, prev)
+    except OSError as exc:
+        raise OSError(f'{exc} [VBoxManage {version}]') from exc
     except ValueError:
         if stage:
             next_step(stage, name)

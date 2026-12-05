@@ -8,6 +8,10 @@ import tempfile
 import uuid
 
 
+SECTOR_BYTES = 512
+EXPORT_BYTES = 64 * 1024 * 1024
+
+
 def vboxmanage():
     executable = shutil.which('VBoxManage')
     if not executable:
@@ -50,27 +54,43 @@ class VBoxDisk:
         self.disk_uuid = disk_uuid
 
     def transfer(self, offset, count, consume):
-        """Stream an exact logical byte range, without exporting a temporary raw disk."""
-        command = [self.executable, 'mediumio', '--disk=' + self.disk_uuid, 'cat',
-                   f'--offset={offset}', f'--size={count}', '--output=-']
-        with tempfile.TemporaryFile() as errors, subprocess.Popen(
-                command, stdout=subprocess.PIPE, stderr=errors) as proc:
-            received = 0
-            try:
-                while chunk := proc.stdout.read(1024 * 1024):
-                    received += len(chunk)
-                    if received > count:
-                        raise ValueError('VBoxManage returned extra bytes')
-                    consume(chunk)
-                status = proc.wait()
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                proc.stdout.close()
-            if status or received != count:
-                errors.seek(0)
-                detail = errors.read(4000).decode(errors='replace').strip()
-                raise ValueError(f'VBoxManage read {received}/{count} bytes at {offset} (exit {status}). {detail}')
+        """Pass only validated bytes from the requested logical range to the consumer."""
+        if offset < 0 or count < 0:
+            raise ValueError('Negative disk offset or read length')
+        if count == 0:
+            return
+
+        end = offset + count
+        block = offset - offset % SECTOR_BYTES
+        aligned_end = end + (-end % SECTOR_BYTES)
+        with tempfile.TemporaryDirectory(prefix='retroboot-t14-') as folder:
+            output = Path(folder) / 'sectors.bin'
+            while block < aligned_end:
+                size = min(EXPORT_BYTES, aligned_end - block)
+                # The explicit destination is opened by VBoxManage in binary mode.
+                # Console text and Windows stdout translation cannot enter it.
+                command = [self.executable, 'mediumio', '--disk=' + self.disk_uuid, 'cat',
+                           f'--offset={block}', f'--size={size}', f'--output={output}']
+                result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                received = output.stat().st_size if output.is_file() else 0
+                if result.returncode or received != size:
+                    detail = result.stderr.decode(errors='replace').strip()[:2000]
+                    raise OSError(f'VBoxManage read {received}/{size} bytes at byte offset {block} '
+                                  f'(exit {result.returncode}). {detail}'.rstrip())
+
+                first = max(offset, block)
+                remaining = min(end, block + size) - first
+                with output.open('rb') as stream:
+                    stream.seek(first - block)
+                    while remaining:
+                        chunk = stream.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise OSError(f'Incomplete temporary disk read at byte offset {first}')
+                        consume(chunk)
+                        remaining -= len(chunk)
+                        first += len(chunk)
+                output.unlink()
+                block += size
 
     def read(self, offset, count):
         data = bytearray()
