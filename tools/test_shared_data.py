@@ -66,9 +66,8 @@ def campaign(work, qemu, bios, shipped, build):
 
         progress = ()
         if READY in markers or scans_both:
-            progress = [ui['SD_SCAN_L3']]
-            for percent in ('25%', '50%', '75%'):
-                progress.append(progress[-1] + '\n' + percent)
+            # The CHS tracing ROM prints BIOS calls between the two volumes' progress lines.
+            progress = (ui['SD_SCAN_L3'], ('25%', 2), ('50%', 2), ('75%', 2))
         boot(qemu, bios, work, name, disk, image, [ui.get(s, s) for s in markers],
              keys=[(ui['DU_REQUEST'], 'ret'), *((ui[k], key) for k, key in keys)],
              before_key=swap, hdd_sectors=len(wanted), serial=opts.pop('serial', TARGET_SERIALS[0]),
