@@ -9,7 +9,10 @@
 #include "mbr_compare.h"
 #include "rescue_text.h"
 #include "dual_text.h"
-#ifdef RB_WIN98_P3
+#ifdef RB_SHARED_DATA
+#include "shared_data_text.h"
+#define SPAN_OCCUPIED RB_RS_SD_OCCUPIED
+#elif defined(RB_WIN98_P3)
 #include "win98_p3_text.h"
 #define SPAN_OCCUPIED RB_RS_P3_OCCUPIED
 #else

@@ -70,6 +70,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [Install Windows 98 SE on P3 as C: and restore the DOS/95 menu](docs/Win98Setup.md)
 - [Boot the three installed systems from the hard-disk menu](docs/ThreeHddMenu.md)
 - [Check the mounted drive letters from each running DOS or Windows installation](docs/DriveView.md)
+- [Prepare the hidden FAT16 and FAT32 shared volumes on the three-system disk](docs/SharedData.md)
 - [Saved project state and resumption](docs/Arbeitsstand.md)
 - [Windows/Linux CI explained](docs/CI.md)
 - [All documents and archived drafts](docs/README.md)

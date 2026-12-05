@@ -196,6 +196,13 @@ with sharing enabled is the remaining part of T13 on this VDI. Comparing
 foreign-volume hashes across controlled writes is tracked separately under T14.
 [Drive-letter check](DriveView.md) · [Acceptance issue #53](https://github.com/ixylon88/RetroBoot/issues/53)
 
+The shared-volume preparation floppy checks all sectors of L1 and L3 on the
+enrolled three-system disk before creating the empty FAT16 and FAT32
+filesystems. Both EBR entries keep their installation-time hidden types for
+this step. The next VirtualBox check is the preparation marker followed by a
+boot of the existing HDD menu. Shared-file access in the original systems
+remains open under T13. [Shared-volume preparation](SharedData.md)
+
 ## Original DOS boot and recovery milestones
 
 The maintainer confirmed the 45-sector RAM verification and both rejected

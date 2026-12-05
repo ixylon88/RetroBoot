@@ -1,0 +1,10 @@
+{
+  "SD_TITLE": "RetroBoot - Gemeinsame Datenlaufwerke vorbereiten",
+  "SD_FORMAT": "F wählt FAT16 für L1 und FAT32 für L3. Esc beendet.",
+  "SD_CONFIRM": "Eingabe prüft beide Bereiche und legt die leeren Dateisysteme an.",
+  "SD_SCAN_L1": "Prüfe ganz L1 auf vorhandene Daten.",
+  "SD_SCAN_L3": "Prüfe ganz L3 auf vorhandene Daten.",
+  "SD_OCCUPIED": "Unerwartete Daten im gemeinsamen Bereich. Vorbereitung angehalten.",
+  "SD_READY": "L1 (FAT16) und L3 (FAT32) sind vorbereitet und weiterhin verborgen.",
+  "SD_REBOOT": "Diskette auswerfen und vom Festplattenmenü starten."
+}
