@@ -32,8 +32,9 @@ def write_layout(dest, profile):
     lbas = ', '.join(map(str, steps))
     order = sorted(range(len(steps)), key=steps.__getitem__)
     (dest / 'shared_data_layout.h').write_text(
-        'static const struct shared_volume volumes[] = {\n' + ',\n'.join(volumes) + '\n};\n'
-        + 'static const rb_u32 steps[] = {' + lbas + '};\n'
+        'static const struct shared_volume volumes[] = {\n' + ',\n'.join(volumes) + '\n};\n', encoding='ascii')
+    (dest / 'shared_data_steps.h').write_text(
+        'static const rb_u32 steps[] = {' + lbas + '};\n'
         + 'static const rb_u8 by_lba[] = {' + ', '.join(map(str, order)) + '};\n', encoding='ascii')
     (dest / 'shared_data_lbas.inc').write_text('dd ' + lbas + '\n', encoding='ascii')
 

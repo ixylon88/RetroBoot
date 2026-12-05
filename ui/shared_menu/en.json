@@ -1,0 +1,10 @@
+{
+  "SM_TITLE": "RetroBoot - Shared drives in the three-system menu",
+  "SM_OPTIONS": "A enables L1 and L3. R restores the previous menu. Esc exits.",
+  "SM_CONFIRM": "Enter confirms the change. Esc exits.",
+  "SM_READY": "Shared drives enabled. Eject the floppy and boot the hard disk.",
+  "SM_HIDDEN": "Previous menu restored. Eject the floppy.",
+  "SM_ACTIVE": "Shared data: L1 (FAT16) and L3 (FAT32).",
+  "SM_FORMAT": "The shared drives do not match the prepared FAT16/FAT32 layout.",
+  "SM_LAYOUT": "The disk does not match a recognized migration state."
+}

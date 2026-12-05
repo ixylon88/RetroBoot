@@ -5,6 +5,9 @@
 #include "rescue_text.h"
 #include "menu_text.h"
 #include "osr2_layout.h"
+#ifdef RB_SHARED_MENU
+#include "shared_menu_text.h"
+#endif
 
 #ifdef RB_THREE_MENU
 #include "three_system.h"
@@ -113,6 +116,9 @@ void __cdecl rb_menu_run(void)
         line(RB_RS_HM_OPTIONS);
 #ifdef RB_THREE_MENU
         line(RB_RS_TM_OPTION);
+#ifdef RB_SHARED_MENU
+        line(RB_RS_SM_ACTIVE);
+#endif
         if (selected == RB_WIN98_ACTIVE) { line(RB_RS_TM_LAST); }
         else
 #endif

@@ -199,9 +199,13 @@ foreign-volume hashes across controlled writes is tracked separately under T14.
 The shared-volume preparation floppy checks all sectors of L1 and L3 on the
 enrolled three-system disk before creating the empty FAT16 and FAT32
 filesystems. Both EBR entries keep their installation-time hidden types for
-this step. The next VirtualBox check is the preparation marker followed by a
-boot of the existing HDD menu. Shared-file access in the original systems
-remains open under T13. [Shared-volume preparation](SharedData.md)
+this step. On 5 December the maintainer reported successful preparation and
+confirmed that the installed HDD menu reappeared in VirtualBox.
+[Preparation and manual result](https://github.com/ixylon88/RetroBoot/pull/112)
+
+The [shared HDD menu](SharedMenu.md) enables L1 and L3 once. The T13
+VirtualBox check now follows one file from DOS through both Windows systems,
+and a second file from Windows 95 to Windows 98. Native results are pending.
 
 ## Original DOS boot and recovery milestones
 

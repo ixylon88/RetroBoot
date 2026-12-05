@@ -1,6 +1,6 @@
 {
   "title": "RetroBoot - Drives in the running system",
-  "usage": "Usage: A:\\RBVIEW D (MS-DOS), W (Windows 95) or 8 (Windows 98).",
+  "usage": "A:\\RBVIEW D|W|8  [/S shared drive check | /T also test file exchange]",
   "boot": "DOS reports boot drive ",
   "boot_unknown": "DOS boot drive is unknown.",
   "expected": "Expected on C: ",

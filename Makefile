@@ -245,3 +245,9 @@ shared-data-test:
 	$(MAKE) rescue RB_LANGUAGE=en
 	$(MAKE) rescue RB_LANGUAGE=de
 	$(PYTHON) tools/test_shared_data.py
+
+.PHONY: shared-menu-test
+shared-menu-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(PYTHON) tools/test_shared_menu.py

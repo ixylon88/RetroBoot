@@ -1,0 +1,103 @@
+"""Build a reversible, side-by-side upgrade of the installed three-system stage."""
+import struct
+import zlib
+
+try:
+    from .build_hdd import SECTOR, directory_entry, seal_stage2
+    from .dual_hdd_loader import archive_digest
+    from .install_reference import control_bpb
+except ImportError:
+    from build_hdd import SECTOR, directory_entry, seal_stage2
+    from dual_hdd_loader import archive_digest
+    from install_reference import control_bpb
+
+
+# The two stages actually shipped in the three-menu kit, including cluster padding.
+# Fields are file length and the two address-bound CRC chains of the allocated extent.
+RELEASES = ((33294, 3476621404, 2595442673), (33558, 2568982919, 3637141578))
+OLD_CLUSTER, NEW_CLUSTER = 64, 96
+
+
+def build_shared_menu(dest, profile, original, directories, fixed, common,
+                      assemble, compile_c, link, seal_payload, make_image):
+    l1, admin, l3 = profile['logical']
+    spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
+    cluster_bytes = spc * SECTOR
+    fat1 = admin['start_lba'] + 1
+    fat2, root = fat1 + spf, fat1 + 2 * spf
+    data = root + 32
+    old_lba, new_lba = [data + (c - 2) * spc for c in (OLD_CLUSTER, NEW_CLUSTER)]
+
+    def sectors(length):
+        return ((length + cluster_bytes - 1) // cluster_bytes) * spc
+
+    compile_c('shared-menu-view', 'core/dual_view.c', '-dRB_HDD_MENU=1', '-dRB_WIN98_SETUP=1',
+              '-dRB_SHARED_MENU=1')
+    compile_c('shared-menu-tables', 'core/shared_tables.c')
+    compile_c('shared-menu-ui', 'core/dual_hdd.c', '-dRB_THREE_MENU=1', '-dRB_SHARED_MENU=1')
+    objects = ['shared-menu-view' if n == 'three-view' else n for n in common] + ['shared-menu-tables']
+    stage = link('shared-menu-stage2', ['osr2-start', 'osr2-stage', 'shared-menu-ui', *objects,
+                                       'menu-screen', 'menu-mbr-io'], seal_stage2)
+    nsectors = sectors(len(stage))
+    versions = sorted(set((*RELEASES, (len(original), *archive_digest(original, old_lba, sectors(len(original)))))))
+    if (spc != 4 or any(old_lba + sectors(size) > new_lba for size, _, _ in versions)
+            or NEW_CLUSTER + nsectors // spc > 256 or new_lba + nsectors > admin['start_lba'] + admin['sectors']):
+        raise ValueError('Shared stage exceeds its reserved FAT16 allocation')
+    pool, variants = [], []
+
+    def token(block):
+        block = bytes(block)
+        if len(block) != SECTOR:
+            raise ValueError('Invalid shared-menu cache sector')
+        if block not in pool:
+            pool.append(block)
+        return pool.index(block)
+
+    for index, (length, _, _) in enumerate(versions):
+        for old_root, old_fat in directories(length):
+            directory, fat = bytearray(old_root), bytearray(old_fat)
+            pos = next(i for i in range(96, SECTOR, 32) if directory[i] == 0)
+            directory[pos:pos + 32] = directory_entry(b'RBTHREE BIN', OLD_CLUSTER, length)
+            directory[64:96] = directory_entry(b'RBSTG2  BIN', NEW_CLUSTER, len(stage))
+            end = NEW_CLUSTER + nsectors // spc
+            for cluster in range(NEW_CLUSTER, end):
+                struct.pack_into('<H', fat, 2 * cluster, cluster + 1 if cluster + 1 < end else 0xffff)
+            variants.append((index, *map(token, (old_root, directory, old_fat, fat))))
+    padded = stage.ljust(nsectors * SECTOR, b'\0')
+    chunks = [token(padded[i:i + SECTOR]) for i in range(0, len(padded), SECTOR)]
+    lbas = [*range(new_lba, new_lba + nsectors), fat1, fat2, root, l1['ebr_lba'], l3['ebr_lba']]
+    if len(set(lbas)) != len(lbas) or len(pool) > 128:
+        raise ValueError('Shared-menu ATA range or floppy cache limit')
+    source = 2880 - len(pool)
+    bpb = control_bpb(b'RBSMENU1', source)
+
+    def array(name, ctype, values):
+        return f'static const {ctype} {name}[] = {{' + ', '.join(map(str, values)) + '};\n'
+
+    def rows(ctype, name, values):
+        return f'static const struct {{ {ctype}; }} {name}[] = {{\n' + ''.join(
+            '    {' + ', '.join(map(str, row)) + '},\n' for row in values) + '};\n'
+
+    header = f'#define MENU_POOL {len(pool)}U\n#define MENU_SOURCE {source}U\n#define OLD_LBA {old_lba}UL\n'
+    header += array('menu_bpb', 'rb_u8', bpb) + array('menu_crc', 'rb_u32', (f'{zlib.crc32(b)}UL' for b in pool))
+    header += array('chunks', 'rb_u8', chunks) + array('lbas', 'rb_u32', (f'{n}UL' for n in lbas))
+    header += rows('rb_u8 version, root, new_root, fat, new_fat', 'variants', variants)
+    header += rows('rb_u16 count; rb_u32 low, high', 'versions',
+                   [(sectors(n), f'{a}UL', f'{b}UL') for n, a, b in versions])
+    header += rows('rb_u32 lba, crc', 'fixed', [(f'{lba}UL', f'{crc}UL') for lba, crc in fixed])
+    header += rows('rb_u32 lba; rb_u16 count', 'blank',
+                   [(f'{lba}UL', n) for lba, n in ((fat1 + 1, spf - 1), (fat2 + 1, spf - 1), (root + 1, 31))])
+    (dest / 'shared_menu_release.h').write_text(header, encoding='ascii')
+    (dest / 'shared_menu_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas)) + '\n', encoding='ascii')
+    assemble('shared-menu-start', 'core/rescue_start.asm', '-DRB_RESCUE_SHARED_MENU=1')
+    assemble('shared-menu-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_MENU_INSTALL=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    compile_c('shared-menu-install-ui', 'core/shared_menu_install.c')
+    program = link('shared-menu', ['shared-menu-start', 'runtime', 'shared-menu-install-ui', *objects,
+                                   'fat-image', 'menu-cache', 'shared-menu-writer'], seal_payload)
+    boot = assemble('shared-menu-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
+                    f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}',
+                    f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
+    image = dest / 'shared-menu.img'
+    image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
+    return [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']

@@ -22,6 +22,25 @@ org 100h
     mov ah, 08h
     int 21h
     mov [arg], al
+    cmp al, '1'
+    jb .legacy
+    cmp al, '6'
+    ja .legacy
+    sub al, '1'
+    mov bl, 'T'
+    cmp al, 3
+    jb .shared
+    sub al, 3
+    mov bl, 'S'
+.shared:
+    mov [switch], bl
+    movzx bx, al
+    mov al, [selections+bx]
+    mov [arg], al
+    mov byte [tail], 5
+    mov byte [sep], ' '
+    jmp .run
+.legacy:
     cmp al, 'r'                     ; MSCDEX-backed D:
     je .optical
     cmp al, 'l'                     ; DOS 6 block driver without FAT32 IOCTL
@@ -142,8 +161,11 @@ cmdseg dw 0
 fcb1seg dw 0
     dw 6ch
 fcb2seg dw 0
+selections db 'DW8'
 tail db 2, ' '
-arg db '?', 13
+arg db '?'
+sep db 13,'/'
+switch db 'S',13
 command db 'A:\RBVIEW.COM',0
 prompt db 'RB VIEW TEST SHELL',13,10,0
 status db 'RB VIEW EXIT '

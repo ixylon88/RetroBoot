@@ -1,5 +1,8 @@
 /* Verify live MBR views against the independently enrolled OSR2 map. */
 #include "dual_view.h"
+#ifdef RB_SHARED_MENU
+#include "shared_tables.h"
+#endif
 #ifdef RB_WIN98_SETUP
 #include "win98_disk.h"
 #endif
@@ -47,7 +50,13 @@ rb_u16 __cdecl rb_dual_table_read(rb_u32 lba, rb_u8 *out, void *opaque)
     (void)opaque;
     if (!d || rb_installed_read(lba, readback, &d->target.disk)) { return 1; }
     rb_copy_bytes(out, readback, 512);
-    if (lba != 0) { return 0; }
+    if (lba != 0) {
+#ifdef RB_SHARED_MENU
+        return rb_shared_table(lba, out);
+#else
+        return 0;
+#endif
+    }
     if (d->captured) {
         if (!equal(out, d->live, 512)) { d->error = RB_RS_IP_CHANGED; return 1; }
     } else {

@@ -20,15 +20,27 @@ from test_osr2_hdd import sector, store
 from test_three_hdd import changes, p3_record
 from test_win98_p3 import P3, dual_disk
 from test_win98_setup import populated_p3
+from test_dual_hdd import SAVED, new_volume, old_volume, p1_record
+from test_dos_p1 import dos_setup_fixture
 
 
-def fixture(work, build, nasm, kernel):
+def fixture(work, build, nasm, kernel, *, p1_kernel=None, archived=False):
     output = work / 'drive-shell.com'
     subprocess.run([nasm, '-Werror', '-f', 'bin', ROOT / 'tests/format/drive_view_shell.asm', '-o', output], check=True)
     shell = output.read_bytes()
     disk, rescue, _ = dual_disk(work, build, disk_id=DISK_ID, shell=shell)
     saved = rescue.read_bytes()
     original, proof = saved[-1024:-512], saved[-512:]
+    if p1_kernel is not None:
+        dos_setup_fixture(work, disk, nasm, p1_kernel, shell=shell)
+        store(disk, SAVED + 2, p1_record(disk, original, proof))
+    if archived:
+        legacy = (build / 'osr2-stage2.bin').read_bytes()
+        old = old_volume((build / 'osr2-install.img').read_bytes(), legacy)
+        dual = new_volume(old, legacy, (build / 'dual-menu-stage2.bin').read_bytes(),
+                          original, proof, sector(disk, SAVED + 2))
+        for lba, block in dual.items():
+            store(disk, lba, block)
     menu95 = sector(disk, 0)
     setup = bytearray(original)
     setup[462], setup[466], setup[478], setup[482] = 0, 0x1b, 0x80, 0x0b
@@ -42,7 +54,7 @@ def fixture(work, build, nasm, kernel):
     for lba, block in populated_p3(work, disk, nasm, kernel, shell=shell).items():
         store(disk, lba, block)
     p3 = p3_record(disk, original, setup, proof, kernel)
-    for lba, block in changes(disk, (build / 'three-menu-stage2.bin').read_bytes(), setup, p3, False).items():
+    for lba, block in changes(disk, (build / 'three-menu-stage2.bin').read_bytes(), setup, p3, archived).items():
         store(disk, lba, block)
     dos = bytearray(menu95)
     dos[446], dos[450], dos[462], dos[466] = 0x80, 6, 0, 0x1b
