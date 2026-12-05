@@ -2,6 +2,27 @@
 
 A BIOS boot manager for classic x86 PCs: isolated primary DOS/Windows 9x
 systems, shared data volumes and optional chainloading of existing NT loaders.
+
+## The MBR layout in a nutshell
+
+A classic Master Boot Record (MBR) has **four partition-table entries**. All
+four can describe primary partitions. RetroBoot uses P4 for an **extended
+partition** containing multiple logical drives. This allows more than four
+volumes on the disk while leaving **three primary slots** (P1–P3).
+
+Each independent DOS or Windows 9x installation boots from its own primary
+partition, which RetroBoot marks active when selected. In an optional Windows NT
+layout, one primary partition holds the NT startup files. Its loader, `NTLDR`,
+reads `BOOT.INI` and can start several compatible NT installations on separate
+logical drives. [NT boot layout in the specification](docs/spec/RetroBoot_Phase1_Technische_Spezifikation_v0.2.md#31-nt-als-delegierter-startpfad)
+
+| Layout | Primary slots P1–P3 | Logical drives inside P4 |
+| --- | --- | --- |
+| Tested reference disk | MS-DOS 6.22 (P1), Windows 95 OSR2 (P2), Windows 98 SE (P3) | Shared FAT16 data (L1), hidden RetroBoot management volume (L2), shared FAT32 data (L3) |
+| Example with NT | Two DOS/Windows 9x installations and one NT startup partition | Separate volumes for the NT installations |
+
+## Project status
+
 Until the first working preview, development PRs target `historical`.
 The `dev` and `master` branches start at the original project brief. At the
 preview milestone a squash PR from the tested `historical` revision to `dev`
