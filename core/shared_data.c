@@ -1,6 +1,5 @@
 /* Prepare both shared filesystems while their enrolled EBRs are still hidden. */
 #include "three_system.h"
-#include "shared_volume.h"
 #include "mbr_compare.h"
 #include "mbr_console.h"
 #include "rescue_text.h"
@@ -10,6 +9,7 @@
 #include "shared_data_text.h"
 #include "osr2_layout.h"
 #include "three_layout.h"
+#include "shared_volume.h"
 #include "shared_data_steps.h"
 
 enum { STEP_COUNT = sizeof(steps) / sizeof(steps[0]) };
