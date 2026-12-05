@@ -233,3 +233,9 @@ three-menu-test:
 	$(MAKE) rescue RB_LANGUAGE=en
 	$(MAKE) rescue RB_LANGUAGE=de
 	$(PYTHON) tools/test_three_hdd.py
+
+.PHONY: drive-view-test
+drive-view-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(PYTHON) tools/test_drive_view.py

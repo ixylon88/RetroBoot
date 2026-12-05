@@ -1,0 +1,13 @@
+{
+  "title": "RetroBoot - Laufwerke des gestarteten Systems",
+  "usage": "Aufruf: A:\\RBVIEW D (MS-DOS), W (Windows 95) oder 8 (Windows 98).",
+  "boot": "DOS meldet als Startlaufwerk ",
+  "boot_unknown": "Das DOS-Startlaufwerk ist unbestimmt.",
+  "expected": "Erwartet auf C: ",
+  "optical": "CD-ROM",
+  "remote": "Netzlaufwerk",
+  "alias": "Laufwerksalias, Zuordnung unbestimmt",
+  "missing": "Laufwerksbuchstabe fehlt",
+  "unknown": "Lokales Volume nicht zugeordnet",
+  "error": "DOS-Abfrage fehlgeschlagen, Fehler "
+}

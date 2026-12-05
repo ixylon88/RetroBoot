@@ -28,7 +28,7 @@ CLUSTER = 8 * SECTOR
 EOC = 0x0fffffff
 
 
-def fixture(work, *, freedos_loader=False):
+def fixture(work, *, freedos_loader=False, shell=None):
     cache = ROOT / 'build/freedos-2046'
     freedos(cache)
     nasm, _, kernel, _ = kernel_parts(work, cache)
@@ -66,9 +66,10 @@ def fixture(work, *, freedos_loader=False):
         raise ValueError('Invalid FAT32 boot code')
     loader[3:90] = metadata[START][3:90]
     metadata[START] = metadata[START + 6] = bytes(loader)
-    subprocess.run([nasm, f'-DRB_TARGET_SERIAL={DISK_ID ^ START}', '-f', 'bin', ROOT / 'tests/format/installed_guest.asm',
-                    '-o', 'shell.com'], cwd=work, check=True)
-    shell = (work / 'shell.com').read_bytes()
+    if shell is None:
+        subprocess.run([nasm, f'-DRB_TARGET_SERIAL={DISK_ID ^ START}', '-f', 'bin', ROOT / 'tests/format/installed_guest.asm',
+                        '-o', 'shell.com'], cwd=work, check=True)
+        shell = (work / 'shell.com').read_bytes()
     files = [(b'IO      SYS', kernel), (b'MSDOS   SYS', b'[Options]\r\nBootGUI=1\r\n'),
              (b'FDCONFIGSYS', b'SHELL=C:\\COMMAND.COM\r\n'), (b'COMMAND COM', shell)]
     root = bytearray(CLUSTER * 2)

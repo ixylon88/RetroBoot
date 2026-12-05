@@ -46,13 +46,13 @@ def freedos(cache):
                       sha256=digest), cache / name)
 
 
-def boot_floppy(loader, files):
-    # Standard 1.44 MiB FAT12 BPB in the upstream FAT12 loader.
+def boot_floppy(loader, files, *, oem=b'FRDOS5.1'):
+    # Standard 1.44 MiB FAT12 BPB, shared by the FreeDOS and data floppies.
     image = bytearray(2880 * SECTOR)
     image[:SECTOR] = loader
     if len(loader) != SECTOR or loader[510:] != b'\x55\xaa':
-        raise ValueError('Invalid FreeDOS FAT12 loader')
-    struct.pack_into('<8sHBHBHHBHHHIIBBBI11s8s', image, 3, b'FRDOS5.1', 512, 1, 1, 2, 224,
+        raise ValueError('Invalid FAT12 boot sector')
+    struct.pack_into('<8sHBHBHHBHHHIIBBBI11s8s', image, 3, oem, 512, 1, 1, 2, 224,
                      2880, 0xf0, 9, 18, 2, 0, 0, 0, 0, 0x29, 0x52425448, b'NO NAME    ', b'FAT12   ')
     fat = bytearray(9 * SECTOR)
     fat[:3] = b'\xf0\xff\xff'

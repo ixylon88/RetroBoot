@@ -31,17 +31,19 @@ DRIVE_PASS, DRIVE_BLOCKED = 'RB WIN98 P3 DRIVE PASS', 'RB WIN98 P3 DRIVE BLOCKED
 SELECT = (('WS_OFFER', 's'), ('WS_CONFIRM', '3'))
 
 
-def populated_p3(work, disk, nasm, kernel):
+def populated_p3(work, disk, nasm, kernel, *, shell=None):
     """Model Setup installing a bootable FAT32 OS, with its own VBR and volume serial."""
     installed_serial = 0x98020003
     vbr = bytearray(sector(disk, FAT32.start))
     vbr[3:90] = sector(disk, P3.start)[3:90]
     struct.pack_into('<I', vbr, 67, installed_serial)
-    shell = work / 'p3-shell.com'
-    subprocess.run([nasm, '-Werror', '-DRB_DOS_P3=1', f'-DRB_TARGET_SERIAL={installed_serial}',
-                    '-f', 'bin', ROOT / 'tests/format/installed_guest.asm', '-o', shell], check=True)
+    if shell is None:
+        output = work / 'p3-shell.com'
+        subprocess.run([nasm, '-Werror', '-DRB_DOS_P3=1', f'-DRB_TARGET_SERIAL={installed_serial}',
+                        '-f', 'bin', ROOT / 'tests/format/installed_guest.asm', '-o', output], check=True)
+        shell = output.read_bytes()
     files = [(b'IO      SYS', kernel), (b'FDCONFIGSYS', b'SHELL=C:\\COMMAND.COM\r\n'),
-             (b'COMMAND COM', shell.read_bytes()), (b'MSDOS   SYS', b'[Options]\r\nBootGUI=1\r\n')]
+             (b'COMMAND COM', shell), (b'MSDOS   SYS', b'[Options]\r\nBootGUI=1\r\n')]
     fat = bytearray(sector(disk, P3.order[4]))
     root = bytearray(SECTOR)
     sectors = {P3.start: vbr, P3.start + 6: vbr, P3.root: root}
