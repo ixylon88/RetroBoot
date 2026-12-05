@@ -130,17 +130,66 @@ class T14Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Expected P1'):
             disk.capture(1, before)
         disk.select(1)
+        with self.assertRaisesRegex(t14.WitnessError, r'C:\\RB01ABCD\.T14 missing in P1 root.*P1 SHA-256 unchanged.*P2, P3 unchanged'):
+            disk.capture(1, before)
         disk.data[30 * S] ^= 1
-        with self.assertRaisesRegex(ValueError, 'not confirmed'):
+        with self.assertRaisesRegex(t14.WitnessError, r'missing in P1 root.*P1 SHA-256 changed'):
             disk.capture(1, before)
         disk.write_file(1, b'RBT14-P2-OK\r\n')
-        with self.assertRaisesRegex(ValueError, 'not confirmed'):
+        with self.assertRaisesRegex(t14.WitnessError, r'13 bytes.*Expected DOS line RBT14-P1-OK.*52 42 54'):
             disk.capture(1, before)
         with self.assertRaisesRegex(ValueError, 'already exists'):
             disk.capture()
         disk.data[454] ^= 1
         with self.assertRaisesRegex(ValueError, 'P1 extent'):
             disk.capture()
+
+    def test_only_a_complete_matching_dos_line_confirms_the_write(self):
+        disk = Disk()
+        before = disk.capture()
+        disk.select(1)
+        for bad in (b'', b'RBT14-P1-OK', b'RBT14-P1-OK\n', b'xRBT14-P1-OK\r\n',
+                    b'RBT14-P1-OKx\r\n', b'RBT14-P2-OK\r\n', b'RBT14-P 1-OK\r\n'):
+            with self.subTest(bad=bad):
+                disk.write_file(1, bad)
+                with self.assertRaisesRegex(t14.WitnessError, rf'found \({len(bad)} bytes\)'):
+                    disk.capture(1, before)
+        disk.write_file(1, b'wrong first line\r\n  rbt14-p1-ok \t\r\n')
+        accepted = disk.capture(1, before)
+        self.assertEqual(accepted['witness'], 'RBT14-P1-OK')
+        with self.assertRaisesRegex(t14.WitnessError, 'contains the marker.*P1 SHA-256 unchanged'):
+            disk.capture(1, accepted)
+        disk.data[66 * S] ^= 1
+        disk.write_file(1, b'')
+        failed = disk.capture(1, before)
+        self.assertEqual((failed['result'], failed['changed_foreign']), ('FAIL', ['P2']))
+
+    def test_appended_marker_across_fragmented_fat16_and_fat32_clusters(self):
+        for slot in (1, 2, 3):
+            with self.subTest(slot=slot):
+                disk = Disk()
+                before = disk.capture()
+                disk.select(slot)
+                base = disk.plan['primary'][slot - 1]['start_lba'] * S
+                disk.write_file(slot, b'')
+                # The marker starts in cluster 10 and finishes in nonadjacent cluster 14.
+                first = base + (12 if slot == 1 else 11) * S
+                root = base + (3 if slot == 1 else 8) * S
+                tag = f'RBT14-P{slot}-OK\r\n'.encode()
+                body = b'x' * (S - 5) + b'\r\n' + tag
+                disk.data[first:first + S] = body[:S]
+                disk.data[first + 4*S:first + 4*S + len(body) - S] = body[S:]
+                struct.pack_into('<I', disk.data, root + 28, len(body))
+                width, fmt = (2, '<H') if slot == 1 else (4, '<I')
+                fat = base + (1 if slot == 1 else 2) * S
+                struct.pack_into(fmt, disk.data, fat + 10 * width, 14)
+                self.assertEqual(disk.capture(slot, before)['result'], 'PASS')
+                struct.pack_into(fmt, disk.data, fat + 10 * width, 10)
+                with self.assertRaisesRegex(ValueError, 'Loop'):
+                    disk.capture(slot, before)
+                struct.pack_into(fmt, disk.data, fat + 10 * width, (1 << (16 if slot == 1 else 28)) - 1)
+                with self.assertRaisesRegex(ValueError, 'ends before'):
+                    disk.capture(slot, before)
 
     def test_hidden_share_and_cyclic_root_block(self):
         disk = Disk()
@@ -178,6 +227,17 @@ class T14Tests(unittest.TestCase):
                 self.assertFalse((folder / t14.FILES[1]).exists())
                 attach.side_effect = lambda *_: machine.copy()
                 baseline = (folder / t14.FILES[0]).read_bytes()
+                disk.write_file(1, b'RBT14-PI-OK\r\n')
+                attach.side_effect = [machine.copy(), dict(machine, powered_off_since='intervening boot')]
+                with self.assertRaisesRegex(ValueError, 'during measurement'):
+                    t14.run(args)
+                attach.side_effect = lambda *_: machine.copy()
+                with redirect_stdout(io.StringIO()) as retry:
+                    self.assertEqual(t14.run(args), 1)
+                self.assertLess(retry.getvalue().index('RB T14 BLOCKED'), retry.getvalue().index('ECHO'))
+                self.assertIn('TYPE C:\\RB01ABCD.T14', retry.getvalue())
+                self.assertFalse((folder / t14.FILES[1]).exists())
+                self.assertEqual((folder / t14.FILES[0]).read_bytes(), baseline)
                 with patch.object(disk, 'transfer', side_effect=OSError('invalid binary output')), redirect_stdout(io.StringIO()) as log:
                     with self.assertRaisesRegex(OSError, r'invalid binary output .*VBoxManage 7\.2'):
                         t14.run(args)

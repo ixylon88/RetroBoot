@@ -62,8 +62,8 @@ def partition_tables(disk, plan):
     return selected + 1, tables
 
 
-def witness_prefix(disk, vol, name, length):
-    """Find the new 8.3 root file and read its first line, bounded to this partition."""
+def witness_file(disk, vol, name):
+    """Return the 8.3 root file's size and an iterator over its FAT data, or None."""
     start, sectors = vol['start_lba'], vol['sectors']
 
     def read(relative, count):
@@ -86,28 +86,41 @@ def witness_prefix(disk, vol, name, length):
     clusters = (total - data) // spc
     require(0 < clusters and (clusters + 2) * (2 if is16 else 4) <= spf * SECTOR, 'Invalid FAT size')
 
-    def cluster_sector(cluster):
-        require(2 <= cluster < clusters + 2, 'FAT cluster outside data area')
-        return data + (cluster - 2) * spc
+    flags = 0 if is16 else struct.unpack_from('<H', bpb, 40)[0]
+    fat = flags & 15 if flags & 0x80 else 0
+    require(fat < fats, 'Invalid active FAT')
+    width, mask, eoc = (2, 0xffff, 0xfff8) if is16 else (4, 0x0fffffff, 0x0ffffff8)
+
+    def cluster_sectors(cluster):
+        seen = set()
+        while True:
+            require(2 <= cluster < clusters + 2, 'FAT cluster outside data area')
+            require(cluster not in seen, 'Loop in FAT cluster chain')
+            seen.add(cluster)
+            yield data + (cluster - 2) * spc
+            sector, offset = divmod(cluster * width, SECTOR)
+            block = read(reserved + fat * spf + sector, SECTOR)
+            cluster = int.from_bytes(block[offset:offset + width], 'little') & mask
+            if cluster >= eoc:
+                return
 
     def root_blocks():
         if is16:
             yield read(root_sector, roots * 32)
-            return
-        flags, = struct.unpack_from('<H', bpb, 40)
-        fat = flags & 15 if flags & 0x80 else 0
-        require(fat < fats, 'Invalid active FAT')
-        cluster, = struct.unpack_from('<I', bpb, 44)
-        seen = set()
-        while True:
-            require(cluster not in seen, 'Loop in FAT32 root directory')
-            seen.add(cluster)
-            yield read(cluster_sector(cluster), spc * SECTOR)
-            sector, offset = divmod(cluster * 4, SECTOR)
-            block = read(reserved + fat * spf + sector, SECTOR)
-            cluster = struct.unpack_from('<I', block, offset)[0] & 0x0fffffff
-            if cluster >= 0x0ffffff8:
-                return
+        else:
+            first, = struct.unpack_from('<I', bpb, 44)
+            for sector in cluster_sectors(first):
+                yield read(sector, spc * SECTOR)
+
+    def file_blocks(first, size):
+        if size:
+            for sector in cluster_sectors(first):
+                length = min(size, spc * SECTOR)
+                yield read(sector, length)
+                size -= length
+                if not size:
+                    return
+            raise ValueError('T14 file ends before its directory size')
 
     raw_name = (name + 'T14').encode('ascii')
     for block in root_blocks():
@@ -119,12 +132,43 @@ def witness_prefix(disk, vol, name, length):
                 continue
             require(not entry[11] & 0x18, 'Test filename belongs to a directory or volume label')
             cluster, size = struct.unpack_from('<HI', entry, 26)
-            if not size:
-                return b''
             if not is16:
                 cluster |= (struct.unpack_from('<H', entry, 20)[0] & 0x0fff) << 16
-            return read(cluster_sector(cluster), min(size, length))
+            return size, file_blocks(cluster, size)
     return None
+
+
+class WitnessError(ValueError):
+    """The active FAT volume could be read, but the controlled write is unconfirmed."""
+
+
+def check_witness(disk, volume, name, stage, active_changed, unchanged):
+    marker = f'RBT14-P{stage}-OK'.encode('ascii')
+    path = f'C:\\{name}.T14'
+    active_status = 'changed' if active_changed else 'unchanged'
+    hashes = f'P{stage} SHA-256 {active_status}. {", ".join(unchanged)} unchanged.'
+    witness = witness_file(disk, volume, name)
+    if witness is None:
+        raise WitnessError(f'{path} missing in P{stage} root. {hashes}')
+
+    size, blocks = witness
+    # Each ECHO appends a DOS line. A correct retry can follow an earlier typo.
+    # Collapse horizontal spacing and retain enough bytes for a line across clusters.
+    pattern = re.compile(rb'\n ?' + marker + rb' ?\r\n', re.IGNORECASE)
+    tail = b'\n'
+    preview = b''
+    for block in blocks:
+        preview += block[:32 - len(preview)]
+        text = re.sub(rb'[ \t]+', b' ', tail + block)
+        if pattern.search(text):
+            if not active_changed:
+                raise WitnessError(f'{path} contains the marker. {hashes}')
+            return marker.decode('ascii')
+        tail = text[-(len(marker) + 5):]
+
+    first = preview.hex(' ').upper() or '(empty)'
+    raise WitnessError(f'{path} found ({size} bytes). Expected DOS line {marker.decode("ascii")}. '
+                       f'First file bytes: {first}. {hashes}')
 
 
 def capture(disk, plan, name, stage, previous=None, *, progress=print):
@@ -141,21 +185,18 @@ def capture(disk, plan, name, stage, previous=None, *, progress=print):
               'table_sector_bytes': {k: v.hex(' ').upper() for k, v in tables.items()}}
     if stage == 0:
         for vol in plan['primary'][:3]:
-            require(witness_prefix(disk, vol, name, 1) is None, 'Test filename already exists. Repeat the baseline')
+            require(witness_file(disk, vol, name) is None, 'Test filename already exists. Repeat the baseline')
         sample['result'] = 'BASELINE'
     else:
         target = f'P{stage}'
         changed = [key for key in hashes if key != target and hashes[key] != previous['sha256'][key]]
-        expected = f'RBT14-P{stage}-OK\r\n'.encode('ascii')
         sample['changed_foreign'] = changed
         sample['active_changed'] = hashes[target] != previous['sha256'][target]
         if changed:
             sample['result'] = 'FAIL'
         else:
-            prefix = witness_prefix(disk, plan['primary'][stage - 1], name, len(expected))
-            require(prefix is not None and prefix.upper() == expected and sample['active_changed'],
-                    f'Write on C: not confirmed. Repeat the displayed DOS command for P{stage}')
-            sample['witness'] = expected.decode('ascii').strip()
+            sample['witness'] = check_witness(disk, plan['primary'][stage - 1], name, stage,
+                                              sample['active_changed'], [v for v in hashes if v != target])
             sample['result'] = 'PASS'
     return sample
 
@@ -179,7 +220,10 @@ def save_new(path, record):
 
 def next_step(stage, name):
     key, system = SYSTEMS[stage - 1]
-    print(f'\n{key}  {system}\nECHO RBT14-P{stage}-OK>>C:\\{name}.T14')
+    print(f'\nIm Festplattenmenü / HDD menu: {key}  {system}')
+    print('Im Gast eingeben / Type in the guest:')
+    print(f'ECHO RBT14-P{stage}-OK>>C:\\{name}.T14\nTYPE C:\\{name}.T14')
+    print(f'Erst nach der TYPE-Ausgabe / After TYPE shows: RBT14-P{stage}-OK')
     print('SMARTDRV /C' if stage == 1 else 'Windows herunterfahren / Shut down Windows')
     print('VM ausschalten, dann T14 erneut starten. / Power off the VM and run T14 again.')
 
@@ -225,15 +269,18 @@ def run(args):
             return 0
     version = subprocess.check_output([exe, '--version']).decode(errors='replace').strip()
     plan = json.loads(PROFILE.read_bytes())
+    witness_error = None
     try:
         sample = capture(VBoxDisk(exe, machine['disk_uuid']), plan, name, stage, prev)
     except OSError as exc:
         raise OSError(f'{exc} [VBoxManage {version}]') from exc
-    except ValueError:
-        if stage:
-            next_step(stage, name)
-        raise
+    except WitnessError as exc:
+        witness_error = str(exc)
     require(vm_attachment(exe, machine['vm_uuid']) == machine, 'VM state changed during measurement. Retry powered off')
+    if witness_error is not None:
+        print(f'RB T14 BLOCKED  {witness_error}', flush=True)
+        next_step(stage, name)
+        return 1
     sample.update(machine, format=1, profile=plan['name'], geometry=plan['geometry'], virtualbox=version,
                   test_name=name, utc=datetime.now(timezone.utc).isoformat(),
                   extents={v['id']: [v['start_lba'], v['sectors']] for v in plan['primary'][:3]})
