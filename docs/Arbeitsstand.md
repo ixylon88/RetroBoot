@@ -1,6 +1,6 @@
 # Project state and resumption
 
-Updated 4 December 2026.
+Updated 5 December 2026.
 
 ## Current milestone
 
@@ -186,6 +186,15 @@ their respective desktops from this menu. The automated QEMU tests exercise
 all three handoffs with FreeDOS and verify restoration of the native Windows
 98 MBR.
 [Three-system HDD menu and recovery](ThreeHddMenu.md)
+
+On 5 December 2026 the maintainer ran `RBVIEW` on the three installed systems
+in VirtualBox. The maintainer reported that `PASS` appeared only for the
+matching active primary. MS-DOS 6.22 saw P1 as `C:`, Windows 95 OSR2 saw P2
+and Windows 98 SE saw P3. In each view the other system volumes had no drive
+letter. Both shared volumes were hidden for this run. Testing L1 and L3
+with sharing enabled is the remaining part of T13 on this VDI. Comparing
+foreign-volume hashes across controlled writes is tracked separately under T14.
+[Drive-letter check](DriveView.md) · [Acceptance issue #53](https://github.com/ixylon88/RetroBoot/issues/53)
 
 ## Original DOS boot and recovery milestones
 

@@ -83,7 +83,7 @@ def package(work):
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
          swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30,
-         floppy_writes=None, rom=None, progress=()):
+         floppy_writes=None, rom=None, progress=(), boot_order=None):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -93,7 +93,7 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
             '-monitor', 'none', '-nic', 'none', '-serial', 'none', '-qmp', 'stdio',
             '-global', 'isa-debugcon.iobase=0xe9', '-debugcon', 'file:' + str(log),
             '-trace', f'enable=blk_co_pwritev,file={trace}',
-            '-boot', 'a' if floppy else ('d' if cd else 'c'), '-no-reboot']
+            '-boot', boot_order or ('a' if floppy else ('d' if cd else 'c')), '-no-reboot']
     if rom:
         args += ['-option-rom', str(rom)]
     for device, path, ident, pos in [('target', disk, serial, (0, 0)), ('backup', extra, extra_serial, extra_pos)]:

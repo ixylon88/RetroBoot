@@ -1,0 +1,13 @@
+{
+  "title": "RetroBoot - Drives in the running system",
+  "usage": "Usage: A:\\RBVIEW D (MS-DOS), W (Windows 95) or 8 (Windows 98).",
+  "boot": "DOS reports boot drive ",
+  "boot_unknown": "DOS boot drive is unknown.",
+  "expected": "Expected on C: ",
+  "optical": "CD-ROM",
+  "remote": "Network drive",
+  "alias": "Drive alias, mapping unknown",
+  "missing": "Drive letter absent",
+  "unknown": "Unidentified local volume",
+  "error": "DOS query failed, error "
+}

@@ -39,7 +39,7 @@ def build_shell(work, nasm, serial, *, floppy=False):
     return out.read_bytes()
 
 
-def dos_setup_fixture(work, disk, nasm, kernel):
+def dos_setup_fixture(work, disk, nasm, kernel, *, shell=None):
     """Install an independently bootable FAT16 fixture on P1 only."""
     loader_bin = work / 'p1-loader.bin'
     subprocess.run([nasm, '-DISFAT16', '-f', 'bin', 'boot.asm', '-o', loader_bin], cwd=work, check=True)
@@ -52,9 +52,11 @@ def dos_setup_fixture(work, disk, nasm, kernel):
     root, fat = bytearray(SECTOR), bytearray(sector(disk, FAT1))
     cluster_bytes = 64 * SECTOR
     cluster = 2
+    if shell is None:
+        shell = build_shell(work, nasm, TEST_DOS_SERIAL)
     files = [(b'IO      SYS', kernel), (b'MSDOS   SYS', b'DOS system fixture\r\n'),
              (b'FDCONFIGSYS', b'SHELL=C:\\COMMAND.COM\r\n'),
-             (b'COMMAND COM', build_shell(work, nasm, TEST_DOS_SERIAL))]
+             (b'COMMAND COM', shell)]
     for index, (name, data) in enumerate(files):
         count = (len(data) + cluster_bytes - 1) // cluster_bytes
         root[index * 32:(index + 1) * 32] = directory_entry(name, cluster, len(data))

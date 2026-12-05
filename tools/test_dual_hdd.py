@@ -115,9 +115,9 @@ def new_volume(old, archived, stage, original, proof, dos):
     return final
 
 
-def installed_pair(w, *, disk_id=0):
+def installed_pair(w, *, disk_id=0, shell=None):
     """Create the two bootable FreeDOS volumes and their native P2 reference."""
-    disk = fixture(w, freedos_loader=True)
+    disk = fixture(w, freedos_loader=True, shell=shell)
     nasm, _, kernel, _ = kernel_parts(w, ROOT / 'build/freedos-2046')
     native = w / 'native.bin'
     subprocess.run([nasm, '-DRB_DUAL_PRIMARY=1', '-f', 'bin', ROOT / 'tests/format/native_mbr.asm',
@@ -126,7 +126,7 @@ def installed_pair(w, *, disk_id=0):
     original, proof = sector(disk, 0), expected_record(disk)
     for lba, data in formatted_fat16(FAT16).items():
         store(disk, lba, data)
-    dos_setup_fixture(w, disk, nasm, kernel)
+    dos_setup_fixture(w, disk, nasm, kernel, shell=shell)
     return disk, original, proof
 
 
