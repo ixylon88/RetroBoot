@@ -1,5 +1,6 @@
 """Boot the shipped migration in both directions and exchange files through DOS."""
 import argparse
+import json
 from pathlib import Path
 import shutil
 import struct
@@ -7,7 +8,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from build_dos_guest import freedos, kernel_parts
+from build_dos_guest import boot_floppy, freedos, kernel_parts
 from build_drive_view import FLOPPY as PROBE, package as drive_kit
 from build_hdd import ROOT, SECTOR, directory_entry
 from install_reference import TARGET_SERIALS
@@ -24,6 +25,7 @@ from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
 from test_three_hdd import STAGE
+from t14 import PROFILE, capture
 
 KIT, FLOPPY = 'RetroBoot-Datenfreigabe.zip', 'datenfreigabe.img'
 READY, RESTORED, END, BLOCKED = ('RB SHARED MENU ' + s for s in ('READY', 'RESTORED', 'END', 'BLOCKED'))
@@ -119,9 +121,9 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel):
         control('enable for file tests', [READY, END], 'a', new)
     compare(expected)
 
-    def guest(name, previous, selected, argument, code, screen_lines, *, ranges=()):
+    def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe):
         keys = [(prompts[previous - 1], ('d', 'w', '8')[selected - 1]), ('RB VIEW TEST SHELL', argument)]
-        boot(qemu, bios, work, name, disk, probe, ['RB VIEW TEST END'], keys=keys, boot_order='c',
+        boot(qemu, bios, work, name, disk, floppy, ['RB VIEW TEST END'], keys=keys, boot_order='c',
              serial=TARGET_SERIALS[0], hdd_sectors=int(previous != selected), guest_write_ranges=ranges)
         log = (work / 'debug.log').read_text(encoding='cp437').splitlines()
         screen = [s.rstrip() for s in screen_rows((work / 'vga.bin').read_bytes())]
@@ -165,6 +167,50 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel):
         raise ValueError('Hidden HDD view or external rescue changed')
     control('re-enable with user files', [READY, END], 'a', new)
     guest('witnesses survived hiding and re-enabling', 3, 3, '3', 0, ['RB SHARE FILE P3 PASS'])
+
+    if lang == 'de':
+        # Each read pass uses a fresh handle after QEMU has closed the target.
+        plan = json.loads(PROFILE.read_bytes())
+        command = work / 't14-write.com'
+        subprocess.run([nasm, '-Werror', '-f', 'bin', ROOT / 'tests/format/t14_write.asm', '-o', command], check=True)
+        floppy = work / 't14-write.img'
+        floppy.write_bytes(boot_floppy(probe.read_bytes()[:SECTOR], {b'RBVIEW  COM': command.read_bytes()}))
+
+        def measure(stage, previous=None):
+            with disk.open('rb') as stream:
+                return capture(RawDisk(stream), plan, 'RB01ABCD', stage, previous)
+
+        prior = measure(0)
+        for slot, volume in enumerate(plan['primary'][:3], 1):
+            guest('select T14 primary', 3 if slot == 1 else slot - 1, slot, str(slot + 3), 0,
+                  [f'RB DRIVE SHARED P{slot} PASS'])
+            start = volume['start_lba']
+            guest('write T14 file through DOS', slot, slot, ('d', 'w', '8')[slot - 1], 0, [],
+                  ranges=((start, start + volume['sectors']),), floppy=floppy)
+            current = measure(slot, prior)
+            if current['result'] != 'PASS':
+                raise ValueError(f'T14 P{slot}: {current}')
+            print(f'FreeDOS QEMU: RB T14 P{slot} PASS', flush=True)
+            prior = current
+
+
+class RawDisk:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def read(self, offset, count):
+        self.stream.seek(offset)
+        data = self.stream.read(count)
+        if len(data) != count:
+            raise ValueError('Short raw image read')
+        return data
+
+    def transfer(self, offset, count, consume):
+        while count:
+            data = self.read(offset, min(1024 * 1024, count))
+            consume(data)
+            offset += len(data)
+            count -= len(data)
 
 
 def run(qemu, bios):

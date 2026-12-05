@@ -191,9 +191,7 @@ On 5 December 2026 the maintainer ran `RBVIEW` on the three installed systems
 in VirtualBox. The maintainer reported that `PASS` appeared only for the
 matching active primary. MS-DOS 6.22 saw P1 as `C:`, Windows 95 OSR2 saw P2
 and Windows 98 SE saw P3. In each view the other system volumes had no drive
-letter. Both shared volumes were hidden for this run. Testing L1 and L3
-with sharing enabled is the remaining part of T13 on this VDI. Comparing
-foreign-volume hashes across controlled writes is tracked separately under T14.
+letter. Both shared volumes were hidden for this first run.
 [Drive-letter check](DriveView.md) · [Acceptance issue #53](https://github.com/ixylon88/RetroBoot/issues/53)
 
 The shared-volume preparation floppy checks all sectors of L1 and L3 on the
@@ -203,9 +201,15 @@ this step. On 5 December the maintainer reported successful preparation and
 confirmed that the installed HDD menu reappeared in VirtualBox.
 [Preparation and manual result](https://github.com/ixylon88/RetroBoot/pull/112)
 
-The [shared HDD menu](SharedMenu.md) enables L1 and L3 once. The T13
-VirtualBox check now follows one file from DOS through both Windows systems,
-and a second file from Windows 95 to Windows 98. Native results are pending.
+On 5 December the maintainer confirmed the shared-file check in all three
+installed systems under VirtualBox. DOS wrote the FAT16 file on D:, Windows
+95 read it and wrote the FAT32 file on E:, and Windows 98 verified both.
+[Shared menu and T13 results](https://github.com/ixylon88/RetroBoot/pull/114)
+
+T14 compares SHA-256 over each inactive system partition across a controlled
+write on the active C:. The host verifier collects four powered-off measurements
+of the same VirtualBox medium. Original-OS results are tracked in issue #53.
+[T14 test procedure](T14.md)
 
 ## Original DOS boot and recovery milestones
 

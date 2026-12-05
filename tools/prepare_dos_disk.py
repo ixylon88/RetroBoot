@@ -15,7 +15,9 @@ import zlib
 
 try:
     from . import config_records, journal_records, state_records
+    from .virtualbox_host import vboxmanage
 except ImportError:
+    from virtualbox_host import vboxmanage
     import config_records
     import journal_records
     import state_records
@@ -179,18 +181,6 @@ def set_vdi_geometry(path, sectors, heads, spt):
         vdi.seek(456)
         if vdi.read(len(geometry)) != geometry:
             raise ValueError('VirtualBox geometry readback failed')
-
-
-def vboxmanage():
-    executable = shutil.which('VBoxManage')
-    if not executable:
-        candidates = [Path(os.environ.get('VBOX_MSI_INSTALL_PATH', '')) / 'VBoxManage.exe',
-                      Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Oracle/VirtualBox/VBoxManage.exe',
-                      Path('/Applications/VirtualBox.app/Contents/MacOS/VBoxManage')]
-        executable = next((str(p.resolve()) for p in candidates if p.is_absolute() and p.is_file()), None)
-    if not executable:
-        raise ValueError('VBoxManage was not found. Install VirtualBox or add VBoxManage to PATH.')
-    return executable
 
 
 def check_image(source):

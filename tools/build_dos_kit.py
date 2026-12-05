@@ -26,7 +26,7 @@ def build(language):
     parts['stage2'] = (build_dir / 'stage2-dos.bin').read_bytes()
     volume = management_template(parts, language)
     modules = ('prepare_dos_disk', 'prepared_records', 'prepared_countdown', 'prepared_install_state',
-               'config_records', 'state_records', 'journal_records')
+               'config_records', 'state_records', 'journal_records', 'virtualbox_host')
     files = {name+'.py': (ROOT/'tools'/(name+'.py')).read_bytes() for name in modules}
     files.update({'__main__.py': b'from prepare_dos_disk import main\nmain()\n',
                   'mbr.bin': parts['mbr'], 'admin.bin': volume, 'language.txt': language.encode('ascii')})
