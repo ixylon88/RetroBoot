@@ -1,0 +1,188 @@
+"""Boot the external switch recovery against every distinct sequentially torn MBR."""
+from collections import defaultdict
+from itertools import permutations
+import json
+import struct
+import subprocess
+import zlib
+
+from build_hdd import SECTOR
+from install_reference import TARGET_SERIALS
+from rescue_text import load_catalog
+from shared_recovery_test import boot_recovery
+from test_dual_hdd import DATA, FAT1, SPC
+from test_install_media import boot
+from test_install_plan import TABLES
+from test_install_target import sector_change
+from test_installed_mbr import exchange
+from test_osr2_hdd import sector, store, writes
+from test_t16 import read_fault
+from test_three_hdd import BACKUP
+
+PASS, END, INTACT, BLOCKED = ('RB SWITCH REPAIR ' + s for s in ('PASS', 'END', 'INTACT', 'BLOCKED'))
+
+
+def switch_patterns(views):
+    """Enumerate byte boundaries independently of the firmware's prefix matcher."""
+    patterns = defaultdict(set)
+    for old, new in permutations(range(3), 2):
+        for cut in range(SECTOR + 1):
+            mixed = bytes(views[new][:cut] + views[old][cut:])
+            if mixed not in views:
+                patterns[mixed].add((old, new))
+    return patterns
+
+
+def expected_profile(pairs):
+    old, new = map(set, zip(*pairs))
+    if len(new) == 1:
+        return 'SM_SWITCH_FINISH', next(iter(new))
+    if len(old) == 1:
+        return 'SM_SWITCH_ROLLBACK', next(iter(old))
+    return None, None
+
+
+def check_disk(disk, reference, mbr):
+    if sector(disk, 0) != mbr:
+        raise ValueError('Unexpected MBR after recovery')
+    # Compare all remaining logical bytes without changing the reference MBR.
+    def after_mbr(path):
+        return 'json:' + json.dumps(dict(driver='raw', offset=SECTOR, file=dict(driver='file', filename=str(path))))
+    subprocess.run(['qemu-img', 'compare', '-q', after_mbr(disk), after_mbr(reference)], check=True)
+
+
+def review_rows(ui, current, proposed, action, index):
+    def flags(mbr, offset):
+        return f'0x{mbr[offset]:02X}/0x{mbr[offset+4]:02X}'
+    start, length = struct.unpack_from('<II', proposed, 446 + 16 * index + 8)
+    disk_id, = struct.unpack_from('<I', current, 440)
+    systems = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE')
+    rows = [ui['SM_REPAIR_TARGET'] + TARGET_SERIALS[0], f"BIOS 0x80    {ui['DISK_ID']} 0x{disk_id:08X}",
+            ui[action] + str(index + 1), f"{systems[index]}    {ui['FP_VOLUME']} 0x{start:08X} - 0x{start+length-1:08X}",
+            ui['SM_SWITCH_SCOPE']]
+    for number in range(3):
+        offset = 446 + 16 * number
+        rows.append(f'P{number+1}  {flags(current, offset)} -> {flags(proposed, offset)}')
+    return rows
+
+
+def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, reference):
+    ui = load_catalog(lang) | ui
+    prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
+    keys = ('d', 'w', '8')
+    yes = 'j' if lang == 'de' else 'y'
+    patterns = switch_patterns(views)
+
+    def run(name, markers, **opts):
+        medium = opts.pop('medium', rescue)
+        boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'Switch ' + name, markers, **opts)
+
+    def cold(name, marker, addresses=(), **opts):
+        boot(qemu, bios, work, 'Switch ' + name, disk, None, [marker], boot_order='c',
+             serial=TARGET_SERIALS[0], hdd_sectors=len(addresses), **opts)
+        writes(work, addresses)
+        if 'HANDOFF' in (work / 'debug.log').read_text(encoding='cp437'):
+            raise ValueError('Unexpected OS handoff')
+
+    fault = work / 'switch-readback.conf'
+    fault.write_text('[set-state]\nevent = "write_aio"\nstate = "1"\nnew_state = "2"\n'
+                     '[inject-error]\nevent = "read_aio"\nstate = "2"\nsector = "0"\nerrno = "5"\n')
+    for old, new in permutations(range(3), 2):
+        store(disk, 0, views[old])
+        cold(f'P{old+1} to P{new+1} readback failure', 'RB HDD MENU BLOCKED', [0],
+             keys=[(prompts[old], keys[new])], read_faults=fault)
+        run(f'P{new+1} already complete', [ui['SM_SWITCH_INTACT'] + str(new + 1), INTACT, END])
+        check_disk(disk, reference, views[new])
+        cold('complete after HDD readback failure', prompts[new])
+
+    outcomes = defaultdict(int)
+    for number, (mixed, pairs) in enumerate(patterns.items(), 1):
+        name = f'mixed MBR {number}'
+        action, target = expected_profile(pairs)
+        store(disk, 0, mixed)
+        cold(name + ' blocks HDD', 'RB HDD MENU BLOCKED')
+        if action is None:
+            run(name + ' ambiguous', [ui['SM_SWITCH_AMBIGUOUS'], BLOCKED])
+            check_disk(disk, reference, mixed)
+            outcomes['blocked'] += 1
+            continue
+        rows = review_rows(ui, mixed, views[target], action, target)
+        run(name + ' repair', [PASS, END], answer=yes, rows=rows, addresses=[0])
+        check_disk(disk, reference, views[target])
+        cold(name + ' repaired HDD', prompts[target])
+        outcomes[action] += 1
+    # A second power cut during a confirmed repair must never suggest a different OS.
+    # Every resulting partial sector must have been booted in the matrix above.
+    for mixed, pairs in patterns.items():
+        _, target = expected_profile(pairs)
+        if target is None:
+            continue
+        for cut in range(SECTOR + 1):
+            partial = bytes(views[target][:cut] + mixed[cut:])
+            if partial == views[target]:
+                continue
+            if partial not in patterns or expected_profile(patterns[partial])[1] not in (None, target):
+                raise ValueError('A partially applied repair can redirect to an unrelated profile')
+    if set(outcomes) != {'SM_SWITCH_FINISH', 'SM_SWITCH_ROLLBACK', 'blocked'}:
+        raise ValueError(f'Missing switch outcome: {dict(outcomes)}')
+
+    mixed = next(m for m, pairs in patterns.items() if expected_profile(pairs)[1] == 1)
+    action, target = expected_profile(patterns[mixed])
+    rows = review_rows(ui, mixed, views[target], action, target)
+    store(disk, 0, mixed)
+    run('cancel', [END], answer='esc', rows=rows)
+    run('Enter cannot confirm', [END], answer='ret', rows=rows)
+    run('other rescue diskette', [BLOCKED], medium=floppy)
+    run('exchanged rescue after review', [BLOCKED], answer=yes, rows=rows,
+        at_confirm=lambda q: exchange(q, floppy, False))
+    run('other disk identity', [BLOCKED], serial=TARGET_SERIALS[1])
+    run('permanent read error', [BLOCKED], read_faults=read_fault(work / 'unreadable-mbr.conf', 0))
+
+    unknown = bytearray(mixed)
+    for slot in range(3):
+        unknown[446 + slot * 16] = 0x80
+    if bytes(unknown) in patterns or unknown in views:
+        raise ValueError('Expected an impossible MBR')
+    for name, lba, offset, replacement, after in (
+            ('impossible mixture', 0, 0, unknown, False),
+            ('changed geometry', 0, 454, bytes([mixed[454] ^ 1]), False),
+            ('changed boot code', 0, 0, bytes([mixed[0] ^ 1]), False),
+            ('different MBR after review', 0, 0, views[0], True),
+            ('changed FAT after review', FAT1, 2 * 96, b'\xf7\xff', True),
+            ('changed archive after review', BACKUP + 1, 0, b'!', True),
+            ('changed EBR', TABLES[2], 450, b'\x06', False),
+            ('changed installed file', DATA + (96 - 2) * SPC, 2, b'!', False),
+            ('primary GPT', 1, 0, b'EFI PART', False),
+            ('backup GPT after review', disk.stat().st_size // SECTOR - 1, 0, b'EFI PART', True)):
+        with sector_change(disk, lba, offset, replacement) as change:
+            if after:
+                run(name, [BLOCKED], answer=yes, rows=rows, at_confirm=lambda q: change())
+            else:
+                change()
+                run(name, [BLOCKED])
+    check_disk(disk, reference, mixed)
+
+    # An installed P3 can legitimately carry a cleared disk ID. No ID byte may be repaired.
+    native = bytearray(sector(disk, BACKUP))
+    native[440:446] = bytes(6)
+    proof = bytearray(sector(disk, BACKUP + 1))
+    struct.pack_into('<I', proof, 32, zlib.crc32(native))
+    struct.pack_into('<I', proof, 508, zlib.crc32(proof[:508]))
+    cleared = bytes(views[2][:440] + native[440:])
+    with sector_change(disk, BACKUP, 0, native) as set_native, sector_change(disk, BACKUP + 1, 0, proof) as set_proof:
+        set_native()
+        set_proof()
+        store(disk, 0, views[1][:441] + cleared[441:])
+        run('protected disk identity', [ui['SM_SWITCH_PROTECTED'], BLOCKED])
+        store(disk, 0, cleared)
+        run('legitimate cleared P3 identity', [ui['SM_SWITCH_INTACT'] + '3', INTACT, END])
+
+    store(disk, 0, mixed)
+    run('repair readback failure', [BLOCKED], answer=yes, rows=rows, addresses=[0], read_faults=fault)
+    run('retry after failed readback', [ui['SM_SWITCH_INTACT'] + str(target + 1), INTACT, END])
+    check_disk(disk, reference, views[target])
+    store(disk, 0, mixed)
+    run('CHS cannot verify last sector', [ui['SM_SWITCH_CHS'], BLOCKED], rom=build / 'int13-no-edd.rom')
+    check_disk(disk, reference, mixed)
+    store(disk, 0, views[2])
+    print(f'{lang} switch boundaries: {len(patterns)} distinct mixed MBRs, {dict(outcomes)}', flush=True)

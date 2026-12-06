@@ -129,8 +129,13 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     stage_repair = link('stage-repair', ['stage-repair-start', 'runtime', 'stage-repair-ui', *objects,
                                         'fat-image', 'backup-format', 'stage-repair-cache', 'stage-repair-writer'],
                         seal_payload)
+    assemble('switch-repair-start', 'core/rescue_start.asm', '-DRB_SHARED_SWITCH_REPAIR=1')
+    compile_c('switch-repair-ui', 'core/shared_switch_repair.c', '-dRB_SHARED_SWITCH_REPAIR=1')
+    switch_repair = link('switch-repair', ['switch-repair-start', 'runtime', 'switch-repair-ui', *objects,
+                                           'fat-image', 'menu-cache', 'menu-mbr-io'], seal_payload)
     products = [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']
-    for name, payload in (('t15', repair), ('fat-repair', fat_repair), ('stage-repair', stage_repair)):
+    for name, payload in (('t15', repair), ('fat-repair', fat_repair), ('stage-repair', stage_repair),
+                          ('switch-repair', switch_repair)):
         recovery_boot = assemble(name + '-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
                                  f'-DRB_RESCUE_BYTES={len(payload)}', f'-DRB_RESCUE_CRC={zlib.crc32(payload)}',
                                  f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')

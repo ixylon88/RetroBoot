@@ -119,6 +119,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload the tested partition switch recovery floppies
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-switch-recovery
+          path: build/shared-menu/RetroBoot-Switch-Recovery.zip
+          if-no-files-found: error
+          retention-days: 30
+
   fat-format:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
