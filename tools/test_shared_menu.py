@@ -25,6 +25,7 @@ from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
 from test_three_hdd import STAGE
+from test_t15_repair import qualify as qualify_t15
 from t14 import PROFILE, capture
 
 KIT, FLOPPY = 'RetroBoot-Datenfreigabe.zip', 'datenfreigabe.img'
@@ -53,7 +54,7 @@ def migration(disk, stage):
     return {lba: b for lba, b in new.items() if b != sector(disk, lba)}
 
 
-def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel):
+def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_floppy):
     prev = 'en' if lang == 'de' else 'de'
     build = builds_by_lang[lang][0]
     nasm, _, kernel, _ = kernel_parts(work, ROOT / 'build/freedos-2046')
@@ -119,6 +120,9 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel):
         control('reverse interrupted activation', [RESTORED, END], 'r', reversed_lbas[1:])
         compare(original)
         control('enable for file tests', [READY, END], 'a', new)
+    compare(expected)
+
+    qualify_t15(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang)
     compare(expected)
 
     def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe):
@@ -233,10 +237,18 @@ def run(qemu, bios):
             members[folder + '/' + FLOPPY] = (controls[lang][0] / 'shared-menu.img').read_bytes()
             members[folder + '/' + PROBE] = (probes / folder / PROBE).read_bytes()
         kit, shipped = write_kit(work, KIT, members)
+        repair_dir = work / 't15'
+        repair_dir.mkdir()
+        repair_members = {f'{folder}/t15.img': (controls[lang][0] / 't15.img').read_bytes()
+                          for lang, folder in LANGUAGES.items()}
+        repair_members['README.md'] = (ROOT / 'docs/T15.md').read_bytes()
+        repair_kit, repairs = write_kit(repair_dir, 'RetroBoot-T15.zip', repair_members)
         for lang in LANGUAGES:
             with tempfile.TemporaryDirectory(dir=work) as run_dir:
-                campaign(Path(run_dir), qemu, bios, shipped, controls, lang, kernel)
+                campaign(Path(run_dir), qemu, bios, shipped, controls, lang, kernel,
+                         repairs / LANGUAGES[lang] / 't15.img')
         kit.replace(out / KIT)
+        repair_kit.replace(out / repair_kit.name)
     print(f'{KIT} {sha256(out / KIT)}', flush=True)
 
 

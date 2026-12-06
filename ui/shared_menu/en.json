@@ -6,5 +6,13 @@
   "SM_HIDDEN": "Previous menu restored. Eject the floppy.",
   "SM_ACTIVE": "Shared data: L1 (FAT16) and L3 (FAT32).",
   "SM_FORMAT": "The shared drives do not match the prepared FAT16/FAT32 layout.",
-  "SM_LAYOUT": "The disk does not match a recognized migration state."
+  "SM_LAYOUT": "The disk does not match a recognized migration state.",
+  "SM_REPAIR_TITLE": "RetroBoot - Restore the three-system menu boot code",
+  "SM_REPAIR_TARGET": "Primary IDE master target: ",
+  "SM_REPAIR_SCOPE": "Repair at LBA 0: bytes 0 through 439 of the RetroBoot boot code.",
+  "SM_REPAIR_TAIL": "Bytes 440 through 511 retain the disk ID and current partition table.",
+  "SM_REPAIR_CONFIRM": "Y confirms the repair. Esc exits.",
+  "SM_REPAIR_INTACT": "The verified boot code is already present.",
+  "SM_REPAIR_DONE": "Boot code restored and read back. Eject the floppy.",
+  "SM_REPAIR_GPT": "GPT header found. MBR repair blocked."
 }

@@ -31,7 +31,12 @@ const char *rb_win98_classify(rb_dual_disk *d)
     static const rb_u8 zero[6] = {0};
     rb_u16 i;
     rb_win98_active(d, active);
-    if (equal(mbr, hdd_code, BOOT_BYTES)) {
+#ifndef RB_T15
+    if (equal(mbr, hdd_code, BOOT_BYTES))
+#endif
+    {
+        /* External T15 checks the bootstrap against both enrolled native
+           records separately. A setup MBR can carry any complete slot view. */
         if (equal(mbr + BOOT_BYTES, d->dos + BOOT_BYTES, 72)) { d->view = RB_DUAL_DOS; return 0; }
         if (equal(mbr + BOOT_BYTES, d->saved.mbr + BOOT_BYTES, 72)) { d->view = RB_DUAL_WINDOWS; return 0; }
     }

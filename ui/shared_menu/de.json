@@ -6,5 +6,13 @@
   "SM_HIDDEN": "Bisheriges Menü wiederhergestellt. Diskette auswerfen.",
   "SM_ACTIVE": "Gemeinsame Daten: L1 (FAT16) und L3 (FAT32).",
   "SM_FORMAT": "Die Datenlaufwerke passen nicht zur vorbereiteten FAT16/FAT32-Belegung.",
-  "SM_LAYOUT": "Der Datenträger passt zu keinem bestätigten Zwischenstand."
+  "SM_LAYOUT": "Der Datenträger passt zu keinem bestätigten Zwischenstand.",
+  "SM_REPAIR_TITLE": "RetroBoot - Startcode des Dreiermenüs wiederherstellen",
+  "SM_REPAIR_TARGET": "Ziel am primären IDE-Master: ",
+  "SM_REPAIR_SCOPE": "Reparatur an LBA 0: Bytes 0 bis 439 des RetroBoot-Startcodes.",
+  "SM_REPAIR_TAIL": "Disk-ID und Partitionstabelle bleiben erhalten (Bytes 440 bis 511).",
+  "SM_REPAIR_CONFIRM": "J bestätigt die Reparatur. Esc beendet.",
+  "SM_REPAIR_INTACT": "Der geprüfte Startcode ist bereits vorhanden.",
+  "SM_REPAIR_DONE": "Startcode wiederhergestellt und zurückgelesen. Diskette auswerfen.",
+  "SM_REPAIR_GPT": "GPT-Kopf gefunden. MBR-Reparatur gesperrt."
 }

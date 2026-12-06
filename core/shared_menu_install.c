@@ -28,6 +28,17 @@ static const char *read_sector(rb_u32 lba, rb_u8 *out)
     return rb_installed_read(lba, out, &disk.target.disk) ? RB_RS_FP_IO : 0;
 }
 
+#ifdef RB_T15
+/* A complete native bootstrap or a torn prefix of this exact repair can
+   be resumed. Bytes after the first difference must all match one source. */
+static int repair_prefix(const rb_u8 *native)
+{
+    rb_u16 i = 0;
+    while (i < 440 && disk.live[i] == hdd_code[i]) { ++i; }
+    return equal(disk.live + i, native + i, 440 - i);
+}
+#endif
+
 static const char *observe(rb_u16 *drive, int first, int check_loaders)
 {
     rb_saved_start external;
@@ -48,7 +59,11 @@ static const char *observe(rb_u16 *drive, int first, int check_loaders)
     rb_shared_mask = mask;
     error = check_loaders ? rb_dual_open(&disk) : rb_menu_open_tables(&disk);
     if (error) { return error; }
+#ifdef RB_T15
+    if (disk.view == RB_DUAL_PARTIAL) { return RB_RS_HM_FOREIGN; }
+#else
     if (disk.view == RB_DUAL_PARTIAL || !equal(disk.live, hdd_code, 440)) { return RB_RS_HM_FOREIGN; }
+#endif
     if (first) { rb_copy_bytes(reviewed_mbr, disk.live, 512); }
     else if (!equal(reviewed_mbr, disk.live, 512)) { return RB_RS_IP_CHANGED; }
     if (read_sector(HD_SAVED_LBA, live) || !equal(live, external.mbr, 512)
@@ -67,6 +82,12 @@ static const char *observe(rb_u16 *drive, int first, int check_loaders)
             || (disk.view == RB_WIN98_ACTIVE && !equal(before + 440, disk.live + 440, 72))) {
         return RB_RS_TM_CHANGED;
     }
+#ifdef RB_T15
+    if (!repair_prefix(external.mbr) && !repair_prefix(before)) {
+        s->error_lba = 0;
+        return RB_RS_HM_FOREIGN;
+    }
+#endif
     if (check_loaders) {
         error = rb_three_measure(&disk, before, after);
         if (error) { return error; }
@@ -165,6 +186,60 @@ static const char *scan(rb_u16 *completed)
     return 0;
 }
 
+#ifdef RB_T15
+static const char *repair_ready(rb_u16 *drive, int first)
+{
+    rb_u16 completed;
+    const rb_u8 *gpt = (const rb_u8 *)"EFI PART";
+    const char *error = observe(drive, first, 1);
+    if (error) { return error; }
+    if (read_sector(1, live)) { return RB_RS_FP_IO; }
+    if (equal(live, gpt, 8)) { return RB_RS_SM_REPAIR_GPT; }
+    if (read_sector(rb_install_capacity - 1, live)) { return RB_RS_FP_IO; }
+    if (equal(live, gpt, 8)) { return RB_RS_SM_REPAIR_GPT; }
+    error = prepared();
+    if (!error) { error = scan(&completed); }
+    if (error) { return error; }
+    return completed == COUNT && rb_shared_mask == 3 ? 0 : RB_RS_SM_LAYOUT;
+}
+
+rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
+{
+    rb_u16 selected, shown_variant, i;
+    const char *error;
+    rb_menu_screen();
+    line(RB_RS_SM_REPAIR_TITLE);
+    disk.target.disk.error_lba = RB_INSTALL_NO_LBA;
+    if (!cache_release(&drive, live)) { error = RB_RS_HM_SOURCE; goto blocked; }
+    line(RB_RS_DU_REQUEST);
+    if (rb_console_key() != 13) { return 0; }
+    error = repair_ready(&drive, 1);
+    if (error) { goto blocked; }
+    if (equal(reviewed_mbr, hdd_code, 440)) {
+        line(RB_RS_SM_REPAIR_INTACT); line("RB T15 INTACT"); return 0;
+    }
+    shown_variant = variant;
+    selected = disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2);
+    print(RB_RS_SM_REPAIR_TARGET);
+    for (i = 0; i < sizeof(disk.device.device.serial); ++i) { rb_putc(disk.device.device.serial[i]); }
+    count(" P", selected);
+    line(RB_RS_SM_REPAIR_SCOPE); line(RB_RS_SM_REPAIR_TAIL); line(RB_RS_SM_REPAIR_CONFIRM);
+    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
+    error = repair_ready(&drive, 0);
+    if (error) { goto blocked; }
+    if (variant != shown_variant) { error = RB_RS_IP_CHANGED; goto blocked; }
+    rb_copy_bytes(after, reviewed_mbr, 512);
+    rb_copy_bytes(after, hdd_code, 440);
+    /* This diskette links the existing ATA writer whose only address is LBA 0. */
+    error = rb_dual_write(&disk, 0, 0, reviewed_mbr, after);
+    if (error) { goto blocked; }
+    line(RB_RS_SM_REPAIR_DONE); line("RB T15 PASS");
+    return 0;
+blocked:
+    rb_install_error(error, disk.target.disk.error_lba);
+    return 1;
+}
+#else
 static const char *change(rb_u16 *drive, int enable, rb_u16 shown, rb_u16 shown_variant)
 {
     rb_u16 n, i, completed;
@@ -214,3 +289,4 @@ blocked:
     rb_install_error(error, disk.target.disk.error_lba);
     return 1;
 }
+#endif

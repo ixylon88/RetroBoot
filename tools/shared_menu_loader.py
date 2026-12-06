@@ -100,4 +100,19 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
                     f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
     image = dest / 'shared-menu.img'
     image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
-    return [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']
+
+    # Recovery uses the same immutable release pool and the writer restricted
+    # to LBA 0. Its table classifier is local to the external repair program.
+    assemble('t15-start', 'core/rescue_start.asm', '-DRB_RESCUE_T15=1')
+    compile_c('t15-view', 'core/win98_view.c', '-dRB_T15=1')
+    compile_c('t15-repair', 'core/shared_menu_install.c', '-dRB_T15=1')
+    repair_objects = ['t15-view' if n == 'win98-view' else n for n in objects]
+    repair = link('t15', ['t15-start', 'runtime', 't15-repair', *repair_objects,
+                          'fat-image', 'menu-cache', 'menu-mbr-io'], seal_payload)
+    repair_boot = assemble('t15-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
+                           f'-DRB_RESCUE_BYTES={len(repair)}', f'-DRB_RESCUE_CRC={zlib.crc32(repair)}',
+                           f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
+    repair_image = dest / 't15.img'
+    repair_image.write_bytes(make_image(repair_boot.read_bytes(), repair, control=(bpb, pool)))
+    return [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin',
+            repair_image, repair_boot, dest / 't15.bin']
