@@ -65,7 +65,8 @@ def shared_menu_messages(language):
     return messages_for(language, 'shared_menu', 'SM_', (
         'TITLE', 'OPTIONS', 'CONFIRM', 'READY', 'HIDDEN', 'ACTIVE', 'FORMAT', 'LAYOUT',
         'REPAIR_TITLE', 'REPAIR_TARGET', 'REPAIR_SCOPE', 'REPAIR_TAIL', 'REPAIR_CONFIRM',
-        'REPAIR_INTACT', 'REPAIR_DONE', 'REPAIR_GPT'))
+        'REPAIR_INTACT', 'REPAIR_DONE', 'REPAIR_GPT', 'FAT_TITLE', 'FAT_SOURCE', 'FAT_DEST',
+        'FAT_SCOPE', 'FAT_INTACT', 'FAT_DONE', 'FAT_GPT', 'FAT_UNSAFE'))
 
 
 def p3_messages(language):

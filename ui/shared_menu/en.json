@@ -14,5 +14,13 @@
   "SM_REPAIR_CONFIRM": "Y confirms the repair. Esc exits.",
   "SM_REPAIR_INTACT": "The verified boot code is already present.",
   "SM_REPAIR_DONE": "Boot code restored and read back. Eject the floppy.",
-  "SM_REPAIR_GPT": "GPT header found. MBR repair blocked."
+  "SM_REPAIR_GPT": "GPT header found. MBR repair blocked.",
+  "SM_FAT_TITLE": "RetroBoot - Repair the FAT16 chain for RBSTG2.BIN on L2",
+  "SM_FAT_SOURCE": "Verified source on L2: FAT ",
+  "SM_FAT_DEST": "Destination on L2: FAT ",
+  "SM_FAT_SCOPE": "Copies one 512-byte FAT sector to restore the chain for RBSTG2.BIN.",
+  "SM_FAT_INTACT": "Both FAT copies match the installed menu.",
+  "SM_FAT_DONE": "FAT sector restored and read back. Eject the floppy.",
+  "SM_FAT_GPT": "GPT header found. FAT repair blocked.",
+  "SM_FAT_UNSAFE": "FAT damage exceeds the verified chain or affects both mirrors."
 }

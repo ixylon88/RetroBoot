@@ -167,6 +167,7 @@ static const char *step(rb_u16 i)
     return error ? error : lookup(i == ROOT ? variants[variant].new_root : variants[variant].new_fat, after);
 }
 
+#ifndef RB_SHARED_FAT_REPAIR
 /* A power cut in either direction leaves a prefix of complete new sectors.
    The archive and all bytes outside the approved edits are checked first. */
 static const char *scan(rb_u16 *completed)
@@ -186,18 +187,35 @@ static const char *scan(rb_u16 *completed)
     return 0;
 }
 
-#ifdef RB_T15
-static const char *repair_ready(rb_u16 *drive, int first)
+#endif
+
+#if defined(RB_T15) || defined(RB_SHARED_FAT_REPAIR)
+static const char *recovery_disk(rb_u16 *drive, int first, const char *gpt_error)
 {
-    rb_u16 completed;
     const rb_u8 *gpt = (const rb_u8 *)"EFI PART";
     const char *error = observe(drive, first, 1);
     if (error) { return error; }
     if (read_sector(1, live)) { return RB_RS_FP_IO; }
-    if (equal(live, gpt, 8)) { return RB_RS_SM_REPAIR_GPT; }
+    if (equal(live, gpt, 8)) { return gpt_error; }
     if (read_sector(rb_install_capacity - 1, live)) { return RB_RS_FP_IO; }
-    if (equal(live, gpt, 8)) { return RB_RS_SM_REPAIR_GPT; }
-    error = prepared();
+    if (equal(live, gpt, 8)) { return gpt_error; }
+    return prepared();
+}
+
+static void show_target(void)
+{
+    rb_u16 i;
+    print(RB_RS_SM_REPAIR_TARGET);
+    for (i = 0; i < sizeof(disk.device.device.serial); ++i) { rb_putc(disk.device.device.serial[i]); }
+    count(" P", disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2));
+}
+#endif
+
+#ifdef RB_T15
+static const char *repair_ready(rb_u16 *drive, int first)
+{
+    rb_u16 completed;
+    const char *error = recovery_disk(drive, first, RB_RS_SM_REPAIR_GPT);
     if (!error) { error = scan(&completed); }
     if (error) { return error; }
     return completed == COUNT && rb_shared_mask == 3 ? 0 : RB_RS_SM_LAYOUT;
@@ -205,7 +223,7 @@ static const char *repair_ready(rb_u16 *drive, int first)
 
 rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
 {
-    rb_u16 selected, shown_variant, i;
+    rb_u16 shown_variant;
     const char *error;
     rb_menu_screen();
     line(RB_RS_SM_REPAIR_TITLE);
@@ -219,10 +237,7 @@ rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
         line(RB_RS_SM_REPAIR_INTACT); line("RB T15 INTACT"); return 0;
     }
     shown_variant = variant;
-    selected = disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2);
-    print(RB_RS_SM_REPAIR_TARGET);
-    for (i = 0; i < sizeof(disk.device.device.serial); ++i) { rb_putc(disk.device.device.serial[i]); }
-    count(" P", selected);
+    show_target();
     line(RB_RS_SM_REPAIR_SCOPE); line(RB_RS_SM_REPAIR_TAIL); line(RB_RS_SM_REPAIR_CONFIRM);
     if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
     error = repair_ready(&drive, 0);
@@ -234,6 +249,71 @@ rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
     error = rb_dual_write(&disk, 0, 0, reviewed_mbr, after);
     if (error) { goto blocked; }
     line(RB_RS_SM_REPAIR_DONE); line("RB T15 PASS");
+    return 0;
+blocked:
+    rb_install_error(error, disk.target.disk.error_lba);
+    return 1;
+}
+#elif defined(RB_SHARED_FAT_REPAIR)
+static rb_u8 reviewed_fat[512];
+
+/* The released directory and the stage payload identify its allocation without
+   following either live FAT. Only the entries for that exact file may differ. */
+static const char *fat_review(rb_u16 *drive, int first, rb_u16 *damaged)
+{
+    rb_u16 i;
+    const char *error = recovery_disk(drive, first, RB_RS_SM_FAT_GPT);
+    if (!error) { error = layout(); }
+    if (error) { return error; }
+    *damaged = COUNT;
+    for (i = 0; i < COUNT; ++i) {
+        error = step(i);
+        if (error) { return error; }
+        if (equal(live, after, 512)) { continue; }
+        if (i != FAT1 && i != FAT2) { return RB_RS_SM_LAYOUT; }
+        if (*damaged != COUNT || !equal(live, after, STAGE_FAT_START)
+                || !equal(live + STAGE_FAT_END, after + STAGE_FAT_END, 512 - STAGE_FAT_END)) {
+            return RB_RS_SM_FAT_UNSAFE;
+        }
+        *damaged = i;
+        if (first) { rb_copy_bytes(reviewed_fat, live, 512); }
+        else if (!equal(live, reviewed_fat, 512)) { return RB_RS_IP_CHANGED; }
+    }
+    return 0;
+}
+
+rb_u16 __cdecl rb_shared_fat_repair(rb_u16 drive)
+{
+    rb_u16 damaged, shown, shown_variant, source;
+    const char *error;
+    rb_menu_screen();
+    line(RB_RS_SM_FAT_TITLE);
+    disk.target.disk.error_lba = RB_INSTALL_NO_LBA;
+    if (!cache_release(&drive, live)) { error = RB_RS_HM_SOURCE; goto blocked; }
+    line(RB_RS_DU_REQUEST);
+    if (rb_console_key() != 13) { return 0; }
+    error = fat_review(&drive, 1, &shown);
+    if (error) { goto blocked; }
+    if (shown == COUNT) { line(RB_RS_SM_FAT_INTACT); line("RB FAT REPAIR INTACT"); return 0; }
+    shown_variant = variant;
+    source = shown == FAT1 ? FAT2 : FAT1;
+    show_target();
+    count(RB_RS_SM_FAT_SOURCE, source - FAT1 + 1);
+    count(RB_RS_SM_FAT_DEST, shown - FAT1 + 1);
+    print("LBA "); rb_install_hex(lbas[shown], 8); line("");
+    line(RB_RS_SM_FAT_SCOPE); line(RB_RS_SM_REPAIR_CONFIRM);
+    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
+    error = fat_review(&drive, 0, &damaged);
+    if (error) { goto blocked; }
+    if (damaged != shown || variant != shown_variant) { error = RB_RS_IP_CHANGED; goto blocked; }
+    /* Read the healthy on-disk copy again and compare it with the release.
+       The ATA writer has exactly two addresses, one for each mirror. */
+    error = step(source);
+    if (error) { goto blocked; }
+    if (!equal(live, after, 512)) { error = RB_RS_IP_CHANGED; goto blocked; }
+    error = rb_dual_write(&disk, shown - FAT1, lbas[shown], reviewed_fat, live);
+    if (error) { goto blocked; }
+    line(RB_RS_SM_FAT_DONE); line("RB FAT REPAIR PASS");
     return 0;
 blocked:
     rb_install_error(error, disk.target.disk.error_lba);
