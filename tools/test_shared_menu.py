@@ -24,6 +24,7 @@ from test_installed_mbr import exchange
 from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
+from test_shared_fat_repair import qualify as qualify_fat_repair
 from test_three_hdd import STAGE
 from test_t15_repair import qualify as qualify_t15
 from t14 import PROFILE, capture
@@ -54,7 +55,7 @@ def migration(disk, stage):
     return {lba: b for lba, b in new.items() if b != sector(disk, lba)}
 
 
-def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_floppy):
+def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_floppy, fat_floppy):
     prev = 'en' if lang == 'de' else 'de'
     build = builds_by_lang[lang][0]
     nasm, _, kernel, _ = kernel_parts(work, ROOT / 'build/freedos-2046')
@@ -123,6 +124,8 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
     compare(expected)
 
     qualify_t15(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang)
+    compare(expected)
+    qualify_fat_repair(qemu, bios, work, disk, views, fat_floppy, rescue, ui, lang)
     compare(expected)
 
     def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe):
@@ -237,19 +240,25 @@ def run(qemu, bios):
             members[folder + '/' + FLOPPY] = (controls[lang][0] / 'shared-menu.img').read_bytes()
             members[folder + '/' + PROBE] = (probes / folder / PROBE).read_bytes()
         kit, shipped = write_kit(work, KIT, members)
-        repair_dir = work / 't15'
-        repair_dir.mkdir()
-        repair_members = {f'{folder}/t15.img': (controls[lang][0] / 't15.img').read_bytes()
-                          for lang, folder in LANGUAGES.items()}
-        repair_members['README.md'] = (ROOT / 'docs/T15.md').read_bytes()
-        repair_kit, repairs = write_kit(repair_dir, 'RetroBoot-T15.zip', repair_members)
-        for lang in LANGUAGES:
+
+        def recovery_kit(stem, name, guide):
+            directory = work / stem
+            directory.mkdir()
+            controls = builds(stem)
+            members = {f'{folder}/{stem}.img': (controls[lang][0] / (stem + '.img')).read_bytes()
+                       for lang, folder in LANGUAGES.items()}
+            members['README.md'] = (ROOT / 'docs' / guide).read_bytes()
+            return write_kit(directory, name, members)
+
+        repair_kit, repairs = recovery_kit('t15', 'RetroBoot-T15.zip', 'T15.md')
+        fat_kit, fat = recovery_kit('fat-repair', 'RetroBoot-FAT-Recovery.zip', 'FATRecovery.md')
+        for lang, folder in LANGUAGES.items():
             with tempfile.TemporaryDirectory(dir=work) as run_dir:
                 campaign(Path(run_dir), qemu, bios, shipped, controls, lang, kernel,
-                         repairs / LANGUAGES[lang] / 't15.img')
-        kit.replace(out / KIT)
-        repair_kit.replace(out / repair_kit.name)
-    print(f'{KIT} {sha256(out / KIT)}', flush=True)
+                         repairs / folder / 't15.img', fat / folder / 'fat-repair.img')
+        for archive in (kit, repair_kit, fat_kit):
+            archive.replace(out / archive.name)
+            print(f'{archive.name} {sha256(out / archive.name)}', flush=True)
 
 
 if __name__ == '__main__':

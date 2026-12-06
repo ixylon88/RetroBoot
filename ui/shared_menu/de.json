@@ -14,5 +14,13 @@
   "SM_REPAIR_CONFIRM": "J bestätigt die Reparatur. Esc beendet.",
   "SM_REPAIR_INTACT": "Der geprüfte Startcode ist bereits vorhanden.",
   "SM_REPAIR_DONE": "Startcode wiederhergestellt und zurückgelesen. Diskette auswerfen.",
-  "SM_REPAIR_GPT": "GPT-Kopf gefunden. MBR-Reparatur gesperrt."
+  "SM_REPAIR_GPT": "GPT-Kopf gefunden. MBR-Reparatur gesperrt.",
+  "SM_FAT_TITLE": "RetroBoot - FAT16-Kette von RBSTG2.BIN auf L2 reparieren",
+  "SM_FAT_SOURCE": "Geprüfte Quelle auf L2: FAT ",
+  "SM_FAT_DEST": "Ziel auf L2: FAT ",
+  "SM_FAT_SCOPE": "Kopiert einen FAT-Sektor (512 Byte) für die Clusterkette von RBSTG2.BIN.",
+  "SM_FAT_INTACT": "Beide FAT-Kopien passen zum installierten Menü.",
+  "SM_FAT_DONE": "FAT-Sektor repariert und zurückgelesen. Diskette auswerfen.",
+  "SM_FAT_GPT": "GPT-Kopf gefunden. FAT-Reparatur gesperrt.",
+  "SM_FAT_UNSAFE": "Schaden außerhalb der geprüften Kette oder in beiden FAT-Kopien."
 }

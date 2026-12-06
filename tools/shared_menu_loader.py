@@ -79,6 +79,7 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
             '    {' + ', '.join(map(str, row)) + '},\n' for row in values) + '};\n'
 
     header = f'#define MENU_POOL {len(pool)}U\n#define MENU_SOURCE {source}U\n#define OLD_LBA {old_lba}UL\n'
+    header += f'#define STAGE_FAT_START {2 * NEW_CLUSTER}U\n#define STAGE_FAT_END {2 * (NEW_CLUSTER + nsectors // spc)}U\n'
     header += array('menu_bpb', 'rb_u8', bpb) + array('menu_crc', 'rb_u32', (f'{zlib.crc32(b)}UL' for b in pool))
     header += array('chunks', 'rb_u8', chunks) + array('lbas', 'rb_u32', (f'{n}UL' for n in lbas))
     header += rows('rb_u8 version, root, new_root, fat, new_fat', 'variants', variants)
@@ -89,6 +90,7 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
                    [(f'{lba}UL', n) for lba, n in ((fat1 + 1, spf - 1), (fat2 + 1, spf - 1), (root + 1, 31))])
     (dest / 'shared_menu_release.h').write_text(header, encoding='ascii')
     (dest / 'shared_menu_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas)) + '\n', encoding='ascii')
+    (dest / 'shared_fat_lbas.inc').write_text(f'dd {fat1}, {fat2}\n', encoding='ascii')
     assemble('shared-menu-start', 'core/rescue_start.asm', '-DRB_RESCUE_SHARED_MENU=1')
     assemble('shared-menu-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_MENU_INSTALL=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
@@ -109,10 +111,19 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     repair_objects = ['t15-view' if n == 'win98-view' else n for n in objects]
     repair = link('t15', ['t15-start', 'runtime', 't15-repair', *repair_objects,
                           'fat-image', 'menu-cache', 'menu-mbr-io'], seal_payload)
-    repair_boot = assemble('t15-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
-                           f'-DRB_RESCUE_BYTES={len(repair)}', f'-DRB_RESCUE_CRC={zlib.crc32(repair)}',
-                           f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
-    repair_image = dest / 't15.img'
-    repair_image.write_bytes(make_image(repair_boot.read_bytes(), repair, control=(bpb, pool)))
-    return [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin',
-            repair_image, repair_boot, dest / 't15.bin']
+    assemble('shared-fat-start', 'core/rescue_start.asm', '-DRB_SHARED_FAT_REPAIR=1')
+    assemble('shared-fat-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_FAT_REPAIR=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    compile_c('shared-fat-repair', 'core/shared_menu_install.c', '-dRB_SHARED_FAT_REPAIR=1')
+    fat_repair = link('fat-repair', ['shared-fat-start', 'runtime', 'shared-fat-repair', *objects,
+                                     'fat-image', 'menu-cache', 'shared-fat-writer'], seal_payload)
+
+    products = [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']
+    for name, payload in (('t15', repair), ('fat-repair', fat_repair)):
+        recovery_boot = assemble(name + '-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
+                                 f'-DRB_RESCUE_BYTES={len(payload)}', f'-DRB_RESCUE_CRC={zlib.crc32(payload)}',
+                                 f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
+        recovery_image = dest / (name + '.img')
+        recovery_image.write_bytes(make_image(recovery_boot.read_bytes(), payload, control=(bpb, pool)))
+        products.extend((recovery_image, recovery_boot, dest / (name + '.bin')))
+    return products
