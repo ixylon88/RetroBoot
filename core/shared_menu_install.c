@@ -2,67 +2,7 @@
    All original stage sectors and boot references remain independently readable. */
 #include "shared_menu_disk.h"
 
-#ifdef RB_T15
-static rb_u32 load_lba(const rb_u8 *field)
-{
-    rb_u32 lba;
-    rb_copy_bytes((rb_u8 *)&lba, field, sizeof(lba));
-    return lba;
-}
-
-static const char *repair_ready(rb_u16 *drive, int first)
-{
-    rb_u16 completed;
-    const char *error = recovery_disk(drive, first, RB_RS_SM_REPAIR_GPT);
-    if (error) { return error; }
-    /* The verified second EBR independently locates the L2 VBR. scan()
-       checks that sector and the installed bootstrap against the release. */
-    if (rb_install_table_lba(2) + load_lba(disk.target.disk.tables[2] + 454)
-            != load_lba(hdd_code + MBR_L2_POINTER)) { return RB_RS_SM_LAYOUT; }
-    error = scan(&completed);
-    if (error) { return error; }
-    return completed == COUNT && rb_shared_mask == 3 ? 0 : RB_RS_SM_LAYOUT;
-}
-
-rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
-{
-    rb_u16 shown_variant;
-    const char *error;
-    rb_menu_screen();
-    line(RB_RS_SM_REPAIR_TITLE);
-    disk.target.disk.error_lba = RB_INSTALL_NO_LBA;
-    if (!cache_release(&drive, live)) { error = RB_RS_HM_SOURCE; goto blocked; }
-    line(RB_RS_DU_REQUEST);
-    if (rb_console_key() != 13) { return 0; }
-    error = repair_ready(&drive, 1);
-    if (error) { goto blocked; }
-    if (equal(reviewed_mbr, hdd_code, 440)) {
-        line(RB_RS_SM_REPAIR_INTACT); line("RB T15 INTACT"); return 0;
-    }
-    shown_variant = variant;
-    show_target();
-    if (equal(reviewed_mbr, hdd_code, MBR_L2_POINTER)) {
-        line(RB_RS_SM_REPAIR_POINTER_SCOPE);
-        print(RB_RS_SM_REPAIR_POINTER); rb_install_hex(load_lba(reviewed_mbr + MBR_L2_POINTER), 8);
-        print(" -> "); rb_install_hex(load_lba(hdd_code + MBR_L2_POINTER), 8); line("");
-    } else { line(RB_RS_SM_REPAIR_SCOPE); }
-    line(RB_RS_SM_REPAIR_TAIL); line(RB_RS_SM_REPAIR_CONFIRM);
-    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
-    error = repair_ready(&drive, 0);
-    if (error) { goto blocked; }
-    if (variant != shown_variant) { error = RB_RS_IP_CHANGED; goto blocked; }
-    rb_copy_bytes(after, reviewed_mbr, 512);
-    rb_copy_bytes(after, hdd_code, 440);
-    /* This diskette links the existing ATA writer whose only address is LBA 0. */
-    error = rb_dual_write(&disk, 0, 0, reviewed_mbr, after);
-    if (error) { goto blocked; }
-    line(RB_RS_SM_REPAIR_DONE); line("RB T15 PASS");
-    return 0;
-blocked:
-    rb_install_error(error, disk.target.disk.error_lba);
-    return 1;
-}
-#elif defined(RB_SHARED_FAT_REPAIR)
+#ifdef RB_SHARED_FAT_REPAIR
 static rb_u8 reviewed_fat[512];
 
 /* The released directory and the stage payload identify its allocation without

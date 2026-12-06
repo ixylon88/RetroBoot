@@ -67,6 +67,7 @@ checks the real-mode transition in an explicitly selected test image.
 - [F5 rescue file/HDD comparison and matching-image setup](docs/RescueTargetCheck.md)
 - [Read-only target-claim comparison core and its limits](docs/BackupTarget.md)
 - [HDD boot, memory contract and QEMU/VirtualBox instructions](docs/HDD_Boot.md)
+- [Three-system menu recovery after `RB MBR ERROR` or `RB VBR ERROR` (T15)](docs/T15.md)
 - [Menu operation and verification](docs/Menue.md)
 - [MBR/EBR checks and their limits](docs/Partitionen.md)
 - [F3 FAT volume header checks and their limits](docs/VolumeHeaders.md)

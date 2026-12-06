@@ -18,7 +18,7 @@ RELEASES = ((33294, 3476621404, 2595442673), (33558, 2568982919, 3637141578))
 OLD_CLUSTER, NEW_CLUSTER = 64, 96
 
 
-def build_shared_menu(dest, profile, original, directories, fixed, common,
+def build_shared_menu(dest, profile, original, directories, fixed, l2_vbr, common,
                       assemble, compile_c, link, seal_payload, make_image):
     l1, admin, l3 = profile['logical']
     spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
@@ -106,14 +106,21 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     image = dest / 'shared-menu.img'
     image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
 
-    # Recovery uses the same immutable release pool and the writer restricted
-    # to LBA 0. Its table classifier is local to the external repair program.
+    # T15 has exactly two write destinations: the MBR and the enrolled L2 VBR.
+    l2_lba = admin['start_lba']
+    if len(l2_vbr) != SECTOR or (l2_lba, zlib.crc32(l2_vbr)) not in fixed:
+        raise ValueError('T15 boot sector does not match the installed release')
+    (dest / 't15_vbr.h').write_text(f'#define T15_L2_LBA {l2_lba}UL\n'
+                                    + array('t15_vbr', 'rb_u8', l2_vbr), encoding='ascii')
+    (dest / 't15_lbas.inc').write_text(f'dd 0, {l2_lba}\n', encoding='ascii')
     assemble('t15-start', 'core/rescue_start.asm', '-DRB_RESCUE_T15=1')
+    assemble('t15-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_T15=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     compile_c('t15-view', 'core/win98_view.c', '-dRB_T15=1')
-    compile_c('t15-repair', 'core/shared_menu_install.c', '-dRB_T15=1')
+    compile_c('t15-repair', 'core/t15_repair.c', '-dRB_T15=1')
     repair_objects = ['t15-view' if n == 'win98-view' else n for n in objects]
     repair = link('t15', ['t15-start', 'runtime', 't15-repair', *repair_objects,
-                          'fat-image', 'menu-cache', 'menu-mbr-io'], seal_payload)
+                          'fat-image', 'menu-cache', 't15-writer'], seal_payload)
     assemble('shared-fat-start', 'core/rescue_start.asm', '-DRB_SHARED_FAT_REPAIR=1')
     assemble('shared-fat-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_FAT_REPAIR=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
