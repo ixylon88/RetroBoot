@@ -60,7 +60,9 @@ static const char *observe(rb_u16 *drive, int first, int check_loaders)
     rb_shared_mask = mask;
     error = check_loaders ? rb_dual_open(&disk) : rb_menu_open_tables(&disk);
     if (error) { return error; }
-#ifdef RB_T15
+#if defined(RB_SHARED_SWITCH_REPAIR)
+    if (!equal(disk.live, hdd_code, 440)) { return RB_RS_HM_FOREIGN; }
+#elif defined(RB_T15)
     if (disk.view == RB_DUAL_PARTIAL) { return RB_RS_HM_FOREIGN; }
 #else
     if (disk.view == RB_DUAL_PARTIAL || !equal(disk.live, hdd_code, 440)) { return RB_RS_HM_FOREIGN; }
@@ -168,7 +170,7 @@ static const char *step(rb_u16 i)
     return error ? error : lookup(i == ROOT ? variants[variant].new_root : variants[variant].new_fat, after);
 }
 
-#if !defined(RB_SHARED_FAT_REPAIR) && !defined(RB_SHARED_STAGE_REPAIR)
+#if !defined(RB_SHARED_FAT_REPAIR) && !defined(RB_SHARED_STAGE_REPAIR) && !defined(RB_SHARED_SWITCH_REPAIR)
 /* A power cut in either direction leaves a prefix of complete new sectors.
    The archive and all bytes outside the approved edits are checked first. */
 static const char *scan(rb_u16 *completed)
@@ -190,7 +192,7 @@ static const char *scan(rb_u16 *completed)
 
 #endif
 
-#if defined(RB_T15) || defined(RB_SHARED_FAT_REPAIR) || defined(RB_SHARED_STAGE_REPAIR)
+#if defined(RB_T15) || defined(RB_SHARED_FAT_REPAIR) || defined(RB_SHARED_STAGE_REPAIR) || defined(RB_SHARED_SWITCH_REPAIR)
 static const char *recovery_disk(rb_u16 *drive, int first, const char *gpt_error)
 {
     const rb_u8 *gpt = (const rb_u8 *)"EFI PART";
@@ -198,7 +200,12 @@ static const char *recovery_disk(rb_u16 *drive, int first, const char *gpt_error
     if (error) { return error; }
     if (read_sector(1, live)) { return RB_RS_FP_IO; }
     if (equal(live, gpt, 8)) { return gpt_error; }
-    if (read_sector(rb_install_capacity - 1, live)) { return RB_RS_FP_IO; }
+    if (read_sector(rb_install_capacity - 1, live)) {
+#ifdef RB_SHARED_SWITCH_REPAIR
+        if (!disk.target.disk.disk.mode) { return RB_RS_SM_SWITCH_CHS; }
+#endif
+        return RB_RS_FP_IO;
+    }
     if (equal(live, gpt, 8)) { return gpt_error; }
     return prepared();
 }
@@ -208,7 +215,11 @@ static void show_target(void)
     rb_u16 i;
     print(RB_RS_SM_REPAIR_TARGET);
     for (i = 0; i < sizeof(disk.device.device.serial); ++i) { rb_putc(disk.device.device.serial[i]); }
+#ifdef RB_SHARED_SWITCH_REPAIR
+    line("");
+#else
     count(" P", disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2));
+#endif
 }
 #endif
 

@@ -30,5 +30,16 @@
   "SM_STAGE_FOREIGN": "A different Stage 2 has a valid header and checksum. Repair blocked.",
   "SM_STAGE_INTACT": "The installed file matches the verified release.",
   "SM_STAGE_DONE": "Stage 2 restored and verified. Eject the floppy.",
-  "SM_STAGE_GPT": "GPT header found. Stage 2 repair blocked."
+  "SM_STAGE_GPT": "GPT header found. Stage 2 repair blocked.",
+  "SM_SWITCH_TITLE": "RetroBoot - Recover an interrupted primary partition switch",
+  "SM_SWITCH_INTACT": "Verified, consistent active profile: P",
+  "SM_SWITCH_FINISH": "All matching switches lead to this profile. Finish at P",
+  "SM_SWITCH_ROLLBACK": "Only the starting profile is certain. Restore P",
+  "SM_SWITCH_SCOPE": "LBA 0 only. Active flag/type, current -> proposed:",
+  "SM_SWITCH_UNKNOWN": "The MBR does not match a single interrupted switch.",
+  "SM_SWITCH_AMBIGUOUS": "Start and destination are ambiguous. No profile can be proposed.",
+  "SM_SWITCH_PROTECTED": "The proposed profile would change protected MBR bytes.",
+  "SM_SWITCH_GPT": "GPT header found. Partition switch repair blocked.",
+  "SM_SWITCH_DONE": "MBR verified. Eject the floppy. Active profile: P",
+  "SM_SWITCH_CHS": "Cannot verify the last disk sector in CHS mode. Use BIOS LBA (EDD)."
 }

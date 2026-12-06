@@ -30,5 +30,16 @@
   "SM_STAGE_FOREIGN": "Andere Startdatei mit gültigem Kopf und gültiger Prüfsumme gefunden.",
   "SM_STAGE_INTACT": "Die installierte Datei entspricht der geprüften Menüversion.",
   "SM_STAGE_DONE": "Startdatei wiederhergestellt und geprüft. Diskette auswerfen.",
-  "SM_STAGE_GPT": "GPT-Kopf gefunden. Reparatur der Startdatei gesperrt."
+  "SM_STAGE_GPT": "GPT-Kopf gefunden. Reparatur der Startdatei gesperrt.",
+  "SM_SWITCH_TITLE": "RetroBoot - Unterbrochenen Wechsel der Primärpartition reparieren",
+  "SM_SWITCH_INTACT": "Geprüftes, vollständiges Startprofil: P",
+  "SM_SWITCH_FINISH": "Alle passenden Wechsel haben dasselbe Ziel. Wechsel abschließen auf P",
+  "SM_SWITCH_ROLLBACK": "Nur das Ausgangsprofil ist eindeutig. Wiederherstellen auf P",
+  "SM_SWITCH_SCOPE": "Nur LBA 0. Aktivflag/Typ, aktuell -> vorgeschlagen:",
+  "SM_SWITCH_UNKNOWN": "Der MBR passt zu keinem einzelnen unterbrochenen Wechsel.",
+  "SM_SWITCH_AMBIGUOUS": "Ausgang und Ziel sind mehrdeutig. Kein Profil kann angeboten werden.",
+  "SM_SWITCH_PROTECTED": "Das vorgeschlagene Profil würde geschützte MBR-Bytes ändern.",
+  "SM_SWITCH_GPT": "GPT-Kopf gefunden. Reparatur des Partitionswechsels gesperrt.",
+  "SM_SWITCH_DONE": "MBR geprüft. Diskette auswerfen. Aktives Profil: P",
+  "SM_SWITCH_CHS": "Letzter Sektor im CHS-Modus nicht prüfbar. BIOS-LBA (EDD) verwenden."
 }
