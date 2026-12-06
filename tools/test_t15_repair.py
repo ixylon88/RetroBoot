@@ -1,14 +1,28 @@
 """Exercise external Stage 1 recovery on the installed shared-menu fixture."""
+import struct
+
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
 from shared_menu_loader import NEW_CLUSTER
-from test_dual_hdd import DATA, SAVED, SPC
+from shared_recovery_test import boot_recovery
+from test_dual_hdd import DATA, FIRST, SAVED, SPC
 from test_install_media import boot
 from test_install_plan import TABLES
 from test_install_target import sector_change
 from test_installed_mbr import exchange
 from test_osr2_hdd import sector, store, writes
+from test_t16 import read_fault
 from test_three_hdd import BACKUP
+
+
+def with_pointer(view, lba):
+    return view[:436] + struct.pack('<I', lba) + view[440:]
+
+
+def pointer_rows(ui, slot, observed):
+    return [ui['SM_REPAIR_TARGET'] + f'{TARGET_SERIALS[0]:<20} P{slot}',
+            ui['SM_REPAIR_POINTER_SCOPE'], ui['SM_REPAIR_POINTER'] + f'0x{observed:08X} -> 0x{FIRST:08X}',
+            ui['SM_REPAIR_TAIL']]
 
 
 def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
@@ -16,22 +30,9 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
     passed, intact = ['RB T15 PASS', end], ['RB T15 INTACT', end]
     yes = 'j' if lang == 'de' else 'y'
 
-    def run(name, expected, answer=None, addresses=(), *, medium=rescue, at_confirm=None, **opts):
-        request, confirm = ui['DU_REQUEST'], ui['SM_REPAIR_CONFIRM']
-        keys = [(request, 'ret')]
-        if answer:
-            keys.append((confirm, answer))
-
-        def exchange_at_prompt(q, prompt):
-            if prompt == request:
-                exchange(q, medium, False)
-            elif at_confirm:
-                at_confirm(q)
-
-        boot(qemu, bios, work, 'T15 ' + name, disk, floppy, expected, keys=keys,
-             before_key=exchange_at_prompt, serial=opts.pop('serial', TARGET_SERIALS[0]),
-             hdd_sectors=len(addresses), **opts)
-        writes(work, list(addresses))
+    def run(name, expected, answer=None, addresses=(), *, medium=rescue, **opts):
+        boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'T15 ' + name, expected,
+                      answer=answer, addresses=addresses, **opts)
 
     original_rescue = rescue.read_bytes()
     native_codes = [sector(disk, lba)[:440] for lba in (SAVED, BACKUP)]
@@ -48,6 +49,64 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
             if sector(disk, 0) != view:
                 raise ValueError('Repair changed the disk ID, partition table or signature')
         run(f'P{index} already intact', intact)
+
+    for slot, (bad, prompt) in enumerate(((0, 'HM_LAST_D'), (63, 'HM_LAST_W'), (0xffffffff, 'TM_LAST')), 1):
+        view = views[slot - 1]
+        if struct.unpack_from('<I', view, 436)[0] != FIRST:
+            raise ValueError('Fixture pointer must locate the L2 volume')
+        damaged = with_pointer(view, bad)
+        store(disk, 0, damaged)
+        boot(qemu, bios, work, f'T15 P{slot} bad pointer stops HDD', disk, None, ['RB MBR ERROR'],
+             boot_order='c', serial=TARGET_SERIALS[0])
+        writes(work, [])
+        rows = pointer_rows(ui, slot, bad)
+        run(f'P{slot} cancel pointer repair', [end], 'esc', rows=rows)
+        run(f'P{slot} restore L2 pointer', passed, yes, [0], rows=rows)
+        if sector(disk, 0) != view:
+            raise ValueError('Pointer repair changed bytes outside the L2 address')
+        run(f'P{slot} intact pointer retry', intact)
+        boot(qemu, bios, work, f'T15 P{slot} restored HDD menu', disk, None, [ui[prompt]],
+             boot_order='c', serial=TARGET_SERIALS[0])
+        writes(work, [])
+
+    # Every sequential power cut in this repair leaves one of five pointer values.
+    # Each non-final value must be recoverable with the released MBR code untouched.
+    view = views[2]
+    damaged = with_pointer(view, 0xffffffff)
+    torn = {view[:cut] + damaged[cut:] for cut in range(SECTOR + 1)}
+    if len(torn) != 5:
+        raise ValueError('Expected a distinct boundary for each of the four address bytes')
+    for mixed in sorted(torn - {view, damaged}):
+        store(disk, 0, mixed)
+        bad, = struct.unpack_from('<I', mixed, 436)
+        run('resume partial pointer', passed, yes, [0], rows=pointer_rows(ui, 3, bad))
+        if sector(disk, 0) != view:
+            raise ValueError('Partial pointer was not restored exactly')
+
+    store(disk, 0, damaged)
+    rows = pointer_rows(ui, 3, 0xffffffff)
+    run('Enter at pointer review', [end], 'ret', rows=rows)
+    if sector(disk, 0) != damaged:
+        raise ValueError('Enter changed the damaged pointer')
+    for name, lba, offset, after in (
+            ('second boot-code fault', 0, 3, False), ('damaged RBM1 marker', 0, 435, False),
+            ('new pointer after review', 0, 436, True), ('changed L2 EBR', TABLES[2], 454, False),
+            ('changed L2 boot sector', FIRST, 100, False), ('changed bootstrap after review', DATA, 40, True)):
+        byte = sector(disk, lba)[offset] ^ 1
+        with sector_change(disk, lba, offset, bytes([byte])) as change:
+            if after:
+                run('pointer with ' + name, [blocked], yes, rows=rows, at_confirm=lambda q: change())
+            else:
+                change()
+                run('pointer with ' + name, [blocked])
+
+    run('unreadable L2 VBR', [blocked], read_faults=read_fault(work / 't15-unreadable-l2.conf', FIRST))
+    unused_lba = 1234567
+    store(disk, 0, with_pointer(view, unused_lba))
+    run('unreadable sector named by damaged pointer', passed, yes, [0], rows=pointer_rows(ui, 3, unused_lba),
+        read_faults=read_fault(work / 't15-unreadable-old-pointer.conf', unused_lba))
+    if sector(disk, 0) != view:
+        raise ValueError('Recovery followed the damaged pointer')
 
     # An old external P2 MBR must never replace the current P3 partition table.
     expected = views[2]

@@ -10,6 +10,8 @@
   "SM_REPAIR_TITLE": "RetroBoot - Restore the three-system menu boot code",
   "SM_REPAIR_TARGET": "Primary IDE master target: ",
   "SM_REPAIR_SCOPE": "Repair at LBA 0: bytes 0 through 439 of the RetroBoot boot code.",
+  "SM_REPAIR_POINTER_SCOPE": "LBA 0: Repair only the L2 address in MBR bytes 436 through 439.",
+  "SM_REPAIR_POINTER": "L2 boot sector (LBA), observed -> verified: ",
   "SM_REPAIR_TAIL": "Bytes 440 through 511 retain the disk ID and current partition table.",
   "SM_REPAIR_CONFIRM": "Y confirms the repair. Esc exits.",
   "SM_REPAIR_INTACT": "The verified boot code is already present.",

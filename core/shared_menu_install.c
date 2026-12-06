@@ -3,11 +3,23 @@
 #include "shared_menu_disk.h"
 
 #ifdef RB_T15
+static rb_u32 load_lba(const rb_u8 *field)
+{
+    rb_u32 lba;
+    rb_copy_bytes((rb_u8 *)&lba, field, sizeof(lba));
+    return lba;
+}
+
 static const char *repair_ready(rb_u16 *drive, int first)
 {
     rb_u16 completed;
     const char *error = recovery_disk(drive, first, RB_RS_SM_REPAIR_GPT);
-    if (!error) { error = scan(&completed); }
+    if (error) { return error; }
+    /* The verified second EBR independently locates the L2 VBR. scan()
+       checks that sector and the installed bootstrap against the release. */
+    if (rb_install_table_lba(2) + load_lba(disk.target.disk.tables[2] + 454)
+            != load_lba(hdd_code + MBR_L2_POINTER)) { return RB_RS_SM_LAYOUT; }
+    error = scan(&completed);
     if (error) { return error; }
     return completed == COUNT && rb_shared_mask == 3 ? 0 : RB_RS_SM_LAYOUT;
 }
@@ -29,7 +41,12 @@ rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
     }
     shown_variant = variant;
     show_target();
-    line(RB_RS_SM_REPAIR_SCOPE); line(RB_RS_SM_REPAIR_TAIL); line(RB_RS_SM_REPAIR_CONFIRM);
+    if (equal(reviewed_mbr, hdd_code, MBR_L2_POINTER)) {
+        line(RB_RS_SM_REPAIR_POINTER_SCOPE);
+        print(RB_RS_SM_REPAIR_POINTER); rb_install_hex(load_lba(reviewed_mbr + MBR_L2_POINTER), 8);
+        print(" -> "); rb_install_hex(load_lba(hdd_code + MBR_L2_POINTER), 8); line("");
+    } else { line(RB_RS_SM_REPAIR_SCOPE); }
+    line(RB_RS_SM_REPAIR_TAIL); line(RB_RS_SM_REPAIR_CONFIRM);
     if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
     error = repair_ready(&drive, 0);
     if (error) { goto blocked; }
