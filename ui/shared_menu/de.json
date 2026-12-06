@@ -22,5 +22,13 @@
   "SM_FAT_INTACT": "Beide FAT-Kopien passen zum installierten Menü.",
   "SM_FAT_DONE": "FAT-Sektor repariert und zurückgelesen. Diskette auswerfen.",
   "SM_FAT_GPT": "GPT-Kopf gefunden. FAT-Reparatur gesperrt.",
-  "SM_FAT_UNSAFE": "Schaden außerhalb der geprüften Kette oder in beiden FAT-Kopien."
+  "SM_FAT_UNSAFE": "Schaden außerhalb der geprüften Kette oder in beiden FAT-Kopien.",
+  "SM_STAGE_TITLE": "RetroBoot - Installierte Startdatei wiederherstellen",
+  "SM_STAGE_SOURCE": "Quelle: geprüftes Rettungsabbild. Ziel: RBSTG2.BIN auf L2.",
+  "SM_STAGE_COUNT": "Zu überschreibende Dateisektoren (je 512 Byte): ",
+  "SM_STAGE_RANGE": "LBA-Bereich der Datei: ",
+  "SM_STAGE_FOREIGN": "Andere Startdatei mit gültigem Kopf und gültiger Prüfsumme gefunden.",
+  "SM_STAGE_INTACT": "Die installierte Datei entspricht der geprüften Menüversion.",
+  "SM_STAGE_DONE": "Startdatei wiederhergestellt und geprüft. Diskette auswerfen.",
+  "SM_STAGE_GPT": "GPT-Kopf gefunden. Reparatur der Startdatei gesperrt."
 }

@@ -3,11 +3,11 @@ import struct
 
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
+from shared_recovery_test import boot_recovery
 from test_dual_hdd import DATA, FAT1, FAT2, ROOT_LBA, SPC
 from test_install_media import boot
 from test_install_target import sector_change
 from test_installed_mbr import exchange
-from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 
 
@@ -25,30 +25,15 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
 
     def run(name, markers, *, answer=None, destination=None, slot=3, medium=rescue,
             serial=TARGET_SERIALS[0], at_confirm=None):
-        keys = [(ui['DU_REQUEST'], 'ret')]
+        rows = []
         if answer:
-            keys.append((ui['SM_REPAIR_CONFIRM'], answer))
-
-        def at_prompt(q, prompt):
-            if prompt == ui['DU_REQUEST']:
-                exchange(q, medium, False)
-                return
-            review = work / 'fat-review.vga'
-            q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(review)})
-            rows = [line.rstrip() for line in screen_rows(review.read_bytes())]
             source, dest = (2, 1) if destination == FAT1 else (1, 2)
-            for line in (ui['SM_REPAIR_TARGET'] + serial.ljust(20) + f' P{slot}',
-                         ui['SM_FAT_SOURCE'] + str(source), ui['SM_FAT_DEST'] + str(dest),
-                         f'LBA 0x{destination:08X}', ui['SM_FAT_SCOPE'], ui['SM_REPAIR_CONFIRM']):
-                if line not in rows:
-                    raise ValueError(f'{name}: missing review line {line!r}')
-            if at_confirm:
-                at_confirm(q)
-
-        addresses = [destination] if markers == passed else []
-        boot(qemu, bios, work, 'L2 FAT ' + name, disk, floppy, markers, keys=keys, serial=serial,
-             before_key=at_prompt, hdd_sectors=len(addresses))
-        writes(work, addresses)
+            rows = [ui['SM_REPAIR_TARGET'] + serial.ljust(20) + f' P{slot}',
+                    ui['SM_FAT_SOURCE'] + str(source), ui['SM_FAT_DEST'] + str(dest),
+                    f'LBA 0x{destination:08X}', ui['SM_FAT_SCOPE']]
+        boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'L2 FAT ' + name, markers,
+                      answer=answer, rows=rows, addresses=[destination] if markers == passed else [],
+                      serial=serial, at_confirm=at_confirm)
 
     def cold(marker):
         boot(qemu, bios, work, 'L2 FAT HDD cold boot', disk, None, [marker],

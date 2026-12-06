@@ -1,7 +1,7 @@
 /* External read-only diagnosis. No HDD bootstrap or OS code is executed. */
 #include "rescue.h"
 #include "config.h"
-#include "mbr_compare.h"
+#include "stage_header.h"
 #include "mbr_console.h"
 #include "backup_format.h"
 #include "rescue_text.h"
@@ -27,8 +27,6 @@ static rb_u32 fat, root, first_difference;
 static rb_u16 different, incomplete;
 static rb_config_result selected;
 
-static rb_u16 word(const rb_u8 *p) { return p[0] | ((rb_u16)p[1] << 8); }
-static rb_u32 dword(const rb_u8 *p) { return word(p) | ((rb_u32)word(p + 2) << 16); }
 static rb_u16 read_sector(rb_u32 lba, rb_u8 *out) { return rb_disk_read(lba, out, (void *)0); }
 static int valid_cluster(rb_u16 c) { return c >= 2 && c < 0xFFF0U && c <= volume.clusters + 1; }
 static rb_u32 data_lba(rb_u16 c) { return volume.data_lba + (rb_u32)(c - 2) * bpb[13]; }
@@ -49,8 +47,8 @@ static const char *mount(void)
     if (rb_rescue_probe(&device) || read_sector(0, mbr)) { return RB_RS_T16_DISK; }
     if (!equal(mbr + 432, (const rb_u8 *)"RBM1", 4)) { return RB_RS_T16_ADMIN; }
     if (rb_scan_partitions(&scan, rb_disk_read, (void *)0, device.capacity_low,
-                           device.capacity_high, dword(mbr + 440))) { return RB_RS_T16_LAYOUT; }
-    start = dword(mbr + 436);
+                           device.capacity_high, rb_le32(mbr + 440))) { return RB_RS_T16_LAYOUT; }
+    start = rb_le32(mbr + 436);
     for (i = 4; i < scan.count; ++i) {
         rb_partition *p = &scan.entries[i];
         if (p->logical && p->start == start && (p->type == 0x16 || p->type == 0x1E)) { admin = p; break; }
@@ -58,7 +56,7 @@ static const char *mount(void)
     if (!admin) { return RB_RS_T16_ADMIN; }
     if (read_sector(start, bpb) || rb_probe_volume(&volume, admin, captured_bpb, (void *)0,
             device.capacity_low, device.capacity_high) || volume.fat_bits != 16 || volume.fats != 2
-            || volume.total_sectors != admin->sectors || word(bpb + 14) != 1 || word(bpb + 17) != 512) {
+            || volume.total_sectors != admin->sectors || rb_le16(bpb + 14) != 1 || rb_le16(bpb + 17) != 512) {
         return RB_RS_T16_BPB;
     }
     fat = start + 1;
@@ -74,17 +72,17 @@ static int read_directory(void)
         if (read_sector(root + i, block[0])) { return 0; }
         for (j = 0; j < 512; j += 32) {
             const rb_u8 *e = block[0] + j;
-            rb_u16 c = word(e + 26);
+            rb_u16 c = rb_le16(e + 26);
             if (!e[0]) { end = 1; break; }
             if (e[0] == 0xE5 || e[11] == 0x0F || (e[11] & 8)) { continue; }
             if (valid_cluster(c)) { root_clusters[root_used++] = c; }
             for (k = 0; k < FILES; ++k) {
                 file_entry *f = &files[k];
                 if (!equal(e, (const rb_u8 *)names[k], 11)) { continue; }
-                if (f->status != MISSING || (e[11] & 0xD0) || word(e + 20) || !valid_cluster(c)) {
+                if (f->status != MISSING || (e[11] & 0xD0) || rb_le16(e + 20) || !valid_cluster(c)) {
                     f->status = DIRECTORY;
                 } else {
-                    f->first = c; f->bytes = dword(e + 28);
+                    f->first = c; f->bytes = rb_le32(e + 28);
                     f->status = (k == STAGE ? f->bytes < 33 || f->bytes > 0xC000UL : f->bytes != 512)
                         ? DIRECTORY : OK;
                 }
@@ -109,7 +107,7 @@ static void compare_fats(void)
             if (status[j]) { incomplete = 1; }
             if (!i) {
                 fat_status[j] = status[j] ? IO :
-                    (word(block[j]) != (0xFF00U | bpb[21]) || (word(block[j] + 2) & 0x3FFFU) != 0x3FFFU)
+                    (rb_le16(block[j]) != (0xFF00U | bpb[21]) || (rb_le16(block[j] + 2) & 0x3FFFU) != 0x3FFFU)
                     ? FAT_HEADER : OK;
             }
         }
@@ -123,17 +121,8 @@ static rb_u16 successor(rb_u16 mirror, rb_u16 c, rb_u16 *next)
 {
     if (fat_status[mirror]) { return fat_status[mirror]; }
     if (read_sector(fat + mirror * volume.fat_sectors + c / 256, block[0])) { return IO; }
-    *next = word(block[0] + (c % 256) * 2);
+    *next = rb_le16(block[0] + (c % 256) * 2);
     return OK;
-}
-
-/* Match the RBS2 contract of boot/bootstrap.asm, including the BSS/stack bounds. */
-static int stage_header(const rb_u8 *p, rb_u32 bytes)
-{
-    return equal(p, (const rb_u8 *)"\xEB\x1ERBS2", 6) && word(p + 6) == 32 && dword(p + 8) == bytes
-        && word(p + 16) == 0x1000 && word(p + 18) == 32 && word(p + 20) == 2
-        && word(p + 22) >= bytes && word(p + 24) > word(p + 22) && word(p + 24) <= 0xE000U
-        && word(p + 26) == 0xE000U && word(p + 28) == 0xFFFEU && !word(p + 30);
 }
 
 /* Resolve allocation before reading code so a bad payload cannot conceal an
@@ -174,8 +163,8 @@ static rb_u16 check_stage(rb_u16 mirror)
             if (read_sector(data_lba(path->cluster[i]) + sector, block[0])) { return IO; }
             skip = 0;
             if (!i && !sector) {
-                if (!stage_header(block[0], left)) { return HEADER; }
-                expected = dword(block[0] + 12); skip = 32;
+                if (!rb_stage_header_valid(block[0], left)) { return HEADER; }
+                expected = rb_le32(block[0] + 12); skip = 32;
             }
             n = left < 512 ? (rb_u16)left : 512;
             crc = rb_backup_crc_update(crc, block[0] + skip, n - skip);

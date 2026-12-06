@@ -22,5 +22,13 @@
   "SM_FAT_INTACT": "Both FAT copies match the installed menu.",
   "SM_FAT_DONE": "FAT sector restored and read back. Eject the floppy.",
   "SM_FAT_GPT": "GPT header found. FAT repair blocked.",
-  "SM_FAT_UNSAFE": "FAT damage exceeds the verified chain or affects both mirrors."
+  "SM_FAT_UNSAFE": "FAT damage exceeds the verified chain or affects both mirrors.",
+  "SM_STAGE_TITLE": "RetroBoot - Restore the installed Stage 2 file",
+  "SM_STAGE_SOURCE": "Source: verified rescue image. Target: RBSTG2.BIN on L2.",
+  "SM_STAGE_COUNT": "Changed file sectors to overwrite (512 bytes each): ",
+  "SM_STAGE_RANGE": "LBA range of the file: ",
+  "SM_STAGE_FOREIGN": "A different Stage 2 has a valid header and checksum. Repair blocked.",
+  "SM_STAGE_INTACT": "The installed file matches the verified release.",
+  "SM_STAGE_DONE": "Stage 2 restored and verified. Eject the floppy.",
+  "SM_STAGE_GPT": "GPT header found. Stage 2 repair blocked."
 }

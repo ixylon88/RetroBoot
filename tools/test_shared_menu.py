@@ -25,6 +25,7 @@ from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
 from test_shared_fat_repair import qualify as qualify_fat_repair
+from test_shared_stage_repair import qualify as qualify_stage_repair
 from test_three_hdd import STAGE
 from test_t15_repair import qualify as qualify_t15
 from t14 import PROFILE, capture
@@ -55,7 +56,7 @@ def migration(disk, stage):
     return {lba: b for lba, b in new.items() if b != sector(disk, lba)}
 
 
-def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_floppy, fat_floppy):
+def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_floppy, fat_floppy, stage_floppy):
     prev = 'en' if lang == 'de' else 'de'
     build = builds_by_lang[lang][0]
     nasm, _, kernel, _ = kernel_parts(work, ROOT / 'build/freedos-2046')
@@ -126,6 +127,8 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
     qualify_t15(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang)
     compare(expected)
     qualify_fat_repair(qemu, bios, work, disk, views, fat_floppy, rescue, ui, lang)
+    compare(expected)
+    qualify_stage_repair(qemu, bios, work, disk, views, stage_floppy, rescue, ui, lang, nasm)
     compare(expected)
 
     def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe):
@@ -252,11 +255,12 @@ def run(qemu, bios):
 
         repair_kit, repairs = recovery_kit('t15', 'RetroBoot-T15.zip', 'T15.md')
         fat_kit, fat = recovery_kit('fat-repair', 'RetroBoot-FAT-Recovery.zip', 'FATRecovery.md')
+        stage_kit, stages = recovery_kit('stage-repair', 'RetroBoot-Stage2-Recovery.zip', 'Stage2Recovery.md')
         for lang, folder in LANGUAGES.items():
             with tempfile.TemporaryDirectory(dir=work) as run_dir:
                 campaign(Path(run_dir), qemu, bios, shipped, controls, lang, kernel,
-                         repairs / folder / 't15.img', fat / folder / 'fat-repair.img')
-        for archive in (kit, repair_kit, fat_kit):
+                         repairs / folder / 't15.img', fat / folder / 'fat-repair.img', stages / folder / 'stage-repair.img')
+        for archive in (kit, repair_kit, fat_kit, stage_kit):
             archive.replace(out / archive.name)
             print(f'{archive.name} {sha256(out / archive.name)}', flush=True)
 
