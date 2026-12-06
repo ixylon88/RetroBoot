@@ -205,7 +205,7 @@ def build(kind='rescue',language='en'):
     for name,source in (('runtime','core/rescue_runtime.c'),('inspect','core/rescue_inspect.c'),('partitions','core/partitions.c'),('config','core/config.c'),('model','tests/rescue/model.c')):
         obj=destination/(name+'.obj');run(wcc,'-q','-3','-ms','-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),'-fo='+str(obj),source)
         if name!='model':objects.append(obj)
-    for name,source in (('rescue-ui','core/rescue.c'),('rescue-plan','core/rescue_plan.c'),('rescue-file','core/rescue_file.c'),
+    for name,source in (('rescue-ui','core/rescue.c'),('t16-ui','core/t16.c'),('rescue-plan','core/rescue_plan.c'),('rescue-file','core/rescue_file.c'),
             ('rescue-file-tests','tests/rescue/file.c'),('rescue-backup','core/rescue_backup.c'),('backup','core/backup.c'),('backup-tests','tests/backup/model.c'),
             ('backup-format','core/backup_format.c'),('backup-encode','core/backup_encode.c'),
             ('backup-encode-tests','tests/backup/encode.c'),
@@ -285,7 +285,7 @@ def build(kind='rescue',language='en'):
         image.write_bytes(make_image(boot.read_bytes(),payload,control=control))
         remember(boot);remember(image)
     for name,defines in (('retroboot-rescue',[]),('rescue-bss-fault',['-DRB_RESCUE_BAD_BSS=1']),
-            ('rescue-model',['-DRB_RESCUE_MODEL=1']),('backup-model',['-DRB_RESCUE_BACKUP_MODEL=1']),
+            ('t16',['-DRB_RESCUE_T16=1']),('rescue-model',['-DRB_RESCUE_MODEL=1']),('backup-model',['-DRB_RESCUE_BACKUP_MODEL=1']),
             ('backup-encode-model',['-DRB_RESCUE_ENCODE_MODEL=1']),
             ('backup-stream-model',['-DRB_RESCUE_STREAM_MODEL=1']),
             ('backup-live-model',['-DRB_RESCUE_LIVE_MODEL=1']),
@@ -385,6 +385,8 @@ def build(kind='rescue',language='en'):
                 *adapter, 'backup-store', 'mbr-ata', 'backup-floppy', 'floppy',
                 'mbr-restart-core', 'backup', 'backup-records', 'backup-boot', 'backup-target',
                 'backup-links', 'fat-boot', 'target-audit', 'saved-state', 'saved-record-io', 'saved-volume')]
+        if name == 't16':
+            extra = [destination/(n+'.obj') for n in ('t16-ui', 'saved-volume', 'backup-format')]
         if name in ('retroboot-rescue','rescue-bss-fault'):
             extra=[destination/(n+'.obj') for n in ('rescue-ui','rescue-file','rescue-backup','floppy',
                 'backup','backup-records','backup-links','saved-state','saved-record-io','saved-volume','backup-boot','backup-target','target-audit',

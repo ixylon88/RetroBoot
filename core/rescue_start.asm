@@ -5,7 +5,10 @@ group DGROUP _TEXT CONST CONST2 _DATA _BSS STACK
 segment _TEXT public align=16 class=CODE use16
 global rb_entry, rb_bss_begin
 extern rb_bss_end, rb_file_end, _rb_rescue_runtime, _rb_rescue_run, _rb_putc
-%ifdef RB_RESCUE_T15
+%ifdef RB_RESCUE_T16
+extern _rb_t16_run
+%define RB_RESCUE_HISTORY_ENTRY _rb_t16_run
+%elifdef RB_RESCUE_T15
 extern _rb_t15_repair
 %define RB_RESCUE_HISTORY_ENTRY _rb_t15_repair
 %elifdef RB_RESCUE_SHARED_MENU
@@ -257,7 +260,10 @@ print:
 .done:
     ret
 failure db 'RB RESCUE STARTUP ERROR', 13, 10, 0
-%ifdef RB_RESCUE_T15
+%ifdef RB_RESCUE_T16
+restart_pass db 'RB T16 END', 13, 10, 0
+restart_blocked db 'RB T16 BLOCKED', 13, 10, 0
+%elifdef RB_RESCUE_T15
 restart_pass db 'RB T15 END', 13, 10, 0
 restart_blocked db 'RB T15 BLOCKED', 13, 10, 0
 %elifdef RB_RESCUE_SHARED_MENU

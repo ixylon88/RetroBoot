@@ -251,3 +251,9 @@ shared-menu-test:
 	$(MAKE) rescue RB_LANGUAGE=en
 	$(MAKE) rescue RB_LANGUAGE=de
 	$(PYTHON) tools/test_shared_menu.py
+
+.PHONY: t16-test
+t16-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(PYTHON) tools/test_t16.py
