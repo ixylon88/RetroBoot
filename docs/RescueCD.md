@@ -70,6 +70,36 @@ also validates complete supported FAT boot areas and shows live range CRC32
 values after two matching read passes; the F6 guide includes the
 separate bad-FSInfo target and its expected rejection.
 
+## T17 independent rescue boot
+
+T17 boots the normal `retroboot-rescue.img` and `retroboot-rescue.iso` in separate
+cold VMs. The BIOS boots from a single external medium. For the CD runs, only
+the IDE optical drive contains boot media. The ISO catalog identifies a 1.44 MiB
+floppy-emulation image whose contents match the released diskette byte for byte.
+
+| System disk at power-on | Expected result after Enter | HDD sectors read by the diagnosis |
+| --- | --- | --- |
+| Absent | No hard disk, probe `0x0001` | None |
+| All 512 MBR bytes erased | Invalid layout (`0x0002`) with MBR signature `0x0000` | LBA 0 twice |
+| Only the two signature bytes erased | Invalid layout (`0x0002`) with the original disk ID and RetroBoot marker | LBA 0 twice |
+| Boot code and RetroBoot pointer erased, bytes 440–511 retained | Valid layout (`0x0000`) with the original disk ID, partition entries and signature | LBA 0, the EBR chain, then LBA 0 again |
+
+All four states reach the localized **RetroBoot Rescue** screen before the
+first HDD read. F4 reads the external medium and reports the expected missing
+backup on the normal image. Esc returns to the start screen. Enter diagnoses
+the disk state shown above. The test checks VGA text, the ordered HDD sector
+reads and the block write trace.
+
+`make t17-test` builds both languages and exercises all 16 combinations on the
+controlled reference disk. With those same builds,
+`python3 tools/test_t17.py --vdi /path/to/powered-off.vdi` repeats the campaign
+on a disposable sparse copy of an installed RetroBoot disk. The source VDI is
+opened for reading. The working copy is compared with the entire source disk
+after its original MBR is put back. The GitHub run includes the reference
+results in `retroboot-rescue-cd` as `t17/reference.json`.
+
+[Installed three-system test results](https://github.com/ixylon88/RetroBoot/issues/52#t17-independent-floppy-and-iso-boots)
+
 ## Manual evidence
 
 An English VirtualBox CD boot was reported on 14 November 2026. F4 showed

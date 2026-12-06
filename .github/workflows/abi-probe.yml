@@ -326,6 +326,8 @@ jobs:
         run: |
           make rescue-iso-test RB_LANGUAGE=en
           make rescue-iso-test RB_LANGUAGE=de
+      - name: Cold-boot the published rescue floppies and ISOs without a usable HDD MBR (T17)
+        run: python3 tools/test_t17.py
       - name: Upload probe and evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -455,6 +457,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           path: |
+            build/t17/reference.json
             build/rescue-iso/*.iso
             build/rescue-iso/manifest.json
             build/rescue-iso-de/*.iso
