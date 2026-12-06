@@ -257,3 +257,11 @@ t16-test:
 	$(MAKE) rescue RB_LANGUAGE=en
 	$(MAKE) rescue RB_LANGUAGE=de
 	$(PYTHON) tools/test_t16.py
+
+.PHONY: t17-test
+t17-test:
+	$(MAKE) rescue RB_LANGUAGE=en
+	$(MAKE) rescue RB_LANGUAGE=de
+	$(MAKE) rescue-iso RB_LANGUAGE=en
+	$(MAKE) rescue-iso RB_LANGUAGE=de
+	$(PYTHON) tools/test_t17.py

@@ -174,9 +174,9 @@ Layout codes follow the [partition scanner contract](Partitionen.md).
 An EBR read failure is a layout error with its LBA; it does not turn the raw
 MBR observation into a verified partition map.
 
-The independent boot portion of T16 and floppy portion of T17 now have bounded
-evidence. Full acceptance remains open: an external backup must bind media
-identity, geometry and all required MBR/EBR/VBR metadata, including FAT32 backup
-headers and configuration/state, before a targeted restore can be confirmed.
-That recovery path and interruption tests must exist before transaction writes
-are enabled. Specification v0.2 remains unchanged.
+The early floppy checks above established the independent start and MBR
+observation. [T16](T16.md) covers damaged FATs and selection of configuration
+copies. [T17](RescueCD.md#t17-independent-rescue-boot) checks the released
+diskette and ISO with the system disk absent and with three forms of MBR
+damage. Targeted restore workflows and their acceptance evidence are tracked
+in [Recovery](https://github.com/ixylon88/RetroBoot/issues/52).
