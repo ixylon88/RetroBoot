@@ -111,6 +111,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload the tested Stage 2 file recovery floppies
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-stage2-recovery
+          path: build/shared-menu/RetroBoot-Stage2-Recovery.zip
+          if-no-files-found: error
+          retention-days: 30
+
   fat-format:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

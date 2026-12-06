@@ -39,6 +39,7 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     stage = link('shared-menu-stage2', ['osr2-start', 'osr2-stage', 'shared-menu-ui', *objects,
                                        'menu-screen', 'menu-mbr-io'], seal_stage2)
     nsectors = sectors(len(stage))
+    file_sectors = (len(stage) + SECTOR - 1) // SECTOR
     versions = sorted(set((*RELEASES, (len(original), *archive_digest(original, old_lba, sectors(len(original)))))))
     if (spc != 4 or any(old_lba + sectors(size) > new_lba for size, _, _ in versions)
             or NEW_CLUSTER + nsectors // spc > 256 or new_lba + nsectors > admin['start_lba'] + admin['sectors']):
@@ -80,6 +81,7 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
 
     header = f'#define MENU_POOL {len(pool)}U\n#define MENU_SOURCE {source}U\n#define OLD_LBA {old_lba}UL\n'
     header += f'#define STAGE_FAT_START {2 * NEW_CLUSTER}U\n#define STAGE_FAT_END {2 * (NEW_CLUSTER + nsectors // spc)}U\n'
+    header += f'#define STAGE_FILE_BYTES {len(stage)}U\n#define STAGE_FILE_SECTORS {file_sectors}U\n'
     header += array('menu_bpb', 'rb_u8', bpb) + array('menu_crc', 'rb_u32', (f'{zlib.crc32(b)}UL' for b in pool))
     header += array('chunks', 'rb_u8', chunks) + array('lbas', 'rb_u32', (f'{n}UL' for n in lbas))
     header += rows('rb_u8 version, root, new_root, fat, new_fat', 'variants', variants)
@@ -91,6 +93,7 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     (dest / 'shared_menu_release.h').write_text(header, encoding='ascii')
     (dest / 'shared_menu_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas)) + '\n', encoding='ascii')
     (dest / 'shared_fat_lbas.inc').write_text(f'dd {fat1}, {fat2}\n', encoding='ascii')
+    (dest / 'shared_stage_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas[:file_sectors])) + '\n', encoding='ascii')
     assemble('shared-menu-start', 'core/rescue_start.asm', '-DRB_RESCUE_SHARED_MENU=1')
     assemble('shared-menu-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_MENU_INSTALL=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
@@ -118,8 +121,16 @@ def build_shared_menu(dest, profile, original, directories, fixed, common,
     fat_repair = link('fat-repair', ['shared-fat-start', 'runtime', 'shared-fat-repair', *objects,
                                      'fat-image', 'menu-cache', 'shared-fat-writer'], seal_payload)
 
+    assemble('stage-repair-start', 'core/rescue_start.asm', '-DRB_SHARED_STAGE_REPAIR=1')
+    assemble('stage-repair-cache', 'bios/menu_support.asm', '-DRB_MENU_SOURCE=1', f'-DRB_REVIEW_SECTORS={file_sectors}')
+    assemble('stage-repair-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SHARED_STAGE_REPAIR=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    compile_c('stage-repair-ui', 'core/shared_stage_repair.c', '-dRB_SHARED_STAGE_REPAIR=1')
+    stage_repair = link('stage-repair', ['stage-repair-start', 'runtime', 'stage-repair-ui', *objects,
+                                        'fat-image', 'backup-format', 'stage-repair-cache', 'stage-repair-writer'],
+                        seal_payload)
     products = [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']
-    for name, payload in (('t15', repair), ('fat-repair', fat_repair)):
+    for name, payload in (('t15', repair), ('fat-repair', fat_repair), ('stage-repair', stage_repair)):
         recovery_boot = assemble(name + '-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
                                  f'-DRB_RESCUE_BYTES={len(payload)}', f'-DRB_RESCUE_CRC={zlib.crc32(payload)}',
                                  f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')

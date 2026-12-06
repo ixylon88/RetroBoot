@@ -8,6 +8,9 @@ extern rb_bss_end, rb_file_end, _rb_rescue_runtime, _rb_rescue_run, _rb_putc
 %ifdef RB_RESCUE_T16
 extern _rb_t16_run
 %define RB_RESCUE_HISTORY_ENTRY _rb_t16_run
+%elifdef RB_SHARED_STAGE_REPAIR
+extern _rb_shared_stage_repair
+%define RB_RESCUE_HISTORY_ENTRY _rb_shared_stage_repair
 %elifdef RB_SHARED_FAT_REPAIR
 extern _rb_shared_fat_repair
 %define RB_RESCUE_HISTORY_ENTRY _rb_shared_fat_repair
@@ -266,6 +269,9 @@ failure db 'RB RESCUE STARTUP ERROR', 13, 10, 0
 %ifdef RB_RESCUE_T16
 restart_pass db 'RB T16 END', 13, 10, 0
 restart_blocked db 'RB T16 BLOCKED', 13, 10, 0
+%elifdef RB_SHARED_STAGE_REPAIR
+restart_pass db 'RB STAGE REPAIR END', 13, 10, 0
+restart_blocked db 'RB STAGE REPAIR BLOCKED', 13, 10, 0
 %elifdef RB_SHARED_FAT_REPAIR
 restart_pass db 'RB FAT REPAIR END', 13, 10, 0
 restart_blocked db 'RB FAT REPAIR BLOCKED', 13, 10, 0
