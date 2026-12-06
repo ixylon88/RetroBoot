@@ -6,10 +6,16 @@ from test_menu import screen_rows
 from test_osr2_hdd import writes
 
 
+def recovery_screen(q, path):
+    q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(path)})
+    return [line.rstrip() for line in screen_rows(path.read_bytes())]
+
+
 def boot_recovery(qemu, bios, work, disk, image, medium, ui, name, markers, *,
-                  answer=None, rows=(), addresses=(), at_confirm=None, serial=TARGET_SERIALS[0], **opts):
+                  answer=None, rows=(), addresses=(), at_confirm=None, menu_keys=(), at_menu=None,
+                  serial=TARGET_SERIALS[0], **opts):
     request = ui['DU_REQUEST']
-    keys = [(request, 'ret')]
+    keys = [(request, 'ret'), *menu_keys]
     if answer:
         keys.append((ui['SM_REPAIR_CONFIRM'], answer))
 
@@ -17,9 +23,11 @@ def boot_recovery(qemu, bios, work, disk, image, medium, ui, name, markers, *,
         if prompt == request:
             exchange(q, medium, False)
             return
-        vga = work / 'recovery-review.vga'
-        q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
-        observed = [line.rstrip() for line in screen_rows(vga.read_bytes())]
+        if prompt != ui['SM_REPAIR_CONFIRM']:
+            if at_menu:
+                at_menu(q)
+            return
+        observed = recovery_screen(q, work / 'recovery-review.vga')
         for line in (*rows, ui['SM_REPAIR_CONFIRM']):
             if line not in observed:
                 raise ValueError(f'{name}: missing review line {line!r}')

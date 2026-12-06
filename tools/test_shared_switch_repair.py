@@ -9,7 +9,7 @@ import zlib
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
 from rescue_text import load_catalog
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import boot_recovery, recovery_screen
 from test_dual_hdd import DATA, FAT1, SPC
 from test_install_media import boot
 from test_install_plan import TABLES
@@ -66,6 +66,31 @@ def review_rows(ui, current, proposed, action, index):
     return rows
 
 
+def all_hidden(view):
+    hidden = bytearray(view)
+    for entry in (446, 462, 478):
+        hidden[entry] = 0
+        hidden[entry + 4] |= 0x10
+    return bytes(hidden)
+
+
+def choose_profile(qemu, bios, work, disk, floppy, rescue, ui, name, markers, *, keys,
+                   eligible=(0, 1, 2), at_choice=None, **opts):
+    labels = ('D  MS-DOS 6.22 (P1)', 'W  Windows 95 OSR2 (P2)', '8  Windows 98 SE (P3)')
+
+    def check_menu(q):
+        screen = recovery_screen(q, work / 'profile-choice.vga')
+        displayed = [row for row in screen if row in labels]
+        if (displayed != [labels[i] for i in eligible] or ui['SM_SWITCH_HIDDEN'] not in screen
+                or ui['SM_SWITCH_CHOOSE'] not in screen or ui['SM_REPAIR_CONFIRM'] in screen):
+            raise ValueError(f'{name}: unexpected profile selection screen {screen}')
+        if at_choice:
+            at_choice(q)
+
+    boot_recovery(qemu, bios, work, disk, floppy, rescue, ui, 'Switch ' + name, markers,
+                  menu_keys=[(ui['SM_SWITCH_CHOOSE'], key) for key in keys], at_menu=check_menu, **opts)
+
+
 def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, reference):
     ui = load_catalog(lang) | ui
     prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
@@ -76,6 +101,9 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, refe
     def run(name, markers, **opts):
         medium = opts.pop('medium', rescue)
         boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'Switch ' + name, markers, **opts)
+
+    def choose(name, markers, **opts):
+        choose_profile(qemu, bios, work, disk, floppy, rescue, ui, name, markers, **opts)
 
     def cold(name, marker, addresses=(), **opts):
         boot(qemu, bios, work, 'Switch ' + name, disk, None, [marker], boot_order='c',
@@ -95,17 +123,22 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, refe
         check_disk(disk, reference, views[new])
         cold('complete after HDD readback failure', prompts[new])
 
+    hidden = all_hidden(views[0])
     outcomes = defaultdict(int)
     for number, (mixed, pairs) in enumerate(patterns.items(), 1):
         name = f'mixed MBR {number}'
         action, target = expected_profile(pairs)
         store(disk, 0, mixed)
         cold(name + ' blocks HDD', 'RB HDD MENU BLOCKED')
-        if action is None:
-            run(name + ' ambiguous', [ui['SM_SWITCH_AMBIGUOUS'], BLOCKED])
+        if mixed == hidden:
+            if action is not None:
+                raise ValueError('The original switch should be ambiguous on the reference disk')
+            choose(name + ' requires a new choice', [END], keys=['ret', yes, 'esc'])
             check_disk(disk, reference, mixed)
-            outcomes['blocked'] += 1
+            outcomes['manual choice'] += 1
             continue
+        if action is None:
+            raise ValueError('Unexpected ambiguous switch in the reference matrix')
         rows = review_rows(ui, mixed, views[target], action, target)
         run(name + ' repair', [PASS, END], answer=yes, rows=rows, addresses=[0])
         check_disk(disk, reference, views[target])
@@ -123,8 +156,47 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, refe
                 continue
             if partial not in patterns or expected_profile(patterns[partial])[1] not in (None, target):
                 raise ValueError('A partially applied repair can redirect to an unrelated profile')
-    if set(outcomes) != {'SM_SWITCH_FINISH', 'SM_SWITCH_ROLLBACK', 'blocked'}:
+    if set(outcomes) != {'SM_SWITCH_FINISH', 'SM_SWITCH_ROLLBACK', 'manual choice'}:
         raise ValueError(f'Missing switch outcome: {dict(outcomes)}')
+
+    for slot, view in enumerate(views):
+        store(disk, 0, hidden)
+        rows = review_rows(ui, hidden, view, 'SM_SWITCH_SELECTED', slot)
+        choose(f'P{slot+1} cancel review', [END], keys=[keys[slot]], answer='esc', rows=rows)
+        check_disk(disk, reference, hidden)
+        choose(f'P{slot+1} select and confirm', [PASS, END], keys=[keys[slot]], answer=yes, rows=rows, addresses=[0])
+        check_disk(disk, reference, view)
+        cold(f'new P{slot+1} default', prompts[slot])
+        run(f'new P{slot+1} intact', [ui['SM_SWITCH_INTACT'] + str(slot + 1), INTACT, END])
+
+        # Two edited bytes yield exactly three outcomes at all 513 power-cut boundaries.
+        entry = 446 + 16 * slot
+        partial = bytes(view[:entry + 1] + hidden[entry + 1:])
+        if {bytes(view[:i] + hidden[i:]) for i in range(SECTOR + 1)} != {hidden, partial, bytes(view)}:
+            raise ValueError('Activation changes bytes outside the selected flag and FAT type')
+        store(disk, 0, partial)
+        cold('interrupted activation blocks HDD', 'RB HDD MENU BLOCKED')
+        action = expected_profile(patterns[partial])[0] if partial in patterns else 'SM_SWITCH_RESUME'
+        rows = review_rows(ui, partial, view, action, slot)
+        run(f'complete partial P{slot+1} activation', [PASS, END], answer=yes, rows=rows, addresses=[0])
+        check_disk(disk, reference, view)
+
+    store(disk, 0, hidden)
+    rows = review_rows(ui, hidden, views[0], 'SM_SWITCH_SELECTED', 0)
+    choose('Enter cannot confirm new profile', [END], keys=['d'], answer='ret', rows=rows)
+    with sector_change(disk, 0, 0, views[1]) as change:
+        choose('MBR changed before choice', [BLOCKED], keys=['d'], at_choice=lambda q: change())
+    with sector_change(disk, FAT1, 2 * 96, b'\xf7\xff') as change:
+        choose('FAT changed after choice', [BLOCKED], keys=['d'], answer=yes, rows=rows, at_confirm=lambda q: change())
+    choose('replaced rescue before choice', [BLOCKED], keys=['d'], at_choice=lambda q: exchange(q, floppy, False))
+    run('all hidden on foreign disk', [BLOCKED], serial=TARGET_SERIALS[1])
+    unknown_hidden = bytearray(hidden)
+    for entry in (446, 462, 478):
+        unknown_hidden[entry + 4] &= ~0x10
+    with sector_change(disk, 0, 0, unknown_hidden) as change:
+        change()
+        run('inactive but all visible', [BLOCKED])
+    check_disk(disk, reference, hidden)
 
     mixed = next(m for m, pairs in patterns.items() if expected_profile(pairs)[1] == 1)
     action, target = expected_profile(patterns[mixed])
@@ -176,6 +248,18 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, refe
         run('protected disk identity', [ui['SM_SWITCH_PROTECTED'], BLOCKED])
         store(disk, 0, cleared)
         run('legitimate cleared P3 identity', [ui['SM_SWITCH_INTACT'] + '3', INTACT, END])
+
+        # Each choice must preserve the ID of the live MBR, including a native all-zero P3 ID.
+        for neutral, offered, rejected, compatible_slot, view in (
+                (hidden, (0, 1), '8', 1, views[1]),
+                (all_hidden(cleared), (2,), 'd', 2, cleared)):
+            store(disk, 0, neutral)
+            choose('protected choice rejected', [END], keys=[rejected, 'esc'], eligible=offered)
+            choice_rows = review_rows(ui, neutral, view, 'SM_SWITCH_SELECTED', compatible_slot)
+            choose('choice preserves disk ID', [PASS, END], keys=[keys[compatible_slot]], eligible=offered,
+                   answer=yes, rows=choice_rows, addresses=[0])
+            if sector(disk, 0) != view:
+                raise ValueError('Explicit choice changed a protected identity')
 
     store(disk, 0, mixed)
     run('repair readback failure', [BLOCKED], answer=yes, rows=rows, addresses=[0], read_faults=fault)

@@ -41,5 +41,9 @@
   "SM_SWITCH_PROTECTED": "Das vorgeschlagene Profil würde geschützte MBR-Bytes ändern.",
   "SM_SWITCH_GPT": "GPT-Kopf gefunden. Reparatur des Partitionswechsels gesperrt.",
   "SM_SWITCH_DONE": "MBR geprüft. Diskette auswerfen. Aktives Profil: P",
-  "SM_SWITCH_CHS": "Letzter Sektor im CHS-Modus nicht prüfbar. BIOS-LBA (EDD) verwenden."
+  "SM_SWITCH_CHS": "Letzter Sektor im CHS-Modus nicht prüfbar. BIOS-LBA (EDD) verwenden.",
+  "SM_SWITCH_HIDDEN": "Alle drei Systeme sind verborgen und inaktiv. Die frühere Wahl ist offen.",
+  "SM_SWITCH_CHOOSE": "Neues Startprofil mit der angezeigten Taste wählen. Esc beendet.",
+  "SM_SWITCH_SELECTED": "Neu gewähltes Startprofil zur Aktivierung: P",
+  "SM_SWITCH_RESUME": "Aktivflag gesetzt, Typ noch verborgen. Aktivierung abschließen für P"
 }
