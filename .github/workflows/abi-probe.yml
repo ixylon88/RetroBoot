@@ -260,6 +260,15 @@ jobs:
         run: |
           make rescue-test RB_LANGUAGE=en
           make rescue-test RB_LANGUAGE=de
+      - name: Diagnose FAT and configuration failures from both external T16 floppies
+        run: python3 tools/test_t16.py
+      - name: Upload the tested external T16 diagnosis
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-t16
+          path: build/t16/RetroBoot-T16.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Boot the FAT16 and FAT32 format preview from the shipped kit
         run: python3 tools/test_fat_format_plan.py
       - name: Upload the bilingual FAT format preview

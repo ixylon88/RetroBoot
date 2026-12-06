@@ -83,7 +83,8 @@ def package(work):
 def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None, extra_pos=(1, 0),
          serial=SERIALS[0], keys=(), readonly=True, phase_write=False, hdd_sectors=0,
          swap_at=None, before_key=None, secondary_readback=None, extra_serial=SERIALS[1], timeout=30,
-         floppy_writes=None, rom=None, progress=(), boot_order=None, guest_write_ranges=()):
+         floppy_writes=None, rom=None, progress=(), boot_order=None, guest_write_ranges=(),
+         read_faults=None):
     log, vga, trace = work / 'debug.log', work / 'vga.bin', work / 'block.trace'
     log.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
@@ -99,7 +100,8 @@ def boot(qemu, bios, work, name, disk, floppy, expected, *, cd=None, extra=None,
     for device, path, ident, pos in [('target', disk, serial, (0, 0)), ('backup', extra, extra_serial, extra_pos)]:
         if path:
             fmt = 'vdi' if path.suffix == '.vdi' else 'raw'
-            args += ['-drive', f'file={path},if=none,format={fmt},id={device},cache=writethrough',
+            source = f'blkdebug:{read_faults}:{path}' if read_faults and device == 'target' else path
+            args += ['-drive', f'file={source},if=none,format={fmt},id={device},cache=writethrough',
                      '-device', f'ide-hd,drive={device},bus=ide.{pos[0]},unit={pos[1]},model={MODEL},serial={ident},'
                                 f'lcyls={cyls},lheads={heads},lsecs={spt}']
     if floppy:
