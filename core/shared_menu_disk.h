@@ -30,6 +30,8 @@ static const char *read_sector(rb_u32 lba, rb_u8 *out)
 }
 
 #ifdef RB_T15
+enum { MBR_L2_POINTER = 436 }; /* little-endian LBA immediately after RBM1 */
+
 /* A complete native bootstrap or a torn prefix of this exact repair can
    be resumed. Bytes after the first difference must all match one source. */
 static int repair_prefix(const rb_u8 *native)
@@ -86,7 +88,10 @@ static const char *observe(rb_u16 *drive, int first, int check_loaders)
         return RB_RS_TM_CHANGED;
     }
 #ifdef RB_T15
-    if (!repair_prefix(external.mbr) && !repair_prefix(before)) {
+    /* The release code and marker can also survive with only the L2 pointer
+       damaged. Never use the live pointer as an address for a disk read. */
+    if (!equal(disk.live, hdd_code, MBR_L2_POINTER)
+            && !repair_prefix(external.mbr) && !repair_prefix(before)) {
         s->error_lba = 0;
         return RB_RS_HM_FOREIGN;
     }

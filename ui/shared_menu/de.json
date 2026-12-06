@@ -10,6 +10,8 @@
   "SM_REPAIR_TITLE": "RetroBoot - Startcode des Dreiermenüs wiederherstellen",
   "SM_REPAIR_TARGET": "Ziel am primären IDE-Master: ",
   "SM_REPAIR_SCOPE": "Reparatur an LBA 0: Bytes 0 bis 439 des RetroBoot-Startcodes.",
+  "SM_REPAIR_POINTER_SCOPE": "LBA 0: Nur die L2-Adresse in MBR-Bytes 436 bis 439 wird repariert.",
+  "SM_REPAIR_POINTER": "L2-Bootsektor (LBA), gelesen -> geprüft: ",
   "SM_REPAIR_TAIL": "Disk-ID und Partitionstabelle bleiben erhalten (Bytes 440 bis 511).",
   "SM_REPAIR_CONFIRM": "J bestätigt die Reparatur. Esc beendet.",
   "SM_REPAIR_INTACT": "Der geprüfte Startcode ist bereits vorhanden.",
