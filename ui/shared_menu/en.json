@@ -41,5 +41,9 @@
   "SM_SWITCH_PROTECTED": "The proposed profile would change protected MBR bytes.",
   "SM_SWITCH_GPT": "GPT header found. Partition switch repair blocked.",
   "SM_SWITCH_DONE": "MBR verified. Eject the floppy. Active profile: P",
-  "SM_SWITCH_CHS": "Cannot verify the last disk sector in CHS mode. Use BIOS LBA (EDD)."
+  "SM_SWITCH_CHS": "Cannot verify the last disk sector in CHS mode. Use BIOS LBA (EDD).",
+  "SM_SWITCH_HIDDEN": "All three systems are hidden and inactive. The previous choice is unknown.",
+  "SM_SWITCH_CHOOSE": "Choose a new boot profile with a listed key. Esc exits.",
+  "SM_SWITCH_SELECTED": "New boot profile selected for activation: P",
+  "SM_SWITCH_RESUME": "Active flag set, type still hidden. Complete activation of P"
 }
