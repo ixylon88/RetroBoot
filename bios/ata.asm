@@ -423,6 +423,8 @@ install_lbas:
 %include "shared_data_lbas.inc"
 %elifdef RB_WIN98_P3
 %include "win98_p3_lbas.inc"
+%elifdef RB_T15
+%include "t15_lbas.inc"
 %elifdef RB_MENU_MBR_ONLY
 dd 0
 %elifdef RB_THREE_INSTALL

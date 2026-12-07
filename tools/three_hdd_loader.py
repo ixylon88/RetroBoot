@@ -121,6 +121,6 @@ def build_three_hdd(dest, admin, volume, common, assemble, compile_c, link, seal
                 old = volume(bytes(size), stage_cluster=STAGE_CLUSTER, saved_sectors=3, archive_bytes=archive)
                 yield three_metadata(old, root, fat1, size, archive, length, cluster_bytes)
 
-    upgrade = build_shared_menu(dest, profile, stage, released_directories, fixed, shared,
+    upgrade = build_shared_menu(dest, profile, stage, released_directories, fixed, old[start], shared,
                                 assemble, compile_c, link, seal_payload, make_image)
     return [image, boot, dest / 'three-menu-install.bin', dest / 'three-menu-stage2.bin', *preparation, *upgrade]
