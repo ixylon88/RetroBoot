@@ -21,6 +21,22 @@ logical drives. [NT boot layout in the specification](docs/spec/RetroBoot_Phase1
 | Tested reference disk | MS-DOS 6.22 (P1), Windows 95 OSR2 (P2), Windows 98 SE (P3) | Shared FAT16 data (L1), hidden RetroBoot management volume (L2), shared FAT32 data (L3) |
 | Example with NT | Two DOS/Windows 9x installations and one NT startup partition | Separate volumes for the NT installations |
 
+## From the BIOS to the three-system menu
+
+**BIOS → MBR → L2 VBR → `RBBOOT.SYS` → `RBSTG2.BIN` (menu) → selected system’s VBR → DOS or Windows.**
+
+The BIOS starts the **Master Boot Record (MBR)** in the disk’s first sector. The
+MBR contains the partition table and loads the **Volume Boot Record (VBR)** of
+L2, the hidden RetroBoot volume. A VBR is the first sector of a volume. On
+this FAT layout it holds the filesystem parameters and a small loader.
+The L2 loader reads `RBBOOT.SYS`, which finds and verifies `RBSTG2.BIN`.
+That file displays the menu. Selecting D, W or 8 starts the boot sector of
+P1, P2 or P3 respectively, which starts the chosen operating system.
+
+The error name identifies the loader that reported the failure. An erased L2
+VBR can produce `RB MBR ERROR`. A readable L2 VBR that cannot load or verify
+`RBBOOT.SYS` can produce `RB VBR ERROR`. [German boot path](docs/T15.md#vom-bios-zum-dreiermenü) · [Recovery guide](docs/T15.md).
+
 ## Project status
 
 Until the first working preview, development PRs target `historical`.

@@ -150,8 +150,8 @@ static const char *layout(void)
     if (digest[0] != versions[v].low || digest[1] != versions[v].high) { return RB_RS_SM_LAYOUT; }
     for (i = 0; i < sizeof(fixed) / sizeof(fixed[0]); ++i) {
 #ifdef RB_T15
-        /* T15 compares the full L2 boot sector separately as a possible repair target. */
-        if (fixed[i].lba == T15_L2_LBA) { continue; }
+        /* T15 separately checks every byte of these possible repair targets. */
+        if (fixed[i].lba == T15_L2_LBA || (fixed[i].lba >= BOOT_FIRST && fixed[i].lba < BOOT_FIRST + BOOT_SECTORS)) { continue; }
 #endif
         if (read_sector(fixed[i].lba, live)) { return RB_RS_FP_IO; }
         if (rb_crc32(live, 512) != fixed[i].crc) { return RB_RS_SM_LAYOUT; }

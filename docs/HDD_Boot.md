@@ -29,6 +29,9 @@ Die Testdatei liegt fragmentiert, beginnend mit **20 → 300 → 40 → 500 → 
 die benötigte Kettenlänge wächst mit der Datei. Damit werden sowohl
 Fragmentierung als auch FAT-Einträge in unterschiedlichen Sektoren benutzt.
 
+Für die installierte Drei-System-Platte beschreibt die Kurzanleitung auch die Übergabe
+vom Menü an den Bootsektor von DOS oder Windows. [Vom BIOS zum Dreiermenü](T15.md#vom-bios-zum-dreiermenü)
+
 ## Bauen und starten
 
 Unter Linux x86_64 mit Python 3.12, GCC, Make und `qemu-system-x86`:
