@@ -18,7 +18,7 @@ RELEASES = ((33294, 3476621404, 2595442673), (33558, 2568982919, 3637141578))
 OLD_CLUSTER, NEW_CLUSTER = 64, 96
 
 
-def build_shared_menu(dest, profile, original, directories, fixed, l2_vbr, common,
+def build_shared_menu(dest, profile, original, directories, fixed, release, common,
                       assemble, compile_c, link, seal_payload, make_image):
     l1, admin, l3 = profile['logical']
     spc, spf = (admin['fat'][k] for k in ('sectors_per_cluster', 'sectors_per_fat'))
@@ -79,10 +79,15 @@ def build_shared_menu(dest, profile, original, directories, fixed, l2_vbr, commo
         return f'static const struct {{ {ctype}; }} {name}[] = {{\n' + ''.join(
             '    {' + ', '.join(map(str, row)) + '},\n' for row in values) + '};\n'
 
-    header = f'#define MENU_POOL {len(pool)}U\n#define MENU_SOURCE {source}U\n#define OLD_LBA {old_lba}UL\n'
+    def cache_header(blocks, bpb):
+        return (f'#define MENU_POOL {len(blocks)}U\n#define MENU_SOURCE {2880 - len(blocks)}U\n'
+                + array('menu_bpb', 'rb_u8', bpb)
+                + array('menu_crc', 'rb_u32', (f'{zlib.crc32(b)}UL' for b in blocks)))
+
+    header = '#ifdef RB_T15\n#include "t15_cache.h"\n#else\n' + cache_header(pool, bpb) + '#endif\n'
+    header += f'#define OLD_LBA {old_lba}UL\n'
     header += f'#define STAGE_FAT_START {2 * NEW_CLUSTER}U\n#define STAGE_FAT_END {2 * (NEW_CLUSTER + nsectors // spc)}U\n'
     header += f'#define STAGE_FILE_BYTES {len(stage)}U\n#define STAGE_FILE_SECTORS {file_sectors}U\n'
-    header += array('menu_bpb', 'rb_u8', bpb) + array('menu_crc', 'rb_u32', (f'{zlib.crc32(b)}UL' for b in pool))
     header += array('chunks', 'rb_u8', chunks) + array('lbas', 'rb_u32', (f'{n}UL' for n in lbas))
     header += rows('rb_u8 version, root, new_root, fat, new_fat', 'variants', variants)
     header += rows('rb_u16 count; rb_u32 low, high', 'versions',
@@ -106,13 +111,33 @@ def build_shared_menu(dest, profile, original, directories, fixed, l2_vbr, commo
     image = dest / 'shared-menu.img'
     image.write_bytes(make_image(boot.read_bytes(), program, control=(bpb, pool)))
 
-    # T15 has exactly two write destinations: the MBR and the enrolled L2 VBR.
+    # Bind the writer's extent to both the sealed VBR and the installed directory entry.
     l2_lba = admin['start_lba']
-    if len(l2_vbr) != SECTOR or (l2_lba, zlib.crc32(l2_vbr)) not in fixed:
-        raise ValueError('T15 boot sector does not match the installed release')
-    (dest / 't15_vbr.h').write_text(f'#define T15_L2_LBA {l2_lba}UL\n'
+    l2_vbr, boot_entry = release[l2_lba], release[root][:32]
+    first, boot_count = struct.unpack_from('<IH', l2_vbr, 66)
+    cluster, boot_bytes = struct.unpack_from('<HI', boot_entry, 26)
+    if (len(l2_vbr) != SECTOR or (l2_lba, zlib.crc32(l2_vbr)) not in fixed
+            or first != data or boot_entry[:11] != b'RBBOOT  SYS' or cluster != 2
+            or not 1 <= boot_count <= 16 or boot_bytes != boot_count * SECTOR):
+        raise ValueError('Unrecognized T15 bootstrap extent')
+    boot_lbas = list(range(first, first + boot_count))
+    boot_blocks = [release.get(lba, bytes(SECTOR)) for lba in boot_lbas]
+    bootstrap = b''.join(boot_blocks)
+    if (bootstrap[2:6] != b'RBB1' or struct.unpack_from('<H', bootstrap, 6)[0] != boot_bytes
+            or sum(struct.unpack(f'<{boot_bytes // 2}H', bootstrap)) & 0xffff):
+        raise ValueError('Invalid released RBBOOT.SYS')
+    # Only T15 carries the bootstrap sectors. The following free cache slots hold
+    # their byte-exact snapshots and the reviewed L2 VBR across confirmation.
+    t15_pool = pool + boot_blocks
+    if len(t15_pool) + boot_count + 1 > 128:
+        raise ValueError('T15 bootstrap and review exceed the floppy cache')
+    t15_source = 2880 - len(t15_pool)
+    t15_bpb = control_bpb(b'RBSMENU1', t15_source)
+    (dest / 't15_cache.h').write_text(cache_header(t15_pool, t15_bpb), encoding='ascii')
+    (dest / 't15_vbr.h').write_text(f'#define T15_L2_LBA {l2_lba}UL\n#define BOOT_FIRST {first}UL\n'
+                                    f'#define BOOT_SECTORS {boot_count}U\n#define BOOT_SLOT {len(pool)}U\n'
                                     + array('t15_vbr', 'rb_u8', l2_vbr), encoding='ascii')
-    (dest / 't15_lbas.inc').write_text(f'dd 0, {l2_lba}\n', encoding='ascii')
+    (dest / 't15_lbas.inc').write_text('dd ' + ', '.join(map(str, [0, l2_lba, *boot_lbas])) + '\n', encoding='ascii')
     assemble('t15-start', 'core/rescue_start.asm', '-DRB_RESCUE_T15=1')
     assemble('t15-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_T15=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
@@ -143,10 +168,11 @@ def build_shared_menu(dest, profile, original, directories, fixed, l2_vbr, commo
     products = [image, boot, dest / 'shared-menu.bin', dest / 'shared-menu-stage2.bin']
     for name, payload in (('t15', repair), ('fat-repair', fat_repair), ('stage-repair', stage_repair),
                           ('switch-repair', switch_repair)):
+        media_bpb, blocks = (t15_bpb, t15_pool) if name == 't15' else (bpb, pool)
         recovery_boot = assemble(name + '-boot', 'boot/rescue.asm', '-DRB_SHARED_MENU_INSTALL=1',
                                  f'-DRB_RESCUE_BYTES={len(payload)}', f'-DRB_RESCUE_CRC={zlib.crc32(payload)}',
-                                 f'-DRB_HDD_INSTALL_SECTORS={source}', fmt='bin')
+                                 f'-DRB_HDD_INSTALL_SECTORS={2880 - len(blocks)}', fmt='bin')
         recovery_image = dest / (name + '.img')
-        recovery_image.write_bytes(make_image(recovery_boot.read_bytes(), payload, control=(bpb, pool)))
+        recovery_image.write_bytes(make_image(recovery_boot.read_bytes(), payload, control=(media_bpb, blocks)))
         products.extend((recovery_image, recovery_boot, dest / (name + '.bin')))
     return products

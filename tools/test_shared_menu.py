@@ -28,6 +28,7 @@ from test_shared_fat_repair import qualify as qualify_fat_repair
 from test_shared_stage_repair import qualify as qualify_stage_repair
 from test_shared_switch_repair import qualify as qualify_switch_repair
 from test_three_hdd import STAGE
+from test_t15_bootstrap import qualify as qualify_t15_bootstrap
 from test_t15_repair import qualify as qualify_t15
 from test_t15_vbr import qualify as qualify_t15_vbr
 from t14 import PROFILE, capture
@@ -130,6 +131,8 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
     qualify_t15(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang)
     compare(expected)
     qualify_t15_vbr(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang, expected)
+    compare(expected)
+    qualify_t15_bootstrap(qemu, bios, work, disk, views, repair_floppy, rescue, ui, lang, expected)
     compare(expected)
     qualify_fat_repair(qemu, bios, work, disk, views, fat_floppy, rescue, ui, lang)
     compare(expected)
