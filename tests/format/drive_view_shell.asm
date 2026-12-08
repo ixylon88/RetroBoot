@@ -21,6 +21,18 @@ org 100h
     call print
     mov ah, 08h
     int 21h
+    cmp al, 'g'
+    jb .argument
+    cmp al, 'k'
+    ja .argument
+    mov [mode], al                 ; g/h/i: relative D:/E: on P1/P2/P3
+    call hook21                    ; j/k: wrong or unavailable volume serial on P1
+    mov al, [mode]
+    sub al, 'g' - '1'
+    cmp al, '3'
+    jbe .argument
+    mov al, '1'
+.argument:
     mov [arg], al
     cmp al, '1'
     jb .legacy
@@ -50,13 +62,7 @@ org 100h
 .install21:
     mov [mode], al
     mov byte [arg], 'd'
-    mov ax, 3521h
-    int 21h
-    mov [old21], bx
-    mov [old21+2], es
-    mov dx, driver
-    mov ax, 2521h
-    int 21h
+    call hook21
     jmp short .run
 .optical:
     mov byte [arg], 'w'
@@ -97,6 +103,16 @@ finish:
     jmp short .stop
 
 ; Retain the real DOS/MSCDEX vectors for all requests outside the model.
+hook21:
+    mov ax, 3521h
+    int 21h
+    mov [old21], bx
+    mov [old21+2], es
+    mov dx, driver
+    mov ax, 2521h
+    int 21h
+    ret
+
 driver:
     cmp byte [cs:mode], 'l'
     jne .unknown
@@ -106,6 +122,8 @@ driver:
     jne .chain
     jmp short .unsupported
 .unknown:
+    cmp byte [cs:mode], 'u'
+    jne .relative
     cmp bl, 4
     jne .chain
     cmp ax, 4409h
@@ -121,6 +139,7 @@ driver:
     iret
 .local:
     xor dx, dx
+.success:
     push bp
     mov bp, sp
     and word [ss:bp+6], -2
@@ -128,6 +147,46 @@ driver:
     iret
 .chain:
     jmp far [cs:old21]
+.relative:
+    cmp bl, 4
+    jb .chain
+    cmp bl, 5
+    ja .chain
+    cmp ax, 6900h
+    je .serial
+    cmp ax, 440dh
+    jne .chain
+    cmp cx, 4860h
+    je .parameters
+    cmp cx, 0860h
+    jne .chain
+.parameters:
+    push bx
+    push dx
+    pushf
+    call far [cs:old21]
+    pop bx                         ; caller's device parameter block
+    jc .return_error
+    mov dword [bx+7+17], 63        ; start relative to this logical volume's EBR
+    pop bx
+    jmp .success
+.return_error:
+    pop bx
+    push bp
+    mov bp, sp
+    or word [ss:bp+6], 1
+    pop bp
+    iret
+.serial:
+    cmp byte [cs:mode], 'k'
+    je .unsupported
+    cmp byte [cs:mode], 'j'
+    jne .chain
+    push bx
+    mov bx, dx
+    mov dword [bx+2], 0x12345678
+    pop bx
+    jmp .success
 mscdex:
     cmp ax, 150bh
     jne .chain

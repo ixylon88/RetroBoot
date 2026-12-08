@@ -26,7 +26,7 @@ from test_osr2_hdd import sector, store, writes
 from test_shared_data import L1, L1_LENGTH, L3, expected_sectors
 from test_shared_fat_repair import qualify as qualify_fat_repair
 from test_shared_stage_repair import qualify as qualify_stage_repair
-from test_shared_switch_repair import qualify as qualify_switch_repair
+from test_shared_switch_repair import qualify as qualify_switch_repair, qualify_recovered_files
 from test_three_hdd import STAGE
 from test_t15_bootstrap import qualify as qualify_t15_bootstrap
 from test_t15_repair import qualify as qualify_t15
@@ -141,8 +141,8 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
     qualify_switch_repair(qemu, bios, work, disk, views, switch_floppy, rescue, ui, lang, build, expected)
     compare(expected)
 
-    def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe):
-        keys = [(prompts[previous - 1], ('d', 'w', '8')[selected - 1]), ('RB VIEW TEST SHELL', argument)]
+    def guest(name, previous, selected, argument, code, screen_lines, *, ranges=(), floppy=probe, menu_key=None):
+        keys = [(prompts[previous - 1], menu_key or ('d', 'w', '8')[selected - 1]), ('RB VIEW TEST SHELL', argument)]
         boot(qemu, bios, work, name, disk, floppy, ['RB VIEW TEST END'], keys=keys, boot_order='c',
              serial=TARGET_SERIALS[0], hdd_sectors=int(previous != selected), guest_write_ranges=ranges)
         log = (work / 'debug.log').read_text(encoding='cp437').splitlines()
@@ -155,12 +155,15 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
         if sector(disk, 0) != views[selected - 1]:
             raise ValueError('Wrong primary MBR following selection')
 
-    for previous, selected in ((3, 1), (1, 2), (2, 3)):
+    def shared_rows(selected):
         rows = [f'C: P{selected} (FAT{16 if selected == 1 else 32})', 'D: L1 (FAT16)',
                 f'RB DRIVE SHARED P{selected} PASS']
         if selected != 1:
             rows.append('E: L3 (FAT32)')
-        guest('shared view', previous, selected, str(selected + 3), 0, rows)
+        return rows
+
+    for previous, selected in ((3, 1), (1, 2), (2, 3)):
+        guest('shared view', previous, selected, str(selected + 3), 0, shared_rows(selected))
         guest('strict hidden view rejects exposed shares', selected, selected, ('d', 'w', '8')[selected - 1],
               1, ['RB DRIVE FAIL'])
     guest('missing DOS witness', 3, 3, '3', 1, ['RB SHARE FILE FAIL'])
@@ -173,6 +176,19 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
           ranges=((L3.start, L3.start + L3.length),))
     guest('95 repeat only reads', 2, 2, '2', 0, ['RB SHARE FILE P2 PASS'])
     guest('98 reads both after cold boot', 2, 3, '3', 0, ['RB SHARE FILE P3 PASS'])
+
+    for old, slot, relative in ((3, 1, 'g'), (1, 2, 'h'), (2, 3, 'i')):
+        guest('EBR-relative mounted volumes', old, slot, relative, 0,
+              shared_rows(slot) + [f'RB SHARE FILE P{slot} PASS'])
+    for old, fault in ((3, 'j'), (1, 'k')):
+        guest('EBR-relative volume with unverified serial', old, 1, fault, 2, ['RB DRIVE UNVERIFIED'])
+    guest('return to P3 before recovery', 1, 3, '6', 0, shared_rows(3))
+
+    def read_recovered_files(slot):
+        guest(f'Enter boots repaired P{slot}', slot, slot, str(slot), 0,
+              shared_rows(slot) + [f'RB SHARE FILE P{slot} PASS'], menu_key='ret')
+
+    qualify_recovered_files(qemu, bios, work, disk, views, switch_floppy, rescue, ui, lang, read_recovered_files)
     with sector_change(disk, L1 + 1 + 2 * 255 + 32, 0, b'!') as inject:
         inject()
         guest('existing different file is preserved', 3, 1, '1', 1, ['RB SHARE FILE FAIL'])

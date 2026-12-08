@@ -312,7 +312,11 @@ inspect_drive:
 .identify:
     call volume_number
     test al, al
+    jnz .known
+    call relative_share
+    test al, al
     jz .unknown
+.known:
     push ax
     call show_volume
     pop bx
@@ -381,6 +385,42 @@ parameters:
     movzx bx, byte [drive]
     mov ax, 440dh
     int 21h
+    ret
+
+; Some DOS drivers report sectors relative to the EBR for a logical volume.
+; Both shares have the same relative start. Require its exact sector count
+; and the formatter's volume serial before checking the full mounted geometry.
+relative_share:
+    mov si, relative_shares
+.next:
+    mov di, [si]                   ; absolute reference extent
+    mov eax, [bpb+17]
+    cmp eax, [si+2]                ; offset from this volume's EBR
+    jne .advance
+    mov eax, [bpb+21]              ; both shared volumes use the long count
+    cmp eax, [di+4]
+    jne .advance
+    push si
+    push di
+    movzx bx, byte [drive]
+    mov dx, media_id
+    mov ax, 6900h                  ; DOS get volume serial number, level zero
+    int 21h
+    pop di
+    pop si
+    jc .unknown
+    mov eax, [media_id+2]
+    cmp eax, [si+6]
+    jne .unknown
+    mov eax, [di]
+    mov [bpb+17], eax              ; normalize only this in-memory BPB
+    jmp volume_number
+.advance:
+    add si, 10
+    cmp si, relative_shares_end
+    jb .next
+.unknown:
+    xor al, al
     ret
 
 ; Match the mounted BPB to the reference extents. Only installed P3 may
@@ -563,3 +603,4 @@ uncertain db 'RB DRIVE UNVERIFIED$'
 params times 7 db 0
 bpb times 96 db 0
 params_end:
+media_id times 25 db 0
