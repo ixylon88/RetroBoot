@@ -28,13 +28,35 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 **BIOS → MBR → L2 VBR → `RBBOOT.SYS` → `RBSTG2.BIN` (menu) → selected system’s VBR → DOS or Windows.**
 
-The BIOS starts the **Master Boot Record (MBR)** in the disk’s first sector. The
-MBR contains the partition table and loads the **Volume Boot Record (VBR)** of
-L2, the hidden RetroBoot volume. A VBR is the first sector of a volume. On
-this FAT layout it holds the filesystem parameters and a small loader.
+The solid arrow shows the address RetroBoot uses at boot. The dotted arrows
+show the partition entries DOS reads to find the logical drives.
+
+```mermaid
+flowchart LR
+    mbr["MBR"] -->|boot address| l2["L2 VBR (RetroBoot)"]
+    mbr -. P4 entry .-> e1["EBR 1"]
+    e1 -. next EBR .-> e2["EBR 2"]
+    e2 -. next EBR .-> e3["EBR 3"]
+    e1 -. 63 sectors .-> l1["L1 VBR (shared FAT16)"]
+    e2 -.-> l2
+    e3 -.-> l3["L3 VBR (shared FAT32)"]
+```
+
+The BIOS starts the **Master Boot Record (MBR)** in the disk’s first sector.
+The RetroBoot MBR contains the partition table and stores the start address
+of L2, the hidden RetroBoot volume. It uses that address to load L2’s
+**Volume Boot Record (VBR)** directly. A VBR is the first sector of a volume.
+On this FAT layout it holds the filesystem parameters and a small loader.
 The L2 loader reads `RBBOOT.SYS`, which finds and verifies `RBSTG2.BIN`.
 That file displays the menu. Selecting D, W or 8 starts the boot sector of
 P1, P2 or P3 respectively, which starts the chosen operating system.
+
+The first **Extended Boot Record (EBR)** sits at the start of P4. DOS follows
+the chain of EBRs to find the logical drives. Each EBR’s first entry gives
+one volume’s start relative to that EBR and its length in sectors. A second
+entry can point to the next EBR. On the reference disk, L1’s EBR is
+at sector 10,474,380. Its first entry points 63 sectors ahead to L1’s VBR at
+10,474,443, where `D:` begins when shared drives are enabled.
 
 The error name identifies the loader that reported the failure. An erased L2
 VBR can produce `RB MBR ERROR`. A readable L2 VBR that cannot load or verify
