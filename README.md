@@ -28,6 +28,20 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 **BIOS → MBR → L2 VBR → `RBBOOT.SYS` → `RBSTG2.BIN` (menu) → selected system’s VBR → DOS or Windows.**
 
+The solid arrow shows the address RetroBoot uses at boot. The dotted arrows
+show the partition entries DOS reads to find the logical drives.
+
+```mermaid
+flowchart LR
+    mbr["MBR"] -->|boot address| l2["L2 VBR (RetroBoot)"]
+    mbr -. P4 entry .-> e1["EBR 1"]
+    e1 -. next EBR .-> e2["EBR 2"]
+    e2 -. next EBR .-> e3["EBR 3"]
+    e1 -. 63 sectors .-> l1["L1 VBR (shared FAT16)"]
+    e2 -.-> l2
+    e3 -.-> l3["L3 VBR (shared FAT32)"]
+```
+
 The BIOS starts the **Master Boot Record (MBR)** in the disk’s first sector.
 The RetroBoot MBR contains the partition table and stores the start address
 of L2, the hidden RetroBoot volume. It uses that address to load L2’s
