@@ -91,6 +91,34 @@ def choose_profile(qemu, bios, work, disk, floppy, rescue, ui, name, markers, *,
                   menu_keys=[(ui['SM_SWITCH_CHOOSE'], key) for key in keys], at_menu=check_menu, **opts)
 
 
+def qualify_recovered_files(qemu, bios, work, disk, views, floppy, rescue, ui, lang, read_files):
+    """Recover on populated shared volumes, then boot the repaired default and read both witnesses where visible."""
+    ui = load_catalog(lang) | ui
+    reference = work / 'before-file-recovery.raw'
+    subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'raw', disk, reference], check=True)
+    for old, new, cut, target, action in (
+            (3, 1, 447, 1, 'SM_SWITCH_FINISH'),
+            (1, 2, 447, 1, 'SM_SWITCH_ROLLBACK'),
+            (1, 2, 451, 2, 'SM_SWITCH_SELECTED'),
+            (2, 3, 463, 3, 'SM_SWITCH_FINISH')):
+        if sector(disk, 0) != views[old - 1]:
+            raise ValueError(f'Expected P{old} before interrupting the switch to P{new}')
+        mixed = views[new - 1][:cut] + views[old - 1][cut:]
+        final = views[target - 1]
+        store(disk, 0, mixed)
+        name = f'P{old} to P{new} after {cut} bytes, recover P{target}'
+        options = dict(rows=review_rows(ui, mixed, final, action, target - 1),
+                       answer='j' if lang == 'de' else 'y', addresses=[0])
+        if action == 'SM_SWITCH_SELECTED':
+            choose_profile(qemu, bios, work, disk, floppy, rescue, ui, name, [PASS, END],
+                           keys=[('d', 'w', '8')[target - 1]], **options)
+        else:
+            boot_recovery(qemu, bios, work, disk, floppy, rescue, ui, name, [PASS, END], **options)
+        read_files(target)
+        check_disk(disk, reference, final)
+        print(f'{lang} {name}: default boot and existing shared files PASS', flush=True)
+
+
 def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, reference):
     ui = load_catalog(lang) | ui
     prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]

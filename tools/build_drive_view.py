@@ -7,6 +7,7 @@ import tempfile
 
 from build_dos_guest import boot_floppy
 from build_hdd import ROOT
+from install_reference import DISK_ID
 from retroboot_layout import load_plan, validate_plan
 from setup_toolchain import LOCK, TOOLCHAIN, sha256
 from test_fat_format_plan import LANGUAGES
@@ -41,10 +42,15 @@ def package(work):
         raise ValueError('Unsupported reference layout')
     table = ['extents:']
     for v in volumes:
-        table.extend([f"dd {v['start_lba']}, {v['sectors']}", f"db {v['fat']['bits']}"])
+        table.extend([f"extent_{v['id']}:", f"dd {v['start_lba']}, {v['sectors']}", f"db {v['fat']['bits']}"])
     table += ['extents_end:', 'volume_names dw ' + ','.join('name_' + v['id'] for v in volumes)]
     for v in volumes:
         table.append(f"name_{v['id']} db \"{v['id']} (FAT{v['fat']['bits']})$\"")
+    table.append('relative_shares:')
+    for v in plan['logical']:
+        if v['role'] == 'shared':
+            table.extend([f"dw extent_{v['id']}", f"dd {v['start_lba'] - v['ebr_lba']}, {DISK_ID ^ v['start_lba']}"])
+    table.append('relative_shares_end:')
     # A data floppy with a valid FAT12 BPB. If accidentally started, return
     # to the BIOS boot sequence. No guest kernel is distributed with the kit.
     sector = bytearray(512)

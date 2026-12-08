@@ -21,6 +21,9 @@ logical drives. [NT boot layout in the specification](docs/spec/RetroBoot_Phase1
 | Tested reference disk | MS-DOS 6.22 (P1), Windows 95 OSR2 (P2), Windows 98 SE (P3) | Shared FAT16 data (L1), hidden RetroBoot management volume (L2), shared FAT32 data (L3) |
 | Example with NT | Two DOS/Windows 9x installations and one NT startup partition | Separate volumes for the NT installations |
 
+The [support matrix](docs/Baseline.md) lists the operating systems, drive letters
+and recovery paths verified on the reference disk, along with the remaining installation tests.
+
 ## From the BIOS to the three-system menu
 
 **BIOS → MBR → L2 VBR → `RBBOOT.SYS` → `RBSTG2.BIN` (menu) → selected system’s VBR → DOS or Windows.**

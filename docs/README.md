@@ -5,6 +5,7 @@
 | Dokument | Bedeutung |
 | --- | --- |
 | [Getting started](GettingStarted.md) | Beginner guide: correct build, image, screen and key; VirtualBox demo check |
+| [Support matrix](Baseline.md) | Verified systems, drive letters and recovery on the 8 GB reference disk; open installation and compatibility tests |
 | [Technische Spezifikation v0.2](spec/RetroBoot_Phase1_Technische_Spezifikation_v0.2.md) | Maßgebliche Architektur und Abnahmekriterien |
 | [Entwicklung](Entwicklung.md) | Ausführbare Befehle, aktueller Nachweisstand und nächste Schritte |
 | [BIOS-/ABI-Probe](ABI_Probe.md) | Werkzeugfixierung, Speichervertrag, Build und Emulatornachweise |
