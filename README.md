@@ -87,9 +87,10 @@ C/assembly test floppy remains available. F5 now validates stored start-profile
 records against the actual disk layout. F6 compares independent installation
 records with the current target VBR. F7 previews current and intended primary
 partition types and active flags. F10 audits allocation of the eight current
-management files, both FAT copies and unowned allocated clusters. Installation
-from original media remains on the roadmap. An independent test VBR now
-checks the real-mode transition in an explicitly selected test image.
+management files, both FAT copies and unowned allocated clusters. An independent
+test VBR checks the real-mode transition in an explicitly selected test image.
+The sequential DOS 6.22, Windows 95 C and Windows 98 SE setups passed the
+[T12 isolation checks](docs/T12.md#dos-first-installation-on-the-reference-disk).
 
 ## Documentation
 

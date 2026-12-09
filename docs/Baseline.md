@@ -17,6 +17,7 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 
 | Operation | Evidence on this layout |
 | --- | --- |
+| Install DOS, Windows 95 C and Windows 98 SE in sequence (T12) | All three cold-booted from the HDD. All six full-partition comparisons for the two foreign primaries passed. [DOS-first measurements](T12.md#dos-first-installation-on-the-reference-disk) |
 | Write to each system drive (T14) | Each installed guest wrote to its own C:. SHA-256 over each of the two inactive partitions matched before and after every write. [Installed guest report](https://github.com/ixylon88/RetroBoot/pull/115) |
 | Restore the installed boot path (T15) | A confirmed external repair restored overwritten MBR boot code, the L2 pointer, the L2 VBR or `RBBOOT.SYS`. Cold boots reached the DOS prompt and both Windows desktops. [T15 recovery guide](T15.md) |
 | Diagnose management files and start external media (T16/T17) | The floppy identified healthy and damaged FAT/Stage 2 paths. Separate floppy and ISO boots reached diagnosis with the HDD disconnected or its MBR damaged. [Recovery evidence](https://github.com/ixylon88/RetroBoot/issues/52) |
@@ -24,10 +25,6 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 
 ## Remaining qualification
 
-- **Original installations (T12).** The three systems boot from the installed
-  disk. A complete sequential installation from original media with before-
-  and after-installation checks of the other system volumes is still open.
-  [T12 procedure](T12.md) · [Baseline acceptance](https://github.com/ixylon88/RetroBoot/issues/53)
 - **Emulation and hardware.** The installed-disk isolation and recovery tests
   used QEMU 8.2.2, SeaBIOS 1.16.3, 64 MiB and an emulated Pentium. Unpatched
   Windows 95 C reached the desktop with fixed instruction timing
