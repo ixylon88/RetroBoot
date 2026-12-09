@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import zipfile
 
+from disk_measure import RawDisk
 from build_dos_guest import boot_floppy, freedos, kernel_parts
 from build_drive_view import FLOPPY as PROBE, package as drive_kit
 from build_hdd import ROOT, SECTOR, directory_entry
@@ -228,25 +229,6 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
                 raise ValueError(f'T14 P{slot}: {current}')
             print(f'FreeDOS QEMU: RB T14 P{slot} PASS', flush=True)
             prior = current
-
-
-class RawDisk:
-    def __init__(self, stream):
-        self.stream = stream
-
-    def read(self, offset, count):
-        self.stream.seek(offset)
-        data = self.stream.read(count)
-        if len(data) != count:
-            raise ValueError('Short raw image read')
-        return data
-
-    def transfer(self, offset, count, consume):
-        while count:
-            data = self.read(offset, min(1024 * 1024, count))
-            consume(data)
-            offset += len(data)
-            count -= len(data)
 
 
 def run(qemu, bios):

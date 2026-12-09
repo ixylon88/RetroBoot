@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def package(destination):
     members = {'RetroBoot-T14.cmd': 'tools/RetroBoot-T14.cmd', 'Liesmich.md': 'docs/T14.md',
                'tools/t14.py': 'tools/t14.py', 'tools/virtualbox_host.py': 'tools/virtualbox_host.py',
+               'tools/disk_measure.py': 'tools/disk_measure.py',
                'profiles/rb-8g-chs255.json': 'profiles/rb-8g-chs255.json'}
     destination.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(destination, 'w') as archive:

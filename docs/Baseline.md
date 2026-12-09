@@ -27,7 +27,7 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 - **Original installations (T12).** The three systems boot from the installed
   disk. A complete sequential installation from original media with before-
   and after-installation checks of the other system volumes is still open.
-  [Baseline acceptance](https://github.com/ixylon88/RetroBoot/issues/53)
+  [T12 procedure](T12.md) · [Baseline acceptance](https://github.com/ixylon88/RetroBoot/issues/53)
 - **Emulation and hardware.** The installed-disk isolation and recovery tests
   used QEMU 8.2.2, SeaBIOS 1.16.3, 64 MiB and an emulated Pentium. Unpatched
   Windows 95 C reached the desktop with fixed instruction timing
