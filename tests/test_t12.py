@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -111,3 +112,12 @@ class T12Tests(unittest.TestCase):
         disk.data[120 * S] ^= 1         # P2 changed before DOS Setup was released.
         result = disk.sample(1, 'before', after)
         self.assertEqual((result['result'], result['changed_foreign']), ('FAIL', ['P2']))
+
+    def test_raw_file_changed_during_capture_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            raw = Path(temp) / 'disk.raw'
+            raw.write_bytes(bytes(S))
+            with self.assertRaisesRegex(ValueError, 'changed during measurement'):
+                with t12.offline_disk(SimpleNamespace(raw=raw), {'disk_bytes': S}):
+                    with raw.open('ab') as writer:
+                        writer.write(b'x')

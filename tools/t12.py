@@ -31,11 +31,14 @@ def offline_disk(args, plan):
                     'Expected a regular raw image with the reference disk size')
             identity = {'raw': str(path), 'device': initial.st_dev, 'inode': initial.st_ino}
             yield RawDisk(stream), identity, {}
-            final = path.stat()
-            require(os.path.samestat(initial, final) and
-                    (final.st_size, final.st_mtime_ns, final.st_ctime_ns) ==
+            # Reopen the path to detect replacements. Compare two handle queries
+            # so differences between stat(path) and fstat on Windows do not count.
+            with path.open('rb') as current:
+                final = os.fstat(current.fileno())
+            require(os.path.samestat(initial, final), 'Raw image was replaced during measurement')
+            require((final.st_size, final.st_mtime_ns, final.st_ctime_ns) ==
                     (initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns),
-                    'Raw image changed during measurement')
+                    'Raw image size or timestamp changed during measurement')
     else:
         executable = vboxmanage()
         machine = vm_attachment(executable, args.vm)
