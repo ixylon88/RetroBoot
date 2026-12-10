@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="616" viewBox="0 0 900 616"
+     role="img" aria-labelledby="title description" lang="en">
+  <title id="title">RetroBoot startup and logical drives on the 8 GB reference disk</title>
+  <desc id="description">
+    The BIOS starts the MBR. Its stored boot address leads directly to the hidden L2 boot
+    sector, which loads RBBOOT.SYS. That loader starts the RBSTG2.BIN menu. Keys D, W and
+    8 start the P1, P2 and P3 boot sectors for MS-DOS 6.22, Windows 95 OSR2 and Windows
+    98 SE respectively. Dotted arrows represent partition entries. The MBR's P4 entry
+    locates EBR 1, which links to EBR 2, which links to EBR 3. On this disk each EBR
+    describes a volume starting 63 sectors later. EBR 2 describes the same L2 boot sector
+    that the MBR starts. L1 provides shared FAT16 drive D: and L3 provides shared FAT32
+    drive E: under Windows when sharing is enabled.
+  </desc>
+  <defs>
+    <marker id="boot-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#244c82"/>
+    </marker>
+    <marker id="entry-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#16675f"/>
+    </marker>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; fill: #172d46; }
+      .title { font-size: 24px; font-weight: 700; }
+      .legend { font-size: 16px; }
+      .label { font-size: 18px; font-weight: 700; }
+      .detail, .note { font-size: 15px; }
+      .boot-label, .entry-label { font-size: 14px; font-weight: 600; }
+      .boot-label { fill: #244c82; }
+      .entry-label { fill: #155e57; }
+      .boot, .branch { fill: none; stroke: #244c82; stroke-width: 2.5; }
+      .boot { marker-end: url(#boot-arrow); }
+      .entry { fill: none; stroke: #16675f; stroke-width: 2.5; stroke-linecap: round;
+               stroke-dasharray: 1 5; marker-end: url(#entry-arrow); }
+      .code-box { fill: #edf3fb; stroke: #6b87ad; stroke-width: 1.5; }
+      .disk-box { fill: #ebf5f2; stroke: #6a9690; stroke-width: 1.5; }
+      .system-box { fill: #244c82; }
+      .system { fill: white; font-size: 17px; font-weight: 700; }
+      .file, .error { font-family: Consolas, "Liberation Mono", monospace; font-weight: 700; }
+      .error { font-size: 15px; }
+    </style>
+  </defs>
+
+  <rect width="900" height="616" fill="#fff"/>
+  <text x="24" y="33" class="title">RetroBoot on the 8 GB reference disk</text>
+  <g id="legend">
+    <path class="boot" d="M25 59 H64"/>
+    <text x="75" y="64" class="legend">Boot sequence</text>
+    <path class="entry" d="M236 59 H275"/>
+    <text x="286" y="64" class="legend">Partition entry used by DOS or Windows to find logical drives</text>
+  </g>
+
+  <g id="boot-connections">
+    <path id="bios-to-mbr" class="boot" d="M114 118 H183"/>
+    <text x="148" y="108" class="boot-label" text-anchor="middle">loads</text>
+    <path id="mbr-to-l2" class="boot" d="M290 148 V175"/>
+    <text x="302" y="168" class="boot-label">stored L2 address</text>
+    <path id="l2-to-bootstrap" class="boot" d="M290 247 V273"/>
+    <text x="302" y="266" class="boot-label">loads and checks</text>
+    <path id="bootstrap-to-menu" class="boot" d="M290 327 V357"/>
+    <text x="302" y="348" class="boot-label">finds and verifies</text>
+    <path class="branch" d="M290 410 V427 M150 427 H750"/>
+    <g class="boot-label">
+      <path id="menu-to-p1" class="boot" d="M150 427 V462"/>
+      <text x="163" y="450">Key D</text>
+      <path id="menu-to-p2" class="boot" d="M450 427 V462"/>
+      <text x="463" y="450">Key W</text>
+      <path id="menu-to-p3" class="boot" d="M750 427 V462"/>
+      <text x="763" y="450">Key 8</text>
+    </g>
+    <path id="p1-to-dos" class="boot" d="M150 494 V511"/>
+    <path id="p2-to-win95" class="boot" d="M450 494 V511"/>
+    <path id="p3-to-win98" class="boot" d="M750 494 V511"/>
+  </g>
+
+  <g id="partition-connections">
+    <path id="p4-to-ebr1" class="entry" d="M397 118 H499"/>
+    <text x="449" y="108" class="entry-label" text-anchor="middle">P4 entry</text>
+    <text x="449" y="137" class="entry-label" text-anchor="middle">(extended)</text>
+    <path id="ebr1-to-ebr2" class="entry" d="M565 148 V181"/>
+    <text x="577" y="170" class="entry-label">next EBR</text>
+    <path id="ebr2-to-ebr3" class="entry" d="M565 241 V271"/>
+    <text x="577" y="261" class="entry-label">next EBR</text>
+    <path id="ebr1-to-l1" class="entry" d="M630 118 H724"/>
+    <text x="677" y="108" class="entry-label" text-anchor="middle">+63 sectors</text>
+    <path id="ebr2-to-l2" class="entry" d="M500 211 H398"/>
+    <text x="449" y="201" class="entry-label" text-anchor="middle">+63 sectors</text>
+    <path id="ebr3-to-l3" class="entry" d="M630 301 H724"/>
+    <text x="677" y="291" class="entry-label" text-anchor="middle">+63 sectors</text>
+  </g>
+
+  <g id="startup" text-anchor="middle">
+    <g id="bios">
+      <rect class="code-box" x="24" y="97" width="90" height="42" rx="7"/>
+      <text class="label" x="69" y="124">BIOS</text>
+    </g>
+    <g id="mbr">
+      <rect class="code-box" x="184" y="88" width="213" height="60" rx="7"/>
+      <text class="label" x="290" y="113">RetroBoot MBR</text>
+      <text class="detail" x="290" y="135">Master boot record · LBA 0</text>
+    </g>
+    <g id="l2">
+      <rect class="code-box" x="184" y="176" width="213" height="71" rx="7"/>
+      <text class="label" x="290" y="198">L2 VBR</text>
+      <text class="detail" x="290" y="218">Hidden RetroBoot FAT16</text>
+      <text class="detail" x="290" y="237">LBA 11,518,668</text>
+    </g>
+    <g id="bootstrap">
+      <rect class="code-box" x="184" y="274" width="213" height="53" rx="7"/>
+      <text class="label file" x="290" y="296">RBBOOT.SYS</text>
+      <text class="detail" x="290" y="316">Bootstrap loader</text>
+    </g>
+    <g id="menu">
+      <rect class="code-box" x="184" y="358" width="213" height="52" rx="7"/>
+      <text class="label file" x="290" y="380">RBSTG2.BIN</text>
+      <text class="detail" x="290" y="400">Boot menu in the L2 root</text>
+    </g>
+  </g>
+
+  <g id="logical-drives" text-anchor="middle">
+    <g id="ebr1">
+      <rect class="disk-box" x="500" y="88" width="130" height="60" rx="7"/>
+      <text class="label" x="565" y="113">EBR 1</text>
+      <text class="detail" x="565" y="135">LBA 10,474,380</text>
+    </g>
+    <g id="ebr2">
+      <rect class="disk-box" x="500" y="182" width="130" height="59" rx="7"/>
+      <text class="label" x="565" y="206">EBR 2</text>
+      <text class="detail" x="565" y="228">LBA 11,518,605</text>
+    </g>
+    <g id="ebr3">
+      <rect class="disk-box" x="500" y="272" width="130" height="59" rx="7"/>
+      <text class="label" x="565" y="296">EBR 3</text>
+      <text class="detail" x="565" y="318">LBA 11,647,125</text>
+    </g>
+    <g id="l1">
+      <rect class="disk-box" x="725" y="82" width="153" height="72" rx="7"/>
+      <text class="label" x="801" y="105">L1 VBR · FAT16</text>
+      <text class="detail" x="801" y="125">D: when shared</text>
+      <text class="detail" x="801" y="145">LBA 10,474,443</text>
+    </g>
+    <g id="l3">
+      <rect class="disk-box" x="725" y="265" width="153" height="72" rx="7"/>
+      <text class="label" x="801" y="288">L3 VBR · FAT32</text>
+      <text class="detail" x="801" y="308">E: when shared</text>
+      <text class="detail" x="801" y="328">in Windows 95/98</text>
+    </g>
+  </g>
+
+  <g id="records" class="note">
+    <text x="658" y="207">EBR 2 describes the <tspan font-weight="700">same L2</tspan></text>
+    <text x="658" y="228"><tspan font-weight="700">boot sector</tspan> that the MBR starts.</text>
+    <text x="492" y="357"><tspan font-weight="700">VBR</tspan> · Volume boot record, the first sector of a volume.</text>
+    <text x="492" y="378"><tspan font-weight="700">EBR</tspan> · Extended boot record. Its first entry gives the</text>
+    <text x="492" y="397">volume offset from this EBR and its length in sectors.</text>
+    <text x="492" y="416">A next-EBR link is relative to the start of P4.</text>
+  </g>
+
+  <g id="boot-targets" text-anchor="middle">
+    <g id="p1">
+      <rect class="code-box" x="78" y="463" width="144" height="31" rx="6"/>
+      <text class="label" x="150" y="485">P1 VBR</text>
+    </g>
+    <g id="p2">
+      <rect class="code-box" x="378" y="463" width="144" height="31" rx="6"/>
+      <text class="label" x="450" y="485">P2 VBR</text>
+    </g>
+    <g id="p3">
+      <rect class="code-box" x="678" y="463" width="144" height="31" rx="6"/>
+      <text class="label" x="750" y="485">P3 VBR</text>
+    </g>
+    <g id="dos">
+      <rect class="system-box" x="47" y="512" width="206" height="34" rx="6"/>
+      <text class="system" x="150" y="535">MS-DOS 6.22</text>
+    </g>
+    <g id="win95">
+      <rect class="system-box" x="347" y="512" width="206" height="34" rx="6"/>
+      <text class="system" x="450" y="535">Windows 95 OSR2</text>
+    </g>
+    <g id="win98">
+      <rect class="system-box" x="647" y="512" width="206" height="34" rx="6"/>
+      <text class="system" x="750" y="535">Windows 98 SE</text>
+    </g>
+  </g>
+
+  <g id="boot-errors" class="note">
+    <path d="M24 561 H876" fill="none" stroke="#c3d0dc"/>
+    <text x="24" y="582" class="error">RB MBR ERROR</text>
+    <text x="162" y="582">The MBR can report an erased L2 boot sector.</text>
+    <text x="24" y="604" class="error">RB VBR ERROR</text>
+    <text x="162" y="604">The L2 boot sector can report a failure to load or verify RBBOOT.SYS.</text>
+  </g>
+</svg>
