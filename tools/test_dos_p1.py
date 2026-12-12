@@ -17,7 +17,7 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_fat_format_write import FAT16, FAT32, formatted_fat16
 from test_install_media import boot, write_kit
 from test_install_plan import TABLES
-from test_install_target import DISK, prepare, sector_change
+from test_install_target import CONTROL, DISK, DOS, handoff_media, prepare, sector_change
 from test_installed_boot import expected_record, fixture, io_sector
 from test_installed_mbr import DOS as P2, FLOPPY as RESCUE_MEMBER, HANDOFF, NATIVE, exchange
 from test_osr2_hdd import sector, store, writes
@@ -94,6 +94,54 @@ def dos_guest(work):
     return nasm, kernel, probe
 
 
+def after_dos(disk, active, original, ui, check, chs, handoff):
+    """Release P2 for setup, then return to the original DOS boot sector."""
+    choose = (ui['DU_ENROLLED'], 'w')
+    release = [choose, (ui['DU_P2_CONFIRM'], '2')]
+    undo = [choose, (ui['DU_P2_UNDO'], '1')]
+    ready = [ui['DU_P2_READY'], END]
+    restored = [ui['DU_READY'], END]
+    check('cancel P2 release', [ui['DU_P2_SCOPE'], END], [choose, (release[-1][0], 'esc')])
+    for name, lba, pos, value, reason in (
+            ('foreign bootstrap after DOS', 0, 100, bytes([active[100] ^ 1]), 'DU_FIRST_DISK'),
+            ('foreign EBR after DOS', TABLES[-1], 40, b'x', 'DU_FIRST_DISK'),
+            ('missing DOS shell', FAT16.root, 96, b'\xe5', 'DU_FILES'),
+            ('mismatched DOS FATs', FAT2, 4, bytes(2), 'DU_FILES')):
+        with sector_change(disk, lba, pos, value) as change:
+            change()
+            check(name, [ui[reason], BLOCKED], [choose])
+    for name, lba, pos, value, reason in (
+            ('kernel', P1_DATA, 500, bytes([sector(disk, P1_DATA)[500] ^ 1]), 'IP_CHANGED'),
+            ('MBR', 0, 0, original, 'IP_CHANGED'),
+            ('P2 backup VBR', FAT32.start + 6, 67, b'!', 'IT_FOREIGN')):
+        with sector_change(disk, lba, pos, value) as change:
+            check(name + ' changed before release', [ui[reason], BLOCKED], release, change=change)
+
+    check('release P2', ready, release, wanted=[0], rom=chs)
+    if sector(disk, 0) != original:
+        raise ValueError('Released P2 differs from the original setup MBR')
+    handoff()
+    with sector_change(disk, FAT32.root, 0, b'FILE') as change:
+        change()
+        check('stop after P2 setup has begun', [ui['IT_FOREIGN'], BLOCKED], [choose])
+    check('cancel return to P1', [ui['DU_P2_SCOPE'], END], [choose, (undo[-1][0], 'esc')])
+    check('restore P1', restored, undo, wanted=[0], rom=chs)
+    if sector(disk, 0) != active:
+        raise ValueError('Return to DOS changed the P1 MBR')
+
+    # A torn write can only finish in its original direction.
+    store(disk, 0, original[:451] + active[451:])
+    check('reject reversal to P1', [END], [choose, (release[-1][0], '1')])
+    check('finish interrupted P2 release', ready, release, wanted=[0], rom=chs)
+    if sector(disk, 0) != original:
+        raise ValueError('Interrupted P2 release was not completed')
+    store(disk, 0, active[:128] + original[128:])
+    check('reject reversal to P2', [END], [choose, (undo[-1][0], '2')])
+    check('finish interrupted return', restored, undo, wanted=[0], rom=chs)
+    if sector(disk, 0) != active:
+        raise ValueError('Interrupted return to DOS was not completed')
+
+
 def first_install(work, qemu, bios, selector, target, language, build, guest):
     """Use a fresh copy of the released setup disk, before any P2 enrolment."""
     nasm, kernel, probe = guest
@@ -109,7 +157,7 @@ def first_install(work, qemu, bios, selector, target, language, build, guest):
 
     def check(name, expected, keys=(choose,), *, wanted=(), change=None, **options):
         def before_key(q, prompt):
-            if change and prompt == confirm[0]:
+            if change and prompt == keys[-1][0]:
                 q.call('stop')
                 change()
                 q.call('cont')
@@ -165,6 +213,7 @@ def first_install(work, qemu, bios, selector, target, language, build, guest):
              serial=TARGET_SERIALS[0], rom=chs)
 
     cold_boot('pending setup', 'RB P1 ERR')
+    check('P2 requires installed DOS', [ui['DU_VOLUME'], BLOCKED], [(ui['DU_ENROLLED'], 'w')])
     dos_setup_fixture(work, disk, nasm, kernel)
     cold_boot('installed P1 from hard disk', P1)
     check('protect installed DOS', [ui['DU_OCCUPIED'], BLOCKED])
@@ -179,6 +228,19 @@ def first_install(work, qemu, bios, selector, target, language, build, guest):
             with sector_change(disk, lba, offset, data) as change:
                 change()
                 cold_boot(name, 'RB P1 ERR')
+
+    def handoff():
+        boot(qemu, bios, work, language + ' P2 drive check', disk, selector.parent / DOS,
+             [ui['IT_DOS_OK'], 'RB SETUP TARGET PASS'], serial=TARGET_SERIALS[0])
+        control = work / CONTROL
+        shutil.copyfile(selector.parent / CONTROL, control)
+        boot(qemu, bios, work, language + ' P2 handoff', disk, control,
+             [ui['IT_READY'], 'RB MEDIA HANDOFF ARMED', 'RB MEDIA END'],
+             serial=TARGET_SERIALS[0], keys=[(ui['IM_OFFER'], 'h'), (ui['IM_CONFIRM'], '2')],
+             readonly=False, phase_write=True, secondary_readback=[0x7f] * 8, timeout=120)
+
+    after_dos(disk, active, original, ui, check, chs, handoff)
+    cold_boot('DOS after P2 release and return', P1)
 
 
 def campaign(work, qemu, bios, selector, template, language, build, guest):
@@ -309,22 +371,28 @@ def campaign(work, qemu, bios, selector, template, language, build, guest):
         raise ValueError('The control floppies were modified')
 
 
+def package(work, controls, target):
+    members = handoff_media(work)
+    for lang, folder in LANGUAGES.items():
+        members[f'{folder}/{FLOPPY}'] = (controls[lang][0] / FLOPPY).read_bytes()
+    members[DISK] = target
+    members['README.md'] = (ROOT / 'docs/DosP1Setup.md').read_bytes()
+    return write_kit(work, KIT, members)
+
+
 def run(qemu, bios, rescue_kit, target_kit):
     out = ROOT / 'build/dos-p1'
     out.mkdir(exist_ok=True)
     controls = builds('dos-p1')
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         work = Path(temporary)
-        members = {f'{folder}/{FLOPPY}': (controls[lang][0] / FLOPPY).read_bytes()
-                   for lang, folder in LANGUAGES.items()}
         if target_kit:
             with zipfile.ZipFile(target_kit) as archive:
-                members[DISK] = archive.read(DISK)
+                target = archive.read(DISK)
         else:
-            target, _ = prepare(qemu, bios, work)
-            members[DISK] = target.read_bytes()
-        members['README.md'] = (ROOT / 'docs/DosP1Setup.md').read_bytes()
-        kit, shipped = write_kit(work, KIT, members)
+            published, _ = prepare(qemu, bios, work)
+            target = published.read_bytes()
+        kit, shipped = package(work, controls, target)
         for lang, folder in LANGUAGES.items():
             build = controls[lang][0]
             if rescue_kit:

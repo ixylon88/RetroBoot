@@ -149,16 +149,18 @@ const char *rb_dual_blank(rb_install_snapshot *s, rb_u32 first, rb_u32 count)
 }
 
 #ifdef RB_DOS_FIRST
-/* The setup VDI has a fixed pre-installation MBR. Only a leading part of
-   the switch to P1 may already have reached disk after a power loss. */
-static int setup_prefix(const rb_dual_disk *d)
+/* Only a leading part of one switch may have reached disk. A torn switch
+   must finish in its original direction before another switch is possible. */
+int rb_setup_prefix(const rb_dual_disk *d, int to_p2)
 {
+    const rb_u8 *after = to_p2 ? d->saved.mbr : d->dos;
+    const rb_u8 *before = to_p2 ? d->dos : d->saved.mbr;
     rb_u16 i = 0;
-    while (i < 512 && d->live[i] == d->dos[i]) { ++i; }
-    return equal(d->live + i, d->saved.mbr + i, 512 - i);
+    while (i < 512 && d->live[i] == after[i]) { ++i; }
+    return equal(d->live + i, before + i, 512 - i);
 }
 
-const char *rb_dos_first_observe(rb_dual_disk *d, const rb_u8 serial[20])
+const char *rb_dos_first_observe(rb_dual_disk *d, const rb_u8 serial[20], int after_dos)
 {
     static rb_install_tables original;
     rb_install_snapshot *s = &d->target.disk;
@@ -185,7 +187,9 @@ const char *rb_dos_first_observe(rb_dual_disk *d, const rb_u8 serial[20])
     observing = 0;
     if (error) { return d->error ? d->error : error; }
     s->error_lba = 0;
-    if (!d->captured || !setup_prefix(d)) { return RB_RS_DU_FIRST_DISK; }
+    if (!d->captured || (!rb_setup_prefix(d, 0) && !(after_dos && rb_setup_prefix(d, 1)))) {
+        return RB_RS_DU_FIRST_DISK;
+    }
     for (i = 1; i < RB_INSTALL_TABLES; ++i) {
         s->error_lba = rb_install_table_lba(i);
         if (!equal(s->tables[i], original[i], 512)) { return RB_RS_DU_FIRST_DISK; }

@@ -79,8 +79,8 @@ def prepare(qemu, bios, work):
     return published, expected
 
 
-def package(qemu, bios, work):
-    disk, expected = prepare(qemu, bios, work)
+def handoff_media(work):
+    """Build the same P2 drive probe and writable handoff floppy for both installation orders."""
     cache = ROOT / 'build/freedos-2046'
     freedos(cache)
     nasm, loader, kernel, members = kernel_parts(work, cache)
@@ -89,6 +89,12 @@ def package(qemu, bios, work):
         members[f'{folder}/{CONTROL}'] = (controls[lang][0] / 'install-target.img').read_bytes()
         members[f'{folder}/{DOS}'] = probe_floppy(work, nasm, loader, kernel, lang,
                                                    volume_serial=DISK_ID ^ FAT32.start)
+    return members
+
+
+def package(qemu, bios, work):
+    disk, expected = prepare(qemu, bios, work)
+    members = handoff_media(work)
     members[DISK] = disk.read_bytes()
     members['README.md'] = (ROOT / 'docs/InstallationTarget.md').read_bytes()
     kit, shipped = write_kit(work, KIT, members)
