@@ -39,6 +39,10 @@
 | [MS-DOS 6.22 auf P1 und Windows 95 OSR2 auf P2](DosP1Setup.md) | Beide Installationsreihenfolgen und Rückkehr zu DOS vor dem Windows-Setup |
 | [Festplattenmenü für DOS und Windows](DualHddMenu.md) | Bei jedem Festplattenstart MS-DOS auf P1 oder Windows 95 OSR2 auf P2 wählen |
 | [P3 für Windows 98 SE](Win98P3.md) | Das verborgene FAT32-Volume neben dem getesteten Dualboot vorbereiten und den Referenzzustand wiederherstellen |
+| [Windows 98 SE installieren](Win98Setup.md) | P3 als einziges Systemlaufwerk C: freigeben, die Zuordnung prüfen und das Original-Setup starten |
+| [T12 – Isolation während der Installation](T12.de.md) | Alle drei Systempartitionen vor und nach jedem Setup messen und die sechs Berichte vergleichen |
+| [Dreiermenü auf der Festplatte](ThreeHddMenu.md) | Den Windows-98-MBR sichern und die drei installierten Systeme über D, W und 8 starten |
+| [Laufwerkssicht prüfen](DriveView.md) | Im gestarteten DOS oder Windows mit RBVIEW prüfen, welche Partition als C: sichtbar ist |
 | [Installation-state records](InstallationState.md) | F6, independent identities, current-VBR checks and the prepared DOS boot block |
 | [Configuration records](Configuration.md) | F5-Diagnose, A/B-Auswahl und Profilformat; englische Anleitung |
 | [Test-VBR handoff](Handoff.md) | T07-Übergabevertrag, separates F4-Testimage und Nachweise; englische Anleitung |

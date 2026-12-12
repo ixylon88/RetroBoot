@@ -57,8 +57,12 @@ records with the current target VBR. F7 previews current and intended primary
 partition types and active flags. F10 audits allocation of the eight current
 management files, both FAT copies and unowned allocated clusters. An independent
 test VBR checks the real-mode transition in an explicitly selected test image.
-The sequential DOS 6.22, Windows 95 C and Windows 98 SE setups passed the
-[T12 isolation checks](docs/T12.md#dos-first-installation-on-the-reference-disk).
+
+MS-DOS 6.22, Windows 95 B OSR 2.1 and Windows 98 SE passed the
+[T12 installation isolation checks](docs/T12.md#windows-98-se-after-windows-95-b)
+on one 8 GB disk. Each installer left both other system partitions unchanged.
+The [earlier Windows 95 C run](docs/T12.md#dos-first-installation-on-the-reference-disk)
+has its own measurements.
 
 ## Documentation
 
