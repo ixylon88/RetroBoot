@@ -16,7 +16,7 @@ static rb_u8 records[2][RB_JOURNAL_BYTES];
 static struct {
     rb_ata_enrollment profile;
     rb_u32 lba[2][3];
-    rb_u16 dest;
+    rb_u16 dest, slot;
     /* The immutable Stage 1 prefix is verified on every acquisition. */
     rb_u8 approved_tail[512 - sizeof(stage1_code)];
 } shown;
@@ -195,17 +195,12 @@ static int inspect(rb_u16 drive, int step, recovery_preimage *before)
     rb_store_copy(current, done, 512);
     rb_journal_inspect(&result, records[0], records[1], 3, &ctx, approved);
     if (result.status || result.source != dest || result.observation != RB_TX_COMMITTED_NEW) { return BAD_JOURNAL; }
-    if (!sources.dos_slots || (result.record.changed & ~sources.dos_slots)
-            || (sources.profile_count > 1 && rb_dos_view_slot(approved, sources.dos_slots) == 4)) {
-        return BAD_TARGET;
-    }
+    /* Even a single configured system needs an unambiguous active, visible target. */
+    i = rb_dos_view_slot(approved, sources.dos_slots);
+    if (i == 4 || (result.record.changed & ~sources.dos_slots)) { return BAD_TARGET; }
+    if (step == SHOW) { shown.slot = i; }
+    if (shown.slot != i) { return CHANGED; }
     return recheck_live(state, live, scratch);
-}
-
-static void hex_digits(rb_u32 value, rb_u16 digits)
-{
-    static const char hex[] = "0123456789ABCDEF";
-    while (digits) { --digits; rb_putc(hex[(value >> (digits * 4)) & 15]); }
 }
 
 static void show_mbr(const rb_u8 *live)
@@ -240,13 +235,14 @@ static int write_checked(rb_u16 slot, rb_u16 index, const rb_u8 *before)
 
 static void show_plan(int state, const rb_u8 *live, rb_u16 dest)
 {
-    show_source(&shown.profile);
+    show_source(&shown.profile, live);
     if (state == NEED_DISCARD) {
         line(RB_RS_JR_UNFINISHED);
         show_sector(RB_RS_JR_SNAPSHOT, 1 - dest, NEW_SECTOR);
         line(RB_RS_JR_DISCARD);
         return;
     }
+    show_boot_profile(rb_store.witness.approved, shown.slot);
     if (state == NEED_PREPARE || state == NEED_MBR) {
         if (state == NEED_PREPARE) {
             line(RB_RS_JR_INCOMPLETE);

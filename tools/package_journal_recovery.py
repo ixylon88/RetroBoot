@@ -13,7 +13,7 @@ from journal_records import COMMITTED, EMPTY, PREPARED, encode, seal
 from mbr_boot import boot_fixture
 from package_mbr_recovery import LANGS
 from package_mbr_restore import (capture_and_publish, checked_build, compare_image, primary_write_check,
-                                 repair_kit, write_at)
+                                 repair_kit, source_rows, write_at)
 from prepare_mbr_target import WITNESS_START
 from rescue_match_fixtures import ADMIN, CHAINS, DATA, ROOT as ROOT_LBA
 from rescue_plan_fixtures import disk
@@ -77,8 +77,13 @@ def set_journal_pair(system, lbas, live, first, second):
     return sha256(system)
 
 
+def profile_rows(ui, mbr, slot):
+    start, length = struct.unpack_from('<II', mbr, 454 + (slot - 1) * 16)
+    return [ui['PR_PROFILE'] + str(slot), f"{ui['FP_VOLUME']} 0x{start:08X} - 0x{start + length - 1:08X}"]
+
+
 def run_boot(exe, bios, work, lang, start, system, carrier, name, outcome, lba, *, key=None,
-             slot='B', fmt='raw', serial=PRIMARY[2], writes=(), stored=0, swap=None, before_key=None,
+             slot='B', fmt='raw', source=None, serial=PRIMARY[2], writes=(), stored=0, swap=None, before_key=None,
              snapshot_lba=None, snapshot_checked=False, mbr_changes=(), mbr_checked=False,
              partial_mbr=False, prepare_lba=None, prepare_checked=False, discard=False, cut_on_source_error=False):
     ui = load_catalog(lang)
@@ -87,11 +92,18 @@ def run_boot(exe, bios, work, lang, start, system, carrier, name, outcome, lba, 
     lines = ['RB JOURNAL RECOVERY', ui['RESTORE_CHECK']]
     actions = []
     if key:
-        lines += [ui['D_SERIAL'] + ' ' + PRIMARY[2], ui['STORE_REV'] + '2']
+        if source is None:
+            size, extents = disk()
+            approved = extents[0]
+        else:
+            size, approved = source
+        lines += source_rows(ui, PRIMARY[2], size, approved)
     if key and discard:
         prompt = ui['JR_DISCARD']
         lines += [ui['JR_UNFINISHED'], ui['JR_SNAPSHOT'] + f' RBTXN.{slot}, LBA 0x{lba:08X}', prompt]
     elif key:
+        active, = [i + 1 for i in range(4) if approved[446 + i * 16] == 0x80]
+        lines += profile_rows(ui, approved, active)
         scope = 'JR_PREPARED' if mbr_changes else 'JR_SCOPE'
         if prepare_lba is not None:
             scope = 'JR_INCOMPLETE'

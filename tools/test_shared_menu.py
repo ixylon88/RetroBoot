@@ -14,6 +14,7 @@ from build_drive_view import FLOPPY as PROBE, package as drive_kit
 from build_hdd import ROOT, SECTOR, directory_entry
 from install_reference import TARGET_SERIALS
 from osr2_loader import dual_messages, menu_messages, shared_menu_messages, three_messages
+from rescue_text import load_catalog
 from setup_toolchain import download, sha256
 from test_drive_view import fixture
 from test_dual_hdd import DATA, FAT1, FAT2, ROOT_LBA, SPC
@@ -76,7 +77,8 @@ def campaign(work, qemu, bios, shipped, builds_by_lang, lang, p1_kernel, repair_
     new = migration(disk, (build / 'shared-menu-stage2.bin').read_bytes())
     reversed_lbas = list(reversed(new))
     image, probe = [shipped / LANGUAGES[lang] / f for f in (FLOPPY, PROBE)]
-    ui = shared_menu_messages(lang) | dual_messages(lang) | three_messages(lang) | menu_messages(lang)
+    ui = (load_catalog(lang) | shared_menu_messages(lang) | dual_messages(lang)
+          | three_messages(lang) | menu_messages(lang))
     prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
 
     def control(name, result, key=None, addresses=(), *, confirm='ret', medium=rescue, **opts):

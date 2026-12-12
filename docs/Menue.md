@@ -25,19 +25,20 @@ Die [Sprachanleitung](Languages.md) beschreibt Kodierung und Ausgabepfade.
 | F7 | Current/intended primary types and active flags; no writes or target execution |
 | F6 | Independent installation-state records and current-VBR cross-check; no target execution |
 | F5 | Konfigurationskopien und gespeicherte Profilbeschreibungen frisch prüfen und anzeigen |
-| F8 | Open Recovery; Enter starts the read-only journal diagnosis |
+| F8 | Rettungsdisketten anzeigen, mit Enter das Journal prüfen |
 | F9 | From F7 in the handoff image only: fresh checks and execution of the exact owned T07 sector |
 | F10 | Fresh allocation audit of the eight current management files and both full FAT copies |
 
 Andere Tasten starten keine Aktion. Auf einer Informationsseite verändern
-Pfeile hoch/herunter und Enter die Hauptmenüauswahl nicht. Die Hinweise nennen die derzeit
-verfügbare Funktion; F8 bietet noch keine Wiederherstellung an.
+Pfeile hoch/herunter und Enter die Hauptmenüauswahl nicht. F8 bleibt schreibgeschützt.
+Die [Rettungsdiskette](Recovery.md) prüft die Festplatte und die zugehörige
+Sicherung vor jeder Reparatur erneut.
 
 | Seite | Angezeigte Daten |
 | --- | --- |
 | Systeminformationen | BIOS-Laufwerk, tatsächlich gewählter Leseweg EDD/CHS, erreichbare Sektorzahl, Disk-ID und gegebenenfalls BIOS-CHS-Geometrie |
 | Partitionen | Vier primäre Slots und bis zu 16 logische Einträge mit Flag, Typ, Start-LBA, Sektorzahl und Tabellen-LBA; Werte außer den Eintragsnummern sind hexadezimal |
-| Recovery-Hinweise | Read-only journal diagnosis via Enter; repair remains unavailable |
+| Recovery-Hinweise | Transaktionsjournal lesen und das externe Rettungsmedium bestimmen |
 | Management allocation (F10) | Eight file sizes, cluster counts and first LBAs; total/used/free counts on success, error location on failure |
 | Volume-Bootsektor (F3) | Partition, Typ, VBR-LBA und Prüfergebnis; nur bei Erfolg FAT-Typ, Clustergröße, Sektoren, Clusterzahl und Datenanfang |
 
@@ -71,7 +72,9 @@ eine früher konvertierte VDI enthält weiterhin den alten Programmstand.
 4. F2 zeigt im kompakten Image fünf Einträge: P1–P3 leer, P4 Typ `05`,
    L1 Typ `16`. Das Ergebnis lautet „Structure checked; no OS boot authorized.“
    beziehungsweise „Struktur geprüft; kein OS-Start freigegeben.“
-5. F8 zeigt, dass Wiederherstellung noch nicht verfügbar ist.
+5. F8 nennt `journal-recovery.img` für den ersten Wechsel und
+   `profile-recovery.img` für spätere Wechsel. Enter liest das Journal.
+   Erneutes F8 führt zu den Hinweisen zurück.
 6. Unter Systeminformationen stehen Laufwerk `80` und der verwendete Leseweg.
 7. F3 zeigt L1, Typ `16`, VBR-LBA `0000007E`, FAT16 und 2.048 Byte pro
    Cluster. Die vollständigen Sollwerte stehen in der Volume-Anleitung.

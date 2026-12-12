@@ -4,7 +4,7 @@ import struct
 from build_hdd import SECTOR, seal_sum
 from install_reference import TARGET_SERIALS
 from shared_menu_loader import NEW_CLUSTER
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import active_rows, boot_recovery
 from test_dual_hdd import DATA, FAT2, FIRST, ROOT_LBA, SPC
 from test_install_media import boot
 from test_install_plan import TABLES
@@ -40,7 +40,7 @@ def flipped(block, offset):
 def vbr_rows(ui, slot, observed, expected):
     old_lba, old_count = struct.unpack_from('<IH', observed, 66)
     new_lba, new_count = struct.unpack_from('<IH', expected, 66)
-    return [ui['SM_REPAIR_TARGET'] + f'{TARGET_SERIALS[0]:<20} P{slot}',
+    return [*active_rows(ui, slot),
             ui['SM_REPAIR_VBR_SCOPE'] + f'0x{FIRST:08X}',
             ui['SM_REPAIR_VBR_POINTER'] + f'0x{old_lba:08X} -> 0x{new_lba:08X}',
             ui['SM_REPAIR_VBR_OLD_COUNT'] + str(old_count), ui['SM_REPAIR_VBR_NEW_COUNT'] + str(new_count)]

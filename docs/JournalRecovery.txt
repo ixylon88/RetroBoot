@@ -10,8 +10,8 @@ Die Rettungsdiskette kann die angefangene Kopie aus dem Journal entfernen.
    Primäres Gerät 0    (primärer Master)    RB82-System.vdi
    Sekundäres Gerät 0  (sekundärer Master)  RB82-Sicherung.vdi
    Deutsch/journal-recovery.img in A einlegen und von A starten.
-2. Es erscheinen die Meldung zur unvollständigen MBR-Kopie und der betroffene
-   Sektor. Esc bricht vor dem Schreiben ab.
+2. Seriennummer, BIOS-Laufwerk, Disk-ID, Sektorzahl und MBR-Revision prüfen.
+   Nur die unvollständige Kopie im Journal wird ersetzt. Esc bricht ab.
    Die neue MBR-Kopie ist unvollständig. Der MBR hat den alten Stand.
    MBR-Kopie im Journal RBTXN.A, LBA 0x00001B95
 3. J stellt den alten Stand in diesem einen Journalsektor wieder her.
@@ -31,8 +31,8 @@ diskette can discard the unfinished copy and verify both baseline records.
    Primary Device 0    (primary master)     RB82-System.vdi
    Secondary Device 0  (secondary master)   RB82-Sicherung.vdi
    Insert English/journal-recovery.img in A and boot from A.
-2. The screen identifies the unfinished copy and its sector. Esc cancels
-   before the write.
+2. Check the serial, BIOS drive, disk ID, sector count and MBR revision.
+   Only the unfinished journal copy will be replaced. Esc cancels.
    The new MBR copy is incomplete. The live MBR still has its old contents.
    MBR copy in journal RBTXN.A, LBA 0x00001B95
 3. Y restores the baseline copy to this single journal sector.
@@ -90,4 +90,5 @@ and both journal slots again before publishing any completion data. A restart
 offers only the remaining sectors. A completed pair requires zero writes.
 A changed protected byte, an invalid layout or an unexplained mixture in the
 live MBR blocks the repair.
-The normal boot-menu switch is a separate work package.
+Completing a switch requires a single active, visible system in the approved
+profile. The review lists its partition number and inclusive LBA range.

@@ -68,7 +68,7 @@ rb_u16 __cdecl rb_mbr_restore_run(rb_u16 drive)
     if (status == RESTORE_BLOCKED) { return 1; }
     if (status == RESTORE_INTACT) { line(RB_RS_RESTORE_INTACT); return 0; }
 
-    show_source(&shown.profile);
+    show_source(&shown.profile, shown.mbr);
     line(RB_RS_RESTORE_SCOPE);
     line(RB_RS_RESTORE_KEEP);
     line(RB_RS_RESTORE_CONFIRM);

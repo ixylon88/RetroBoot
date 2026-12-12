@@ -49,8 +49,8 @@ rb_u16 __cdecl rb_shared_fat_repair(rb_u16 drive)
     count(RB_RS_SM_FAT_SOURCE, source - FAT1 + 1);
     count(RB_RS_SM_FAT_DEST, shown - FAT1 + 1);
     print("LBA "); rb_install_hex(lbas[shown], 8); line("");
-    line(RB_RS_SM_FAT_SCOPE); line(RB_RS_SM_REPAIR_CONFIRM);
-    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
+    line(RB_RS_SM_FAT_SCOPE);
+    if (!confirm_repair()) { return 0; }
     error = fat_review(&drive, 0, &damaged);
     if (error) { goto blocked; }
     if (damaged != shown || variant != shown_variant) { error = RB_RS_IP_CHANGED; goto blocked; }

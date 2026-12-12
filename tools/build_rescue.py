@@ -240,6 +240,9 @@ def build(kind='rescue',language='en'):
             ('saved-state','core/state.c'),('saved-record-io','core/record_io.c'),('saved-volume','core/volume.c')):
         # These modules share one 16-bit segment with the backup and journal proofs.
         size_flags = ['-os'] if name in ('backup-target','dos-scope','journal-recovery-ui','profile-recovery-ui') else []
+        # Keep repeated console calls out of line in the two journal repair programs.
+        if name in ('journal-recovery-ui', 'profile-recovery-ui'):
+            size_flags.append('-oe=0')
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
             '-fo='+str(destination/(name+'.obj')),source)

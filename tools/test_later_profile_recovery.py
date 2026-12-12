@@ -10,9 +10,10 @@ import zipfile
 from build_hdd import ROOT, SECTOR, write_fixture
 from handoff_fixtures import IMAGE_BYTES
 from mbr_boot import boot_fixture
+from package_journal_recovery import profile_rows
 from package_mbr_recovery import LANGS
 from package_mbr_restore import (capture_and_publish, checked_build, compare_image, primary_write_check,
-                                 repair_kit, write_at)
+                                 repair_kit, source_rows, write_at)
 from prepare_mbr_target import WITNESS_START, prepare_pair
 from rescue_text import load_catalog as rescue_text
 from setup_toolchain import sha256
@@ -83,10 +84,10 @@ class Rescue:
         ui = rescue_text(lang)
         lines = ['RB PROFILE RECOVERY', ui['RESTORE_CHECK']]
         if rows:
-            lines += [ui['D_SERIAL'] + ' ' + PRIMARY[2], ui['STORE_REV'] + '2',
-                      ui['PR_SEQUENCE'] + f'{self.step.sequence:08X}',
-                      ui['PR_PROFILE'] + str(self.old_slot if undo else self.step.target),
-                      ui['PR_UNDO' if undo else 'PR_FINISH']]
+            lines += source_rows(ui, PRIMARY[2], IMAGE_BYTES, self.step.before[0])
+            lines.append(ui['PR_SEQUENCE'] + f'{self.step.sequence:08X}')
+            lines += profile_rows(ui, self.step.before[0], self.old_slot if undo else self.step.target)
+            lines.append(ui['PR_UNDO' if undo else 'PR_FINISH'])
             if 3 in rows:
                 lines.append(ui['JR_DELTA'])
                 lines.extend(f'0x{i:04X}     {a:02X} -> {b:02X}'

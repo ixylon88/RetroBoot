@@ -6,7 +6,7 @@ import zlib
 from build_hdd import ROOT, SECTOR
 from install_reference import TARGET_SERIALS
 from osr2_loader import dual_messages, shared_menu_messages
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import active_rows, boot_recovery
 from test_dual_hdd import DATA, FAT1, FAT2, ROOT_LBA, SPC
 from test_fat_format_plan import LANGUAGES
 from test_install_media import boot
@@ -32,8 +32,20 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, nasm):
     prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
 
     def run(name, markers, *, answer=None, slot=3, count=0, medium=rescue, **opts):
-        rows = [ui['SM_REPAIR_TARGET'] + TARGET_SERIALS[0].ljust(20) + f' P{slot}', ui['SM_STAGE_SOURCE'],
+        rows = [*active_rows(ui, slot), ui['SM_STAGE_SOURCE'],
                 ui['SM_STAGE_RANGE'] + f'0x{first:08X} - 0x{last:08X}', ui['SM_STAGE_COUNT'] + str(count)]
+        if answer:
+            # Derive the full plan from file contents, even when a fault stops the writer early.
+            current = sector(disk, first, sectors)[:size]
+            targets = []
+            for i in [*range(1, sectors), 0]:
+                span = slice(i * SECTOR, min(size, (i + 1) * SECTOR))
+                if current[span] != original[span]:
+                    targets.append(f'0x{first + i:08X}')
+            if len(targets) != count:
+                raise ValueError(f'{name}: unexpected number of damaged sectors')
+            rows.append(ui['SM_STAGE_TARGETS'])
+            rows.extend(' '.join(targets[i:i + 7]) for i in range(0, count, 7))
         boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'Stage file ' + name, markers,
                       answer=answer, rows=rows, **opts)
 
