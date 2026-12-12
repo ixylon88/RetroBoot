@@ -20,4 +20,7 @@ const char *rb_dual_observe(rb_dual_disk *disk);
 const char *rb_dual_open(rb_dual_disk *disk);
 const char *rb_dual_write(rb_dual_disk *disk, rb_u16 step, rb_u32 lba, const rb_u8 *before, const rb_u8 *after);
 const char *rb_dual_blank(rb_install_snapshot *s, rb_u32 first, rb_u32 count);
+#ifdef RB_DOS_FIRST
+const char *rb_dos_first_observe(rb_dual_disk *disk, const rb_u8 serial[20]);
+#endif
 #endif

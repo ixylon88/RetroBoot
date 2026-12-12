@@ -1,6 +1,13 @@
 {
   "DU_TITLE": "RetroBoot - MS-DOS 6.22 auf P1 / Windows 95 OSR2 auf P2",
+  "DU_FIRST": "D  MS-DOS 6.22 zuerst auf P1 der frischen OSR2-Setupziel.vdi einrichten.",
+  "DU_ENROLLED": "Windows auf P2? MBR-Rettungsdiskette einlegen, dann Eingabe. Esc beendet.",
   "DU_REQUEST": "Geprüfte MBR-Rettungsdiskette einlegen. Eingabe liest die Sicherung.",
+  "DU_FIRST_CHECK": "Prüfe Referenzplatte, Partitionstabellen und leeres FAT32 auf P2.",
+  "DU_FIRST_DISK": "Für DOS zuerst wird die frische OSR2-Setupziel.vdi benötigt.",
+  "DU_FIRST_SCOPE": "Nur P1 wird als C: sichtbar. P2, P3 und L1 bis L3 sind dann verborgen.",
+  "DU_FIRST_CONFIRM": "1 schreibt FAT16 auf P1 und den MBR mit P1-Startcode. Esc beendet.",
+  "DU_FIRST_READY": "P1 ist bereit. Mit dem MS-DOS-6.22-Installationsmedium neu starten.",
   "DU_DOS": "Windows 95 ist aktiv. D wählt MS-DOS auf P1. Esc beendet.",
   "DU_CONFIRM": "1 schreibt FAT16 auf P1 (C:) und verbirgt Windows auf P2. Esc beendet.",
   "DU_RESELECT": "DOS-Systemdateien auf P1 geprüft. 1 schaltet auf DOS. Esc beendet.",

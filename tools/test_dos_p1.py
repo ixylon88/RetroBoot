@@ -7,17 +7,17 @@ import subprocess
 import tempfile
 import zipfile
 
-from build_dos_guest import boot_floppy, kernel_parts
+from build_dos_guest import boot_floppy, freedos, kernel_parts
 from build_hdd import ROOT, SECTOR, directory_entry, write_fixture
 from install_reference import DISK_ID, TARGET_SERIALS
 from osr2_loader import dual_messages
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_fat_format_plan import LANGUAGES, builds
-from test_fat_format_write import FAT16, formatted_fat16
+from test_fat_format_write import FAT16, FAT32, formatted_fat16
 from test_install_media import boot, write_kit
 from test_install_plan import TABLES
-from test_install_target import sector_change
+from test_install_target import DISK, prepare, sector_change
 from test_installed_boot import expected_record, fixture, io_sector
 from test_installed_mbr import DOS as P2, FLOPPY as RESCUE_MEMBER, HANDOFF, NATIVE, exchange
 from test_osr2_hdd import sector, store, writes
@@ -29,6 +29,7 @@ PROJECT_MARKER = b'RB occupied sector'.ljust(SECTOR, b'\0')
 P1_DATA = FAT16.first_unowned
 P1_SERIAL = DISK_ID ^ VBR
 TEST_DOS_SERIAL = 0x62201001
+SCAN_TIMEOUT = 360  # Full 1.6 GB BIOS scan under software emulation.
 
 
 def build_shell(work, nasm, serial, *, floppy=False):
@@ -69,10 +70,121 @@ def dos_setup_fixture(work, disk, nasm, kernel, *, shell=None):
         store(disk, lba, data)
 
 
-def campaign(work, qemu, bios, selector, template, language, build):
+def p1_metadata():
+    metadata = formatted_fat16(FAT16)
+    vbr = bytearray(metadata[VBR])
+    struct.pack_into('<I', vbr, 39, P1_SERIAL)
+    metadata[VBR] = bytes(vbr)
+    return metadata
+
+
+def dos_view(original):
+    active = bytearray(original)
+    active[446], active[450], active[462], active[466] = 0x80, 6, 0, 0x1b
+    return bytes(active)
+
+
+def dos_guest(work):
+    cache = ROOT / 'build/freedos-2046'
+    freedos(cache)
+    nasm, floppy_boot, kernel, _ = kernel_parts(work, cache)
+    probe = work / 'test-drive.img'
+    probe.write_bytes(boot_floppy(floppy_boot, {b'KERNEL  SYS': kernel, b'FDCONFIGSYS': b'SHELL=A:\\PROBE.COM\r\n',
+                                              b'PROBE   COM': build_shell(work, nasm, P1_SERIAL, floppy=True)}))
+    return nasm, kernel, probe
+
+
+def first_install(work, qemu, bios, selector, target, language, build, guest):
+    """Use a fresh copy of the released setup disk, before any P2 enrolment."""
+    nasm, kernel, probe = guest
+    ui = load_catalog(language) | dual_messages(language)
+    disk = work / 'first.raw'
+    subprocess.run(['qemu-img', 'convert', '-f', 'vdi', '-O', 'raw', target, disk], check=True)
+    original = sector(disk, 0)
+    active = (build / 'dos-p1-mbr.bin').read_bytes() + dos_view(original)[440:]
+    chs = build / 'int13-no-edd.rom' if language == 'en' else None
+    choose = (ui['DU_ENROLLED'], 'd')
+    confirm = (ui['DU_FIRST_CONFIRM'], '1')
+    metadata = p1_metadata()
+
+    def check(name, expected, keys=(choose,), *, wanted=(), change=None, **options):
+        def before_key(q, prompt):
+            if change and prompt == confirm[0]:
+                q.call('stop')
+                change()
+                q.call('cont')
+
+        boot(qemu, bios, work, f'{language} DOS first {name}', disk, selector, expected,
+             serial=options.pop('serial', TARGET_SERIALS[0]), keys=keys, hdd_sectors=len(wanted),
+             before_key=before_key, timeout=SCAN_TIMEOUT if wanted else 35, **options)
+        writes(work, wanted)
+
+    check('cancel', [ui['DU_FIRST_SCOPE'], END], [choose, (confirm[0], 'esc')])
+    if language == 'de':
+        check('wrong identity', [ui['FR_SOURCE_BAD'], BLOCKED], serial=TARGET_SERIALS[1])
+        check('second disk', [ui['IM_ISOLATE'], BLOCKED], extra=target)
+        for name, lba, pos, value, reason in (
+                ('foreign bootstrap', 0, 100, b'x', 'DU_FIRST_DISK'),
+                ('foreign EBR', TABLES[1], 40, b'x', 'DU_FIRST_DISK'),
+                ('changed P2 root', FAT32.root, 0, b'FILE', 'IT_FOREIGN'),
+                ('existing P1 VBR', VBR, 0, b'x', 'DU_OCCUPIED'),
+                ('early bootstrap', 0, 0, active[:128], 'DU_OCCUPIED'),
+                ('early MBR switch', 0, 0, active[:451], 'DU_OCCUPIED'),
+                ('out-of-order MBR', 0, 0, active[:446] + original[446:466] + active[466:], 'DU_FIRST_DISK')):
+            with sector_change(disk, lba, pos, value) as change:
+                change()
+                check(name, [ui[reason], BLOCKED])
+        with sector_change(disk, FAT32.root, 0, b'FILE') as change:
+            check('changed after review', [ui['IT_FOREIGN'], BLOCKED], [choose, confirm], change=change)
+    else:
+        # Resume after the first two sector writes, on the CHS-only route.
+        store(disk, FAT1, metadata[FAT1])
+        store(disk, MARKER, metadata[MARKER])
+
+    pending = FAT16.order if language == 'de' else FAT16.order[2:]
+    check('prepare P1', [ui['DU_FIRST_READY'], END], [choose, confirm], wanted=[*pending, 0], rom=chs)
+    if sector(disk, 0) != active or any(sector(disk, lba) != data for lba, data in metadata.items()):
+        raise ValueError('DOS-first MBR or FAT16 image differs from the reference')
+    boot(qemu, bios, work, language + ' DOS first drive check', disk, probe, [P1],
+         serial=TARGET_SERIALS[0])
+    if language == 'de':
+        with sector_change(disk, VBR, 0, bytes(SECTOR)) as change:
+            check('late loss of VBR', [ui['DU_OCCUPIED'], BLOCKED], [choose, confirm], change=change)
+        store(disk, 0, active[:451] + original[451:])
+        check('resume interrupted MBR', [ui['DU_FIRST_READY'], END], [choose, confirm], wanted=[0])
+        if sector(disk, 0) != active:
+            raise ValueError('Interrupted DOS-first MBR was not completed')
+    with sector_change(disk, FAT16.root, 0, b'USER    TXT') as change:
+        change()
+        check('protect files on retry', [ui['DU_OCCUPIED'], BLOCKED], [choose, confirm])
+
+    # Real MS-DOS 6.22 Setup can leave the bootstrap in place. No replacement
+    # MBR, boot floppy or L2 menu is available for this first cold boot.
+    def cold_boot(name, expected):
+        boot(qemu, bios, work, f'{language} DOS first {name}', disk, None, [expected],
+             serial=TARGET_SERIALS[0], rom=chs)
+
+    cold_boot('pending setup', 'RB P1 ERR')
+    dos_setup_fixture(work, disk, nasm, kernel)
+    cold_boot('installed P1 from hard disk', P1)
+    check('protect installed DOS', [ui['DU_OCCUPIED'], BLOCKED])
+    if language == 'de':
+        for name, lba, offset, data in (
+                ('inactive P1', 0, 446, b'\x00'),
+                ('wrong P1 location', 0, 454, b'\x40'),
+                ('visible P2', 0, 466, b'\x0b'),
+                ('visible P3', 0, 482, b'\x0b'),
+                ('mismatched hidden sectors', VBR, 28, bytes(4)),
+                ('missing boot signature', VBR, 510, bytes(2))):
+            with sector_change(disk, lba, offset, data) as change:
+                change()
+                cold_boot(name, 'RB P1 ERR')
+
+
+def campaign(work, qemu, bios, selector, template, language, build, guest):
+    nasm, kernel, probe = guest
     ui = load_catalog(language) | dual_messages(language)
     disk = fixture(work, freedos_loader=True)
-    nasm, floppy_boot, kernel, _ = kernel_parts(work, ROOT / 'build/freedos-2046')
     native = work / 'native.bin'
     subprocess.run([nasm, '-Werror', '-DRB_DUAL_PRIMARY=1', '-f', 'bin',
                     ROOT / 'tests/format/native_mbr.asm', '-o', native], check=True)
@@ -81,13 +193,12 @@ def campaign(work, qemu, bios, selector, template, language, build):
     store(disk, 0, native.read_bytes())
     store(disk, MARKER, PROJECT_MARKER)
     original = sector(disk, 0)
-    active = bytearray(original)
-    active[446], active[450], active[462], active[466] = 0x80, 6, 0, 0x1b
+    active = dos_view(original)
     rescue = work / 'rescue.img'
     bound = template[:-2 * SECTOR] + original + expected_record(disk)
     rescue.write_bytes(bound)
     selector_data = selector.read_bytes()
-    request, choose = (ui['DU_REQUEST'], 'ret'), (ui['DU_DOS'], 'd')
+    request, choose = (ui['DU_ENROLLED'], 'ret'), (ui['DU_DOS'], 'd')
     prepare = [request, choose, (ui['DU_CONFIRM'], '1')]
     select = [request, choose, (ui['DU_RESELECT'], '1')]
     undo = [request, (ui['DU_WINDOWS'], 'w'), (ui['DU_UNDO'], '2')]
@@ -116,10 +227,7 @@ def campaign(work, qemu, bios, selector, template, language, build):
         if [s for s in log if s in (NATIVE, HANDOFF, P1, P2)] != [*chain, os]:
             raise ValueError(f'{name}: unexpected boot chain')
 
-    metadata = formatted_fat16(FAT16)
-    vbr = bytearray(metadata[VBR])
-    struct.pack_into('<I', vbr, 39, P1_SERIAL)
-    metadata[VBR] = bytes(vbr)
+    metadata = p1_metadata()
     # An existing L2 installation from the previous milestone must be preserved.
     l2_sentinel = 11518668
     store(disk, l2_sentinel, b'RetroBoot existing L2'.ljust(SECTOR, b'\0'))
@@ -150,18 +258,15 @@ def campaign(work, qemu, bios, selector, template, language, build):
                 ('data near end of P1', VBR + FAT16.length - 1, 499, b'x', 'DU_OCCUPIED', prepare)):
             with sector_change(disk, lba, pos, value) as change:
                 change()
-                blocked(name, why, keys, timeout=260 if lba == VBR + FAT16.length - 1 else 35)
+                blocked(name, why, keys, timeout=SCAN_TIMEOUT if lba == VBR + FAT16.length - 1 else 35)
 
     if language == 'en':
         # Resume a prefix on a CHS-only BIOS; the first mirrored header is already durable.
         store(disk, FAT1, metadata[FAT1])
     order = [*FAT16.order, 0] if language == 'de' else [MARKER, FAT2, VBR, 0]
-    case('prepare isolated C:', [ui['DU_SETUP'], END], prepare, wanted=order, rom=chs, timeout=260)
+    case('prepare isolated C:', [ui['DU_SETUP'], END], prepare, wanted=order, rom=chs, timeout=SCAN_TIMEOUT)
     if sector(disk, 0) != active or any(sector(disk, lba) != data for lba, data in metadata.items()):
         raise ValueError('Prepared MBR/FAT16 differ from independent expectations')
-    probe = work / 'test-drive.img'
-    probe.write_bytes(boot_floppy(floppy_boot, {b'KERNEL  SYS': kernel, b'FDCONFIGSYS': b'SHELL=A:\\PROBE.COM\r\n',
-                                              b'PROBE   COM': build_shell(work, nasm, P1_SERIAL, floppy=True)}))
     native_boot('setup floppy sees prepared P1 as C:', P1, medium=probe, chain=())
     if language == 'de':
         with sector_change(disk, VBR, 0, b'x') as damage:
@@ -204,7 +309,7 @@ def campaign(work, qemu, bios, selector, template, language, build):
         raise ValueError('The control floppies were modified')
 
 
-def run(qemu, bios, rescue_kit):
+def run(qemu, bios, rescue_kit, target_kit):
     out = ROOT / 'build/dos-p1'
     out.mkdir(exist_ok=True)
     controls = builds('dos-p1')
@@ -212,6 +317,12 @@ def run(qemu, bios, rescue_kit):
         work = Path(temporary)
         members = {f'{folder}/{FLOPPY}': (controls[lang][0] / FLOPPY).read_bytes()
                    for lang, folder in LANGUAGES.items()}
+        if target_kit:
+            with zipfile.ZipFile(target_kit) as archive:
+                members[DISK] = archive.read(DISK)
+        else:
+            target, _ = prepare(qemu, bios, work)
+            members[DISK] = target.read_bytes()
         members['README.md'] = (ROOT / 'docs/DosP1Setup.md').read_bytes()
         kit, shipped = write_kit(work, KIT, members)
         for lang, folder in LANGUAGES.items():
@@ -223,7 +334,10 @@ def run(qemu, bios, rescue_kit):
                 template = (build / 'installed-mbr.img').read_bytes()
             protected = work / lang
             protected.mkdir()
-            campaign(protected, qemu, bios, shipped / folder / FLOPPY, template, lang, build)
+            guest = dos_guest(protected)
+            selector = shipped / folder / FLOPPY
+            first_install(protected, qemu, bios, selector, shipped / DISK, lang, build, guest)
+            campaign(protected, qemu, bios, selector, template, lang, build, guest)
         kit.replace(out / KIT)
     print(f'{KIT} {sha256(out / KIT)}', flush=True)
 
@@ -233,5 +347,6 @@ if __name__ == '__main__':
     parser.add_argument('--qemu', default='qemu-system-i386')
     parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
     parser.add_argument('--rescue-kit', type=Path, help='compare against the previously released OSR2 rescue medium')
+    parser.add_argument('--target-kit', type=Path, help='use the verified OSR2 setup target from this build')
     args = parser.parse_args()
-    run(shutil.which(args.qemu) or args.qemu, args.bios, args.rescue_kit)
+    run(shutil.which(args.qemu) or args.qemu, args.bios, args.rescue_kit, args.target_kit)

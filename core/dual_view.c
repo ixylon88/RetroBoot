@@ -6,12 +6,16 @@
 #ifdef RB_WIN98_SETUP
 #include "win98_disk.h"
 #endif
-#ifdef RB_HDD_MENU
+#if defined(RB_HDD_MENU) || defined(RB_DOS_FIRST)
 #include "install_device.h"
 #endif
 #include "mbr_compare.h"
 #include "rescue_text.h"
 #include "dual_text.h"
+#ifdef RB_DOS_FIRST
+#include "install_approval.h"
+#include "dos_first.h"
+#endif
 #ifdef RB_SHARED_DATA
 #include "shared_data_text.h"
 #define SPAN_OCCUPIED RB_RS_SD_OCCUPIED
@@ -143,3 +147,49 @@ const char *rb_dual_blank(rb_install_snapshot *s, rb_u32 first, rb_u32 count)
     }
     return 0;
 }
+
+#ifdef RB_DOS_FIRST
+/* The setup VDI has a fixed pre-installation MBR. Only a leading part of
+   the switch to P1 may already have reached disk after a power loss. */
+static int setup_prefix(const rb_dual_disk *d)
+{
+    rb_u16 i = 0;
+    while (i < 512 && d->live[i] == d->dos[i]) { ++i; }
+    return equal(d->live + i, d->saved.mbr + i, 512 - i);
+}
+
+const char *rb_dos_first_observe(rb_dual_disk *d, const rb_u8 serial[20])
+{
+    static rb_install_tables original;
+    rb_install_snapshot *s = &d->target.disk;
+    rb_u16 i;
+    const char *error;
+
+    s->error_lba = RB_INSTALL_NO_LBA;
+    error = rb_install_single_disk(serial);
+    if (error) { return error; }
+    if (!rb_ata_identify(&d->device.device) || !equal(d->device.device.serial, serial, 20)
+            || !rb_ata_target_can_flush(&d->device)) { return RB_RS_FW_FLUSH; }
+
+    /* Use the same isolated P2 and P1 views as the installer. The table
+       reader retains the actual MBR in live, even during an interrupted switch. */
+    rb_install_render(original, approved, 2);
+    rb_copy_bytes(d->saved.mbr, original[0], 512);
+    rb_install_render(s->tables, approved, 1);
+    rb_copy_bytes(d->dos, s->tables[0], 512);
+    rb_copy_bytes(d->dos, dos_code, sizeof(dos_code));
+    d->captured = 0;
+    d->error = 0;
+    observing = d;
+    error = rb_install_observe(s, 1, 2);
+    observing = 0;
+    if (error) { return d->error ? d->error : error; }
+    s->error_lba = 0;
+    if (!d->captured || !setup_prefix(d)) { return RB_RS_DU_FIRST_DISK; }
+    for (i = 1; i < RB_INSTALL_TABLES; ++i) {
+        s->error_lba = rb_install_table_lba(i);
+        if (!equal(s->tables[i], original[i], 512)) { return RB_RS_DU_FIRST_DISK; }
+    }
+    return rb_install_verify_fat32(s, rb_installed_read, s, RB_RS_IT_FOREIGN);
+}
+#endif
