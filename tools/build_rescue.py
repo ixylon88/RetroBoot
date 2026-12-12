@@ -223,6 +223,7 @@ def build(kind='rescue',language='en'):
             ('installed-boot-ui','core/installed_boot.c'),('installed-mbr-ui','core/installed_mbr.c'),
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
+            ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
             ('fat-image','core/fat_image.c'),
@@ -298,6 +299,7 @@ def build(kind='rescue',language='en'):
             ('profile-recovery',['-DRB_RESCUE_PROFILE_RECOVERY=1']),('fat-plan',['-DRB_RESCUE_FAT_PLAN=1']),
             ('installed-boot',['-DRB_RESCUE_INSTALLED_BOOT=1']),('installed-mbr',['-DRB_RESCUE_INSTALLED_MBR=1']),
             ('install-plan',['-DRB_RESCUE_INSTALL_PLAN=1']),('install-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
+            ('installer',['-DRB_RESCUE_INSTALLER=1']),
             ('install-media',['-DRB_RESCUE_INSTALL_MEDIA=1']),('install-target',['-DRB_RESCUE_INSTALL_MEDIA=1']),
             ('install-target-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
             ('fat16-format',['-DRB_RESCUE_FAT16_FORMAT=1']),('fat32-format',['-DRB_RESCUE_FAT32_FORMAT=1']),
@@ -365,6 +367,9 @@ def build(kind='rescue',language='en'):
                 'saved-state', 'saved-record-io', 'saved-volume')]
         if name == 'install-plan':
             extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
+        if name == 'installer':
+            extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'install-layout',
+                'fat-plan-core', 'fat-image', 'geometry')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]

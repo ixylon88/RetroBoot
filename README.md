@@ -24,6 +24,14 @@ logical drives. [NT boot layout in the specification](docs/spec/RetroBoot_Phase1
 The [support matrix](docs/Baseline.md) lists the operating systems, drive letters
 and recovery paths verified on the reference disk, along with the remaining installation tests.
 
+## Plan an installation from one BIOS CD
+
+The [installation wizard](docs/Installer.md#installation-wizard) previews up to
+three systems on a separate 8 GB test VDI. Boot one ISO, choose a slot and
+an edition for each system, then review the FAT areas and partition changes
+in installation order. The preview checks the disk again and leaves it
+unchanged. No floppy drive or operating system is required.
+
 ## From the BIOS to the three-system menu
 
 ![RetroBoot starts the menu through the hidden L2 boot sector. Keys D, W and 8 boot MS-DOS 6.22, Windows 95 OSR2 and Windows 98 SE. Dotted arrows trace the P4 partition entries, including EBR 2's reference to the same L2 sector.](docs/BootOverview.svg)
@@ -93,6 +101,7 @@ has its own measurements.
 - [F10 management-volume allocation and manual check](docs/AdminAllocation.md)
 - [Transaction-journal format and native observation model](docs/TransactionJournal.md)
 - [DOS guest file test on RetroBoot FAT16 and FAT32 volumes](docs/DOSGuestTest.md)
+- [Multi-system installation wizard on one BIOS CD](docs/Installer.md#installation-wizard)
 - [Read-only DOS and Windows installation target planner](docs/InstallationPlan.md)
 - [Apply and restore the Windows 95 OSR2 setup view on P2](docs/InstallationView.md)
 - [Cold-boot external installation media with P2 isolated](docs/InstallationMedia.md)

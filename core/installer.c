@@ -1,0 +1,271 @@
+/* Read-only VGA front end for a complete DOS/Win9x installation sequence. */
+#include "installer_plan.h"
+#include "fat_image.h"
+#include "mbr_console.h"
+#include "rescue_text.h"
+
+enum { NORMAL = 0x17, BRIGHT = 0x1f, CYAN = 0x1b, GOLD = 0x1e,
+       GREEN = 0x1a, BAR = 0x30, TAB = 0x70, HOT = 0x71 };
+enum { SLOTS, REVIEW, CHECK };
+
+static rb_setup_plan plan;
+static rb_install_tables before, after;
+
+static void text(rb_u16 row, rb_u16 col, const char *s, rb_u16 color)
+{
+    rb_video_text(row * 80 + col, s, color);
+}
+
+static void bar(rb_u16 row, rb_u16 col, rb_u16 width, rb_u16 color)
+{
+    rb_video_fill(row * 80 + col, width, (color << 8) | ' ');
+}
+
+static void number(rb_u16 row, rb_u16 col, rb_u32 n, rb_u16 width, rb_u16 color)
+{
+    char buf[11];
+    rb_u16 i = 10, radix = width ? 16 : 10;
+    buf[i] = 0;
+    do {
+        buf[--i] = "0123456789ABCDEF"[n % radix];
+        n /= radix;
+    } while (n || 10 - i < width);
+    if (width) { buf[--i] = 'x'; buf[--i] = '0'; }
+    text(row, col, buf + i, color);
+}
+
+static void slot(rb_u16 row, rb_u16 col, rb_u16 index, rb_u16 color)
+{
+    text(row, col, "P", color);
+    number(row, col + 1, index + 1, 0, color);
+}
+
+static void marker(const char *s)
+{
+    while (*s) { rb_debug_putc(*s++); }
+    rb_debug_putc(10);
+}
+
+static void page(rb_u16 current, const char *keys)
+{
+    static const char *const titles[] = {RB_RS_WZ_SLOTS, RB_RS_WZ_REVIEW, RB_RS_WZ_CHECK};
+    rb_u16 i;
+    bar(0, 0, 2000, NORMAL);
+    bar(0, 0, 80, BAR);
+    bar(0, 0, 14, TAB);
+    text(0, 2, "RetroBoot", HOT);
+    text(0, 16, RB_RS_WZ_TITLE, BAR);
+    text(0, 65, RB_RS_READ_ONLY, BAR);
+    for (i = 0; i < 3; ++i) {
+        if (i == current) { bar(2, 3 + 25 * i, 24, TAB); }
+        text(2, 5 + 25 * i, titles[i], i == current ? HOT : CYAN);
+    }
+    bar(24, 0, 80, TAB);
+    text(24, 3, keys, HOT);
+}
+
+static void identity(void)
+{
+    const rb_install_snapshot *s = &plan.targets[0].disk;
+    text(4, 4, "BIOS 0x80", CYAN);
+    text(4, 15, s->disk.mode ? "EDD" : "CHS", BRIGHT);
+    text(4, 21, "ID", CYAN);
+    number(4, 24, rb_install_disk_id, 8, BRIGHT);
+    number(4, 37, s->disk.capacity_low, 0, BRIGHT);
+    text(4, 46, RB_RS_WZ_SECTORS, NORMAL);
+    text(4, 57, "CHS", CYAN);
+    number(4, s->geometry[0] < 1000 ? 62 : 61, s->geometry[0], 0, BRIGHT);
+    text(4, 65, "/", NORMAL); number(4, 66, s->geometry[1], 0, BRIGHT);
+    text(4, 69, "/", NORMAL); number(4, 70, s->geometry[2], 0, BRIGHT);
+}
+
+static void inventory(rb_u16 edit, const char *message)
+{
+    rb_u16 i, j, row;
+    int choosing = edit < RB_SETUP_SLOTS;
+    page(SLOTS, choosing ? RB_RS_WZ_EDIT : RB_RS_WZ_KEYS);
+    identity();
+    bar(6, 3, 74, BAR);
+    text(6, 5, RB_RS_WZ_COLUMNS, BAR);
+    for (i = 0; i < RB_SETUP_SLOTS; ++i) {
+        const rb_setup_target *t = &plan.targets[i];
+        row = 8 + 2 * i;
+        text(row, 3, edit == i ? ">" : " ", GOLD);
+        slot(row, 5, i, edit == i ? GOLD : BRIGHT);
+        text(row, 13, t->disk.fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
+        number(row, 23, (t->disk.end - t->disk.start + 1) / 2048UL, 0, NORMAL);
+        if (t->occupied != RB_INSTALL_NO_LBA) {
+            text(row, 33, RB_RS_WZ_LOCKED, GOLD);
+            text(row, 56, "LBA", NORMAL);
+            number(row, 60, t->occupied, 8, GOLD);
+        } else if (t->os == RB_INSTALL_UNASSIGNED) {
+            text(row, 33, RB_RS_WZ_NONE, NORMAL);
+        } else {
+            text(row, 33, rb_install_systems[t->os], BRIGHT);
+            for (j = 0; j < plan.count; ++j) {
+                if (plan.order[j] == i) { number(row, 62, j + 1, 0, GREEN); }
+            }
+        }
+    }
+    rb_video_fill(14 * 80 + 3, 74, 0x19c4);
+    text(15, 5, RB_RS_WZ_EXTENDED, CYAN);
+    if (choosing) {
+        slot(17, 5, edit, GOLD);
+        text(17, 10, RB_RS_WZ_CHOOSE, BRIGHT);
+        for (i = 0; i < RB_INSTALL_UNASSIGNED; ++i) {
+            number(19, 5 + 24 * i, i + 1, 0, GOLD);
+            text(19, 8 + 24 * i, rb_install_systems[i], BRIGHT);
+        }
+    } else {
+        text(17, 5, RB_RS_WZ_ORDER, BRIGHT);
+        text(19, 5, RB_RS_WZ_LIMIT, NORMAL);
+        text(20, 5, RB_RS_WZ_RAM, NORMAL);
+    }
+    if (message) { text(22, 4, message, GOLD); }
+    marker(choosing ? "RB INSTALLER CHOOSE" : "RB INSTALLER SLOTS");
+}
+
+static void changes(rb_u16 step)
+{
+    rb_u16 t, b, row = 13;
+    rb_setup_view(&plan, step - 1, before);
+    rb_setup_view(&plan, step, after);
+    bar(11, 3, 74, BAR);
+    text(11, 5, RB_RS_WZ_BYTES, BAR);
+    for (t = 0; t < RB_INSTALL_TABLES; ++t) {
+        for (b = 0; b < 512; ++b) {
+            if (before[t][b] == after[t][b]) { continue; }
+            if (t) {
+                text(row, 5, "L", BRIGHT);
+                number(row, 6, t, 0, BRIGHT);
+            } else { slot(row, 5, (b - 446) / 16, BRIGHT); }
+            number(row, 15, rb_install_table_lba(t), 8, NORMAL);
+            number(row, 34, b, 4, NORMAL);
+            number(row, 47, before[t][b], 2, NORMAL);
+            text(row, 55, "->", CYAN);
+            number(row, 61, after[t][b], 2, GOLD);
+            ++row;
+        }
+    }
+    if (row == 13) { text(13, 5, RB_RS_WZ_SAME, NORMAL); }
+}
+
+static void review(rb_u16 step)
+{
+    int restore = step > plan.count;
+    rb_u16 index = plan.order[(restore ? plan.count : step) - 1];
+    const rb_setup_target *t = &plan.targets[index];
+    page(REVIEW, restore ? RB_RS_WZ_FINAL_KEYS : RB_RS_WZ_NEXT);
+    number(4, 4, step, 0, CYAN);
+    text(4, 6, "/", NORMAL);
+    number(4, 8, plan.count + 1, 0, CYAN);
+    text(4, 13, restore ? RB_RS_WZ_RESTORE : rb_install_systems[t->os], BRIGHT);
+    slot(4, 52, index, GOLD);
+    text(4, 58, t->disk.fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
+    if (restore) {
+        text(6, 4, RB_RS_WZ_SHARES, BRIGHT);
+        text(7, 4, RB_RS_WZ_LAST, NORMAL);
+    } else {
+        text(6, 4, RB_RS_WZ_PART, NORMAL);
+        text(7, 4, RB_RS_WZ_METADATA, NORMAL);
+        number(6, 36, t->disk.start, 8, BRIGHT);
+        number(7, 36, t->disk.start, 8, BRIGHT);
+        text(6, 47, "-", CYAN); text(7, 47, "-", CYAN);
+        number(6, 49, t->disk.end, 8, BRIGHT);
+        number(7, 49, rb_fat_metadata_last(&t->disk.fat), 8, BRIGHT);
+        text(9, 4, RB_RS_WZ_ISOLATE, GOLD);
+    }
+    changes(step);
+    text(21, 4, step == 1 ? RB_RS_WZ_OBSERVED : RB_RS_WZ_PROJECTED, CYAN);
+    text(22, 4, RB_RS_WZ_RAM, NORMAL);
+    marker(restore ? "RB INSTALLER RESTORE" : "RB INSTALLER REVIEW");
+}
+
+static rb_u16 rescan(int verify)
+{
+    const char *error;
+    rb_u16 key;
+    page(verify ? CHECK : SLOTS, "");
+    text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
+    error = rb_setup_scan(&plan, verify);
+    if (!error && !verify) { return 0; }
+    page(CHECK, error ? RB_RS_WZ_RETRY : RB_RS_WZ_DONE_KEYS);
+    if (error) {
+        text(7, 4, RB_RS_WZ_STOP, GOLD);
+        text(9, 4, error, BRIGHT);
+        if (plan.error_lba != RB_INSTALL_NO_LBA) {
+            text(11, 4, "LBA", NORMAL); number(11, 9, plan.error_lba, 8, GOLD);
+        }
+        marker("RB INSTALLER BLOCKED");
+    } else {
+        identity();
+        text(7, 4, RB_RS_WZ_DONE, GREEN);
+        for (key = 0; key < plan.count; ++key) {
+            rb_u16 i = plan.order[key];
+            number(10 + key * 2, 6, key + 1, 0, CYAN);
+            slot(10 + key * 2, 11, i, BRIGHT);
+            text(10 + key * 2, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
+        }
+        text(17, 4, RB_RS_WZ_LIMIT, NORMAL);
+        text(19, 4, RB_RS_WZ_RAM, NORMAL);
+        text(21, 4, RB_RS_WZ_BACKUP, GOLD);
+        marker("RB INSTALLER VERIFIED");
+    }
+    do { key = rb_console_key(); } while (key != 27 && key != (error ? 'R' : 13));
+    return key;
+}
+
+static rb_u16 review_sequence(void)
+{
+    rb_u16 step = 1, key;
+    for (;;) {
+        review(step);
+        key = rb_console_key();
+        if (key == 27) { return 13; } /* Resume editing. */
+        if (key == 8 && step > 1) { --step; }
+        if (key == 13 && step <= plan.count) { ++step; }
+        if (key == 'R' && step > plan.count) { return rescan(1); }
+    }
+}
+
+static rb_u16 edit_sequence(void)
+{
+    const char *message = 0;
+    rb_u16 key, edit = RB_SETUP_SLOTS;
+    for (;;) {
+        inventory(edit, message);
+        message = 0;
+        key = rb_console_key();
+        if (edit < RB_SETUP_SLOTS) {
+            if (key == 27) { edit = RB_SETUP_SLOTS; }
+            else if (key >= '0' && key <= '3') {
+                message = rb_setup_assign(&plan, edit, key == '0' ? RB_INSTALL_UNASSIGNED : key - '1');
+                if (!message) { edit = RB_SETUP_SLOTS; }
+            }
+        } else if (key >= '1' && key <= '3') {
+            edit = key - '1';
+            if (plan.targets[edit].occupied != RB_INSTALL_NO_LBA) {
+                edit = RB_SETUP_SLOTS;
+                message = RB_RS_WZ_OCCUPIED;
+            }
+        } else if (key == 13) {
+            if (!plan.count) { message = RB_RS_WZ_EMPTY; continue; }
+            key = review_sequence();
+            if (key != 13) { return key; }
+        } else if (key == 27) { return key; }
+    }
+}
+
+rb_u16 __cdecl rb_installer_run(rb_u16 drive)
+{
+    rb_u16 key;
+    (void)drive;
+    rb_video_init();
+    do {
+        key = rescan(0);
+        if (!key) { key = edit_sequence(); }
+    } while (key == 'R');
+    rb_video_init();
+    line(RB_RS_WZ_END);
+    return 0;
+}

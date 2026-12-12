@@ -135,6 +135,12 @@ install-plan-test:
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_install_plan.py
 
+.PHONY: installer-test
+installer-test: iso-deps
+	$(PYTHON) tools/build_rescue.py --language en
+	$(PYTHON) tools/build_rescue.py --language de
+	$(PYTHON) tools/test_installer.py
+
 .PHONY: install-view-test
 install-view-test:
 	$(PYTHON) tools/build_rescue.py --language en
