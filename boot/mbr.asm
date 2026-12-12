@@ -80,6 +80,37 @@ chs_init:
     mov [RB_CAPACITY], ax
     mov [RB_CAPACITY + 2], dx
 initialized:
+%ifdef RB_DOS_P1_LBA
+    ; Setup can leave the MBR untouched. Until L2 is installed, boot only
+    ; the isolated first primary. Keep DS:SI on the relocated P1 entry.
+    mov si, RB_MBR + 446
+    cmp byte [si], 0x80
+    jne failed
+    cmp byte [si+4], 6
+    jne failed
+    mov al, [si+16]
+    or al, [si+32]
+    jnz failed
+    cmp byte [si+20], 0x1B
+    jne failed
+    cmp byte [si+36], 0x1B
+    jne failed
+    mov eax, [si+8]
+    cmp eax, RB_DOS_P1_LBA
+    jne failed
+    push ds
+    pop es
+    mov bx, RB_VBR
+    call read_sector
+    jc failed
+    cmp word [bx+510], 0xAA55
+    jne failed
+    cmp [bx+28], eax
+    jne failed
+    cmp word [bx+62], 0x18CD   ; pending Setup: empty formatter stub
+    je failed
+    mov dx, 0x80
+%else
     mov word [RB_CONTEXT], 0x5242
     xor ax, ax
     mov es, ax
@@ -101,13 +132,18 @@ initialized:
     test dx, dx
     jnz failed
     mov dl, [RB_DRIVE]
+%endif
     jmp 0:RB_VBR
 %define RB_FIXED_VBR_BUFFER 1  ; sole call above uses BX=7C00h, within bound
 %include "boot/disk.inc"
 %include "boot/fatal.inc"
+%ifdef RB_DOS_P1_LBA
+message: db 'RB P1 ERR', 13, 10, 0
+%else
 message: db 'RB MBR ERROR', 13, 10, 0
     ; Fixed parameter slot; bytes 440..511 are owned by the disk layout.
     times 432 - ($ - $$) db 0
     db 'RBM1'
 vbr_lba: dd 0
+%endif
     times 440 - ($ - $$) db 0

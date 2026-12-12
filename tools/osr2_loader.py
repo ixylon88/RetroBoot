@@ -7,14 +7,14 @@ try:
     from .build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
     from .three_hdd_loader import build_three_hdd
     from .dual_hdd_loader import build_dual_hdd
-    from .install_reference import control_bpb
+    from .install_reference import TARGET_SERIALS, control_bpb
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
     from .volume_fixtures import reference_p3_header
 except ImportError:
     from build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
     from three_hdd_loader import build_three_hdd
     from dual_hdd_loader import build_dual_hdd
-    from install_reference import control_bpb
+    from install_reference import TARGET_SERIALS, control_bpb
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
     from volume_fixtures import reference_p3_header
 
@@ -41,7 +41,8 @@ def hdd_messages(language):
 def dual_messages(language):
     return messages_for(language, 'dual', 'DU_', (
         'TITLE', 'REQUEST', 'DOS', 'CONFIRM', 'RESELECT', 'SCAN', 'SETUP', 'READY', 'WINDOWS',
-        'UNDO', 'RESTORED', 'PARTIAL', 'OCCUPIED', 'VOLUME', 'FILES', 'BACKUP', 'NATIVE'))
+        'UNDO', 'RESTORED', 'PARTIAL', 'OCCUPIED', 'VOLUME', 'FILES', 'BACKUP', 'NATIVE',
+        'FIRST', 'ENROLLED', 'FIRST_CHECK', 'FIRST_DISK', 'FIRST_SCOPE', 'FIRST_CONFIRM', 'FIRST_READY'))
 
 
 def menu_messages(language):
@@ -238,9 +239,14 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     mirror = first + 1 + p1['fat']['sectors_per_fat']
     if p1['id'] != 'P1' or p1['type'] != 6 or p1['fat']['bits'] != 16 or not first + 9 < mirror < first + length:
         raise ValueError('Unsupported DOS primary')
+    dos_mbr = assemble('dos-p1-mbr', 'boot/mbr.asm', f'-DRB_DOS_P1_LBA={first}', fmt='bin')
+    if dos_mbr.stat().st_size != 440:
+        raise ValueError('P1 bootstrap overlaps the disk signature or partition table')
+    (dest / 'dos_first.h').write_text(byte_array('dos_code', dos_mbr.read_bytes()), encoding='ascii')
     allowlist = [first + 1, first + 9, mirror, first, 0]
     (dest / 'dual_layout.h').write_text(
         f'#define DU_P1_START {first}UL\n#define DU_P1_COUNT {length}UL\n'
+        + f'#define DU_SERIAL "{TARGET_SERIALS[0]}"\n'
         + 'static const rb_u32 dual_lbas[] = {' + ', '.join(map(str, allowlist)) + '};\n')
     (dest / 'dual_lbas.inc').write_text('dd ' + ','.join(map(str, allowlist)) + '\n')
     assemble('dual-writer', 'bios/ata.asm', '-I', str(dest) + '/',
@@ -249,12 +255,12 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     compile_c('dual-layout', 'core/install_layout.c', '-dRB_DUAL_TABLES=1')
     compile_c('dual-proof', 'core/installed_proof.c', '-dRB_DUAL_TABLES=1')
     compile_c('dual-fat16', 'core/installed_fat.c', '-dRB_INSTALLED_FAT16=1')
-    compile_c('dual-view', 'core/dual_view.c')
-    compile_c('dual-setup', 'core/dual_setup.c')
+    compile_c('dual-view', 'core/dual_view.c', '-dRB_DOS_FIRST=1')
+    compile_c('dual-setup', 'core/dual_setup.c', '-dRB_DOS_FIRST=1')
     observers = {'install-layout': 'dual-layout', 'installed-proof': 'dual-proof'}
     dual_common = [observers.get(obj, obj) for obj in common]
     program = link('dos-p1', ['dual-start', 'runtime', 'dual-setup', 'dual-view', 'dual-fat16',
-                              *dual_common, 'fat-image',
+                              *dual_common, 'fat-image', 'install-fat32',
                               'osr2-zero', 'dual-writer'], seal_payload)
     dual_boot = assemble('dos-p1-boot', 'boot/rescue.asm', '-DRB_DOS_P1_SETUP=1',
                          f'-DRB_RESCUE_BYTES={len(program)}', f'-DRB_RESCUE_CRC={zlib.crc32(program)}', fmt='bin')
@@ -310,5 +316,5 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     triple = build_three_hdd(dest, admin, volume, dual_common, assemble, compile_c, link, seal_payload, make_image,
                              profile)
     return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
-            dual_image, dual_boot, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin',
+            dual_image, dual_boot, dos_mbr, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin',
             setup_image, setup_boot, dest / 'win98-setup.bin', *triple]

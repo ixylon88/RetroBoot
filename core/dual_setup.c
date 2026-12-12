@@ -1,4 +1,4 @@
-/* An external selector for the native DOS P1 and the enrolled OSR2 P2. */
+/* Prepare DOS on P1 before Windows setup or beside an enrolled P2. */
 #include "dual_view.h"
 #include "fat_image.h"
 #include "mbr_compare.h"
@@ -8,6 +8,8 @@
 #include "dual_layout.h"
 
 static rb_dual_disk disk;
+static const rb_u8 setup_serial[20] = DU_SERIAL " ";
+static int dos_first;
 static rb_saved_start again;
 static rb_fat_plan plan;
 static rb_u8 before[512], image[512], reviewed_mbr[512];
@@ -18,10 +20,15 @@ enum { FAT1, MARKER, FAT2, VBR, MBR };
 static const char *recheck(rb_u16 *drive)
 {
     int fresh;
-    const char *error = rb_saved_medium(drive, &again, &fresh);
-    if (error || fresh || !equal(again.mbr, disk.saved.mbr, 512)
-            || !equal(again.proof, disk.saved.proof, 512)) { return RB_RS_DU_BACKUP; }
-    error = rb_dual_observe(&disk);
+    const char *error;
+    if (dos_first) {
+        error = rb_dos_first_observe(&disk, setup_serial);
+    } else {
+        error = rb_saved_medium(drive, &again, &fresh);
+        if (error || fresh || !equal(again.mbr, disk.saved.mbr, 512)
+                || !equal(again.proof, disk.saved.proof, 512)) { return RB_RS_DU_BACKUP; }
+        error = rb_dual_observe(&disk);
+    }
     if (error) { return error; }
     disk.target.disk.error_lba = 0;
     return equal(reviewed_mbr, disk.live, 512) ? 0 : RB_RS_IP_CHANGED;
@@ -72,13 +79,20 @@ static const char *check_steps(int complete)
     return 0;
 }
 
+static const char *check_preparation(void)
+{
+    /* The MBR is written last. A partial or completed first switch can only
+       follow the complete, still empty FAT16 image. */
+    return check_steps(dos_first && !equal(disk.live, disk.saved.mbr, 512));
+}
+
 static const char *scan_p1(void)
 {
     const rb_u16 sorted[4] = {VBR, FAT1, MARKER, FAT2};
     static const char *const progress[] = {"25%", "50%", "75%", "100%"};
     rb_u16 i;
     rb_u32 first = DU_P1_START;
-    const char *error = check_steps(0);
+    const char *error = check_preparation();
     for (i = 0; !error && i < 4; ++i) {
         rb_u32 allowed = dual_lbas[sorted[i]];
         error = rb_dual_blank(&disk.target.disk, first, allowed - first);
@@ -105,18 +119,29 @@ static const char *installed(rb_installed_reference *ref)
 static const char *choose_dos(rb_u16 *drive)
 {
     rb_u16 i;
-    int existing;
+    int existing = 0;
     rb_installed_reference shown, final;
     const char *error = plan_p1();
-    if (!error) { error = read_step(VBR); }
     if (error) { return error; }
-    render(VBR);
-    existing = !equal(before, zero, 512) && !equal(before, image, 512);
-    if (existing) {
-        error = installed(&shown);
+    if (dos_first) {
+        error = check_preparation();
         if (error) { return error; }
+        print(RB_RS_FR_SOURCE " " DU_SERIAL "  P1  FAT16  LBA ");
+        rb_install_hex(DU_P1_START, 8);
+        print(" - "); rb_install_hex(DU_P1_START + DU_P1_COUNT - 1, 8); line("");
+        line(RB_RS_DU_FIRST_SCOPE);
+        line(RB_RS_DU_FIRST_CONFIRM);
+    } else {
+        error = read_step(VBR);
+        if (error) { return error; }
+        render(VBR);
+        existing = !equal(before, zero, 512) && !equal(before, image, 512);
+        if (existing) {
+            error = installed(&shown);
+            if (error) { return error; }
+        }
+        line(existing ? RB_RS_DU_RESELECT : RB_RS_DU_CONFIRM);
     }
-    line(existing ? RB_RS_DU_RESELECT : RB_RS_DU_CONFIRM);
     if (rb_console_key() != '1') { return 0; }
     error = recheck(drive);
     if (error) { return error; }
@@ -128,7 +153,7 @@ static const char *choose_dos(rb_u16 *drive)
         line(RB_RS_DU_SCAN);
         error = scan_p1();
         if (!error) { error = recheck(drive); }
-        if (!error) { error = check_steps(0); }
+        if (!error) { error = check_preparation(); }
         if (error) { return error; }
         for (i = FAT1; i <= VBR; ++i) {
             error = read_step(i);
@@ -144,24 +169,38 @@ static const char *choose_dos(rb_u16 *drive)
     }
     error = recheck(drive);
     if (!error) { error = rb_dual_write(&disk, MBR, 0, reviewed_mbr, disk.dos); }
-    if (!error) { line(existing ? RB_RS_DU_READY : RB_RS_DU_SETUP); }
+    if (!error) {
+        if (dos_first) { line(RB_RS_DU_FIRST_READY); }
+        else { line(existing ? RB_RS_DU_READY : RB_RS_DU_SETUP); }
+    }
     return error;
 }
 
 rb_u16 __cdecl rb_dual_setup_run(rb_u16 drive)
 {
     int fresh;
+    rb_u16 key;
     const char *error;
     disk.target.disk.error_lba = RB_INSTALL_NO_LBA;
     line(RB_RS_DU_TITLE);
-    line(RB_RS_DU_REQUEST);
-    if (rb_console_key() != 13) { return 0; }
-    error = rb_saved_medium(&drive, &disk.saved, &fresh);
-    if (error || fresh) { error = RB_RS_DU_BACKUP; }
-    else { error = rb_dual_open(&disk); }
+    line(RB_RS_DU_FIRST);
+    line(RB_RS_DU_ENROLLED);
+    key = rb_console_key();
+    dos_first = key == 'D';
+    if (dos_first) {
+        line(RB_RS_DU_FIRST_CHECK);
+        error = rb_dos_first_observe(&disk, setup_serial);
+    } else {
+        if (key != 13) { return 0; }
+        error = rb_saved_medium(&drive, &disk.saved, &fresh);
+        if (error || fresh) { error = RB_RS_DU_BACKUP; }
+        else { error = rb_dual_open(&disk); }
+    }
     if (!error) {
         rb_copy_bytes(reviewed_mbr, disk.live, 512);
-        if (disk.view == RB_DUAL_WINDOWS) {
+        if (dos_first) {
+            error = choose_dos(&drive);
+        } else if (disk.view == RB_DUAL_WINDOWS) {
             if (!equal(disk.live, disk.saved.mbr, 512)) { disk.target.disk.error_lba = 0; error = RB_RS_DU_NATIVE; }
             else {
                 line(RB_RS_DU_DOS);
