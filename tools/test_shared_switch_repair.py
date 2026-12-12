@@ -8,7 +8,6 @@ import zlib
 
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
-from rescue_text import load_catalog
 from shared_recovery_test import boot_recovery, recovery_screen
 from test_dual_hdd import DATA, FAT1, SPC
 from test_install_media import boot
@@ -55,15 +54,14 @@ def review_rows(ui, current, proposed, action, index):
     def flags(mbr, offset):
         return f'0x{mbr[offset]:02X}/0x{mbr[offset+4]:02X}'
     start, length = struct.unpack_from('<II', proposed, 446 + 16 * index + 8)
-    disk_id, = struct.unpack_from('<I', current, 440)
     systems = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE')
-    rows = [ui['SM_REPAIR_TARGET'] + TARGET_SERIALS[0], f"BIOS 0x80    {ui['DISK_ID']} 0x{disk_id:08X}",
-            ui[action] + str(index + 1), f"{systems[index]}    {ui['FP_VOLUME']} 0x{start:08X} - 0x{start+length-1:08X}",
+    rows = [ui[action] + str(index + 1),
+            f"{systems[index]}    {ui['FP_VOLUME']} 0x{start:08X} - 0x{start+length-1:08X}",
             ui['SM_SWITCH_SCOPE']]
     for number in range(3):
         offset = 446 + 16 * number
         rows.append(f'P{number+1}  {flags(current, offset)} -> {flags(proposed, offset)}')
-    return rows
+    return [*rows, ui['SM_SWITCH_EFFECT']]
 
 
 def all_hidden(view):
@@ -93,7 +91,6 @@ def choose_profile(qemu, bios, work, disk, floppy, rescue, ui, name, markers, *,
 
 def qualify_recovered_files(qemu, bios, work, disk, views, floppy, rescue, ui, lang, read_files):
     """Recover on populated shared volumes, then boot the repaired default and read both witnesses where visible."""
-    ui = load_catalog(lang) | ui
     reference = work / 'before-file-recovery.raw'
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'raw', disk, reference], check=True)
     for old, new, cut, target, action in (
@@ -120,7 +117,6 @@ def qualify_recovered_files(qemu, bios, work, disk, views, floppy, rescue, ui, l
 
 
 def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, build, reference):
-    ui = load_catalog(lang) | ui
     prompts = [ui[k] for k in ('HM_LAST_D', 'HM_LAST_W', 'TM_LAST')]
     keys = ('d', 'w', '8')
     yes = 'j' if lang == 'de' else 'y'

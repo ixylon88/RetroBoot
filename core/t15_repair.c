@@ -6,13 +6,6 @@ enum { VBR_TAG = 62, BOOT_LBA = 66, BOOT_COUNT = 70, VBR_CODE = 74, SIGNATURE = 
 /* Release sectors and snapshots occupy disjoint slots in the checked floppy cache. */
 #define VBR_SNAPSHOT (MENU_POOL + BOOT_SECTORS)
 
-static rb_u32 load_lba(const rb_u8 *field)
-{
-    rb_u32 lba;
-    rb_copy_bytes((rb_u8 *)&lba, field, sizeof(lba));
-    return lba;
-}
-
 static rb_u16 word_at(const rb_u8 *field)
 {
     return field[0] | ((rb_u16)field[1] << 8);
@@ -109,8 +102,8 @@ static const char *review(rb_u16 *drive, int first, rb_u16 *target, rb_u16 *chan
     const char *error = recovery_disk(drive, first, RB_RS_SM_REPAIR_GPT);
     if (error) { return error; }
     /* Use the independently verified EBR and release address for every L2 read. */
-    if (rb_install_table_lba(2) + load_lba(disk.target.disk.tables[2] + 454) != T15_L2_LBA
-            || load_lba(hdd_code + MBR_L2_POINTER) != T15_L2_LBA) { return RB_RS_SM_LAYOUT; }
+    if (rb_install_table_lba(2) + review_value(disk.target.disk.tables[2] + 454) != T15_L2_LBA
+            || review_value(hdd_code + MBR_L2_POINTER) != T15_L2_LBA) { return RB_RS_SM_LAYOUT; }
     error = scan(&completed);
     if (error) { return error; }
     if (completed != COUNT || rb_shared_mask != 3) { return RB_RS_SM_LAYOUT; }
@@ -138,17 +131,18 @@ static const char *review(rb_u16 *drive, int first, rb_u16 *target, rb_u16 *chan
 
 static void show_lbas(const char *label, const rb_u8 *observed, const rb_u8 *expected)
 {
-    print(label); rb_install_hex(load_lba(observed), 8); print(" -> ");
-    rb_install_hex(load_lba(expected), 8); line("");
+    print(label); rb_install_hex(review_value(observed), 8); print(" -> ");
+    rb_install_hex(review_value(expected), 8); line("");
 }
 
 static void show_repair(rb_u16 target, rb_u16 changed)
 {
-    rb_u16 i;
+    rb_u16 n, i;
     show_target();
     if (target == T15_BOOT) {
         line(RB_RS_SM_BOOT_SCOPE);
-        for (i = 0; i < BOOT_SECTORS; ++i) {
+        for (n = 1; n <= BOOT_SECTORS; ++n) {
+            i = bootstrap_index(n);
             if (changed & (1U << i)) {
                 print(RB_RS_SM_BOOT_TARGET); rb_install_hex(BOOT_FIRST + i, 8); line("");
             }
@@ -166,7 +160,6 @@ static void show_repair(rb_u16 target, rb_u16 changed)
         } else { line(RB_RS_SM_REPAIR_SCOPE); }
         line(RB_RS_SM_REPAIR_TAIL);
     }
-    line(RB_RS_SM_REPAIR_CONFIRM);
 }
 
 static const char *restore_bootstrap(rb_u16 changed)
@@ -205,7 +198,7 @@ rb_u16 __cdecl rb_t15_repair(rb_u16 drive)
     if (shown == T15_INTACT) { line(RB_RS_SM_REPAIR_INTACT); line("RB T15 INTACT"); return 0; }
     shown_variant = variant;
     show_repair(shown, shown_mask);
-    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
+    if (!confirm_repair()) { return 0; }
     error = review(&drive, 0, &fresh, &fresh_mask);
     if (error) { goto blocked; }
     if (fresh != shown || fresh_mask != shown_mask || variant != shown_variant) { error = RB_RS_IP_CHANGED; goto blocked; }

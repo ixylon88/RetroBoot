@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -100,14 +101,21 @@ def primary_write_check(name, lbas, writes, stored):
     return check_io
 
 
+def source_rows(ui, serial, size, mbr):
+    disk_id, = struct.unpack_from('<I', mbr, 440)
+    return [ui['D_SERIAL'] + ' ' + serial, f"BIOS 0x80    {ui['DISK_ID']} 0x{disk_id:08X}",
+            f"{ui['CAPACITY']} {size // 512}", ui['STORE_REV'] + '2']
+
+
 def restore_boot(exe, bios, src, manifest, work, start, system, recovery, ui, name, outcome, *,
                  key=None, change_floppy=None, before_key=None, fmt='raw', serial=PRIMARY,
                  recovery_serial=SECONDARY, writes=(), stored=0):
     lines = ['RB MBR RESTORE', ui['RESTORE_CHECK']]
     keys = []
     if key is not None:
-        lines += [ui['D_SERIAL'] + ' ' + PRIMARY, ui['STORE_REV'] + '2', ui['RESTORE_SCOPE'],
-                  ui['RESTORE_KEEP'], ui['RESTORE_CONFIRM']]
+        size, extents = disk()
+        lines += source_rows(ui, PRIMARY, size, extents[0])
+        lines += [ui['RESTORE_SCOPE'], ui['RESTORE_KEEP'], ui['RESTORE_CONFIRM']]
         keys.append((ui['RESTORE_CONFIRM'], key, change_floppy, True))
     lines += [ui[outcome], PASS if outcome in ('RESTORE_CANCEL', 'RESTORE_DONE', 'RESTORE_INTACT') else BLOCK]
 

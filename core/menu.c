@@ -584,9 +584,11 @@ static void draw(const rb_menu_state *state, rb_u16 view, const rb_loader_snapsh
         text(20, 4, RB_UI_NO_CHANGES, NORMAL);
     } else {
         text(5, 4, labels[2], TITLE);
-        text(8, 4, RB_UI_RECOVERY_MISSING, NORMAL);
-        text(10, 4, RB_UI_RECOVERY_PAGES, NORMAL);
-        text(13, 4, RB_UI_RECOVERY_READ_ONLY, NORMAL);
+        text(8, 4, RB_UI_RECOVERY_JOURNAL, NORMAL);
+        text(9, 4, RB_UI_RECOVERY_READ_ONLY, NORMAL);
+        text(12, 4, RB_UI_RECOVERY_MEDIA, NORMAL);
+        text(13, 4, RB_UI_RECOVERY_FIRST, NORMAL);
+        text(14, 4, RB_UI_RECOVERY_LATER, NORMAL);
         text(18, 4, RB_UI_AUDIT_HELP, NORMAL);
     }
     text(21, 4, RB_UI_KEY_HELP, NORMAL);

@@ -4,12 +4,11 @@ import struct
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
 from shared_menu_loader import NEW_CLUSTER
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import active_rows, boot_recovery
 from test_dual_hdd import DATA, FAT2, FIRST, ROOT_LBA, SPC
 from test_install_media import boot
 from test_install_target import sector_change
 from test_installed_mbr import exchange
-from test_menu import screen_rows
 from test_osr2_hdd import sector, store, writes
 from test_shared_switch_repair import check_disk
 from test_t15_vbr import flipped, verified_vbr
@@ -31,8 +30,8 @@ def bootstrap_extent(disk):
 
 
 def boot_rows(ui, slot, first, indices):
-    return [ui['SM_REPAIR_TARGET'] + f'{TARGET_SERIALS[0]:<20} P{slot}', ui['SM_BOOT_SCOPE'],
-            *(ui['SM_BOOT_TARGET'] + f'0x{first + i:08X}' for i in indices)]
+    return [*active_rows(ui, slot), ui['SM_BOOT_SCOPE'],
+            *(ui['SM_BOOT_TARGET'] + f'0x{first + i:08X}' for i in (1, 2, 0) if i in indices)]
 
 
 def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, reference):
@@ -44,10 +43,6 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang, reference):
     def run(name, markers, *, image=floppy, medium=rescue, slot=3, indices=(), **opts):
         rows = boot_rows(ui, slot, first, indices) if indices else ()
         boot_recovery(qemu, bios, work, disk, image, medium, ui, 'T15 bootstrap ' + name, markers, rows=rows, **opts)
-        if rows:
-            visible = screen_rows((work / 'recovery-review.vga').read_bytes())
-            if [s.rstrip() for s in visible if s.startswith(ui['SM_BOOT_TARGET'])] != rows[2:]:
-                raise ValueError('Extra or missing RBBOOT.SYS target on the confirmation screen')
 
     def cold(label, marker):
         boot(qemu, bios, work, 'T15 bootstrap ' + label, disk, None, [marker], boot_order='c', serial=TARGET_SERIALS[0])

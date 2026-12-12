@@ -192,8 +192,8 @@ def check_screen(data, view, selected, mode, mbr, boot, strings, partitions=None
             if rows[18][10:12].strip() != str(page + 1) or rows[18][14:16].strip() != str((len(partitions) + 7) // 8):
                 raise ValueError("Incorrect partition pagination")
     elif view == 3:
-        for row, key in ((5, "RECOVERY"), (8, "RECOVERY_MISSING"),
-                         (10, "RECOVERY_PAGES"), (13, "RECOVERY_READ_ONLY")):
+        for row, key in ((5, "RECOVERY"), (8, "RECOVERY_JOURNAL"), (9, "RECOVERY_READ_ONLY"),
+                         (12, "RECOVERY_MEDIA"), (13, "RECOVERY_FIRST"), (14, "RECOVERY_LATER")):
             at(row, 4, key)
     elif view == 4:
         at(5, 4, "VOLUME_TITLE")

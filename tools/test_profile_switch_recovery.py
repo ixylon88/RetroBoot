@@ -9,6 +9,7 @@ import tempfile
 from backup_container import Chunk, Identity, encode
 from build_hdd import ROOT, SECTOR, write_fixture
 from handoff_fixtures import IMAGE_BYTES
+from journal_records import EMPTY, PREPARED, encode as journal_record
 from package_journal_recovery import IDS, PRIMARY, SECONDARY, WRITE_FLUSH, run_boot
 from package_mbr_restore import capture_and_publish, checked_build
 from prepare_mbr_target import WITNESS_START, prepare_pair
@@ -39,6 +40,36 @@ def profile_backup(disk, original, approved):
     return encode(identity, chunks)
 
 
+def enroll(exe, bios, src, work, disk, approved):
+    carrier, floppy = work / 'backup.raw', work / 'rescue.img'
+    witness, _, _ = capture_and_publish(exe, bios, src, work, work / 'enroll.raw', carrier,
+            IMAGE_BYTES, disk.extents, approved, primary=PRIMARY[2], secondary=SECONDARY[2], ids=IDS,
+            backup_file=partial(profile_backup, disk))
+    base, _ = prepare_pair((src / 'journal-recovery.img').read_bytes(), MODEL, PRIMARY[2],
+                           IMAGE_BYTES // SECTOR, *IDS, recovery=(MODEL, SECONDARY[2], CAPACITY))
+    floppy.write_bytes(base[:WITNESS_START] + witness)
+    return carrier, floppy
+
+
+def reject_visible_third(exe, bios, src, work, disk):
+    """A valid approval changes only P1 but would leave an unregistered P3 visible."""
+    mbr = bytearray(disk.extents[0])
+    mbr[482] &= ~0x10  # P3 stays visible and inactive in both snapshots.
+    approved = bytes(mbr)
+    mbr[446], mbr[450] = 0, 0x16
+    old = bytes(mbr)
+    carrier, floppy = enroll(exe, bios, src, work, disk, approved)
+    fields = dict(**disk.binding, before=old, capacity=IMAGE_BYTES // SECTOR)
+    pending = {**disk.extents, 0: old,
+               disk.journal_at[0]: journal_record(**fields, after=old, phase=EMPTY, sequence=1),
+               disk.journal_at[1]: journal_record(**fields, after=approved, phase=PREPARED, sequence=2)}
+    expected = work / 'visible-third.raw'
+    write_fixture(disk.raw, IMAGE_BYTES, pending)
+    write_fixture(expected, IMAGE_BYTES, pending)
+    run_boot(exe, bios, work, 'en', floppy, disk.raw, carrier, 'visible-third', 'RESTORE_TARGET', None)
+    verify_raw(disk.raw, expected)
+
+
 def run(exe, bios, *, mixed=False, enrolled=None):
     src = ROOT / 'build/rescue'
     checked_build(src, 'journal-recovery')
@@ -49,13 +80,7 @@ def run(exe, bios, *, mixed=False, enrolled=None):
         if enrolled is not None:
             configure_profiles(disk, 'en', count=enrolled)
         step = change(disk, disk.extents, 3 if enrolled is not None else 2, 2, 1)
-        carrier, floppy = work / 'backup.raw', work / 'rescue.img'
-        witness, _, _ = capture_and_publish(exe, bios, src, work, work / 'enroll.raw', carrier,
-                IMAGE_BYTES, disk.extents, step.after[0], primary=PRIMARY[2], secondary=SECONDARY[2], ids=IDS,
-                backup_file=partial(profile_backup, disk))
-        base, _ = prepare_pair((src / 'journal-recovery.img').read_bytes(), MODEL, PRIMARY[2],
-                               IMAGE_BYTES // SECTOR, *IDS, recovery=(MODEL, SECONDARY[2], CAPACITY))
-        floppy.write_bytes(base[:WITNESS_START] + witness)
+        carrier, floppy = enroll(exe, bios, src, work, disk, step.after[0])
         expected = work / 'settled.img'
         write_fixture(expected, IMAGE_BYTES, step.after)
         if enrolled is not None:
@@ -67,6 +92,8 @@ def run(exe, bios, *, mixed=False, enrolled=None):
             put(expected, dict(step.rows[:2]))
             run_boot(exe, bios, work, 'en', floppy, disk.raw, carrier, 'unlisted-first', 'RESTORE_TARGET', None)
             verify_raw(disk.raw, expected)
+            if enrolled == 1:
+                reject_visible_third(exe, bios, src, work, disk)
             return
         ui = load_catalog('en')
         lbas = [at // SECTOR for at, _ in step.rows]
@@ -82,7 +109,8 @@ def run(exe, bios, *, mixed=False, enrolled=None):
                 menu.expect(ui['SWITCH_IO'])
             remaining = lbas[index:]
             run_boot(exe, bios, work, 'en', floppy, disk.raw, carrier, f'external-repair-{index}', 'JR_DONE',
-                     lbas[-1], key='y', slot='A', writes=WRITE_FLUSH * len(remaining), stored=len(remaining) * SECTOR,
+                     lbas[-1], key='y', slot='A', source=(IMAGE_BYTES, step.after[0]),
+                     writes=WRITE_FLUSH * len(remaining), stored=len(remaining) * SECTOR,
                      prepare_lba=lbas[1] if index == 1 else None, prepare_checked=index == 1,
                      mbr_changes=delta if index <= 2 else (), mbr_checked=index <= 2,
                      snapshot_lba=lbas[-2] if index <= 3 else None, snapshot_checked=index <= 3)

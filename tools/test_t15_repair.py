@@ -4,7 +4,7 @@ import struct
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
 from shared_menu_loader import NEW_CLUSTER
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import active_rows, boot_recovery
 from test_dual_hdd import DATA, FIRST, SAVED, SPC
 from test_install_media import boot
 from test_install_plan import TABLES
@@ -20,7 +20,7 @@ def with_pointer(view, lba):
 
 
 def pointer_rows(ui, slot, observed):
-    return [ui['SM_REPAIR_TARGET'] + f'{TARGET_SERIALS[0]:<20} P{slot}',
+    return [*active_rows(ui, slot),
             ui['SM_REPAIR_POINTER_SCOPE'], ui['SM_REPAIR_POINTER'] + f'0x{observed:08X} -> 0x{FIRST:08X}',
             ui['SM_REPAIR_TAIL']]
 
@@ -30,7 +30,9 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
     passed, intact = ['RB T15 PASS', end], ['RB T15 INTACT', end]
     yes = 'j' if lang == 'de' else 'y'
 
-    def run(name, expected, answer=None, addresses=(), *, medium=rescue, **opts):
+    def run(name, expected, answer=None, addresses=(), *, medium=rescue, slot=3, **opts):
+        if answer and 'rows' not in opts:
+            opts['rows'] = [*active_rows(ui, slot), ui['SM_REPAIR_SCOPE'], ui['SM_REPAIR_TAIL']]
         boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'T15 ' + name, expected,
                       answer=answer, addresses=addresses, **opts)
 
@@ -42,10 +44,10 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
             if damaged == view:
                 raise ValueError('Fixture needs a distinct native bootstrap')
             store(disk, 0, damaged)
-            run(f'P{index} cancel', [end], 'esc')
+            run(f'P{index} cancel', [end], 'esc', slot=index)
             if sector(disk, 0) != damaged:
                 raise ValueError('Cancellation changed the live MBR')
-            run(f'P{index} approved repair', passed, yes, [0])
+            run(f'P{index} approved repair', passed, yes, [0], slot=index)
             if sector(disk, 0) != view:
                 raise ValueError('Repair changed the disk ID, partition table or signature')
         run(f'P{index} already intact', intact)
@@ -112,6 +114,9 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
     expected = views[2]
     damaged = native_codes[0] + expected[440:]
     store(disk, 0, expected[:73] + damaged[73:])
+    run('wrong language confirmation', [end], 'y' if lang == 'de' else 'j')
+    if sector(disk, 0) != expected[:73] + damaged[73:]:
+        raise ValueError('Wrong confirmation key changed the torn MBR')
     run('resume torn boot code', passed, yes, [0])
     if sector(disk, 0) != expected:
         raise ValueError('Incomplete T15 recovery')

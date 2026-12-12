@@ -220,16 +220,40 @@ static const char *recovery_disk(rb_u16 *drive, int first, const char *gpt_error
     return prepared();
 }
 
+static rb_u32 review_value(const rb_u8 *field)
+{
+    rb_u32 value;
+    rb_copy_bytes((rb_u8 *)&value, field, sizeof(value));
+    return value;
+}
+
 static void show_target(void)
 {
     rb_u16 i;
+#ifndef RB_SHARED_SWITCH_REPAIR
+    const rb_u8 *entry = disk.target.disk.tables[2] + 446;
+    rb_u32 first = rb_install_table_lba(2) + review_value(entry + 8);
+#endif
     print(RB_RS_SM_REPAIR_TARGET);
     for (i = 0; i < sizeof(disk.device.device.serial); ++i) { rb_putc(disk.device.device.serial[i]); }
-#ifdef RB_SHARED_SWITCH_REPAIR
     line("");
-#else
-    count(" P", disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2));
+    print("BIOS "); rb_install_hex(disk.target.disk.disk.drive, 2); print("    ");
+    print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(review_value(reviewed_mbr + 440), 8); line("");
+    print(RB_RS_CAPACITY); count(" ", disk.target.disk.disk.capacity_low);
+    line(RB_RS_SM_REPAIR_BACKUP);
+#ifndef RB_SHARED_SWITCH_REPAIR
+    print("L2 (LBA) "); rb_install_hex(first, 8); print(" - ");
+    rb_install_hex(first + review_value(entry + 12) - 1, 8); line("");
+    count(RB_RS_SM_REPAIR_ACTIVE, disk.view == RB_WIN98_ACTIVE ? 3 : (disk.view == RB_DUAL_DOS ? 1 : 2));
 #endif
+}
+
+static int confirm_repair(void)
+{
+    line(RB_RS_SM_REPAIR_CONFIRM);
+    if (rb_console_key() == RB_RS_A_YES[0]) { return 1; }
+    line(RB_RS_RESTORE_CANCEL);
+    return 0;
 }
 #endif
 

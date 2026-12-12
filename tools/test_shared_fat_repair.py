@@ -3,7 +3,7 @@ import struct
 
 from build_hdd import SECTOR
 from install_reference import TARGET_SERIALS
-from shared_recovery_test import boot_recovery
+from shared_recovery_test import active_rows, boot_recovery
 from test_dual_hdd import DATA, FAT1, FAT2, ROOT_LBA, SPC
 from test_install_media import boot
 from test_install_target import sector_change
@@ -28,7 +28,7 @@ def qualify(qemu, bios, work, disk, views, floppy, rescue, ui, lang):
         rows = []
         if answer:
             source, dest = (2, 1) if destination == FAT1 else (1, 2)
-            rows = [ui['SM_REPAIR_TARGET'] + serial.ljust(20) + f' P{slot}',
+            rows = [*active_rows(ui, slot),
                     ui['SM_FAT_SOURCE'] + str(source), ui['SM_FAT_DEST'] + str(dest),
                     f'LBA 0x{destination:08X}', ui['SM_FAT_SCOPE']]
         boot_recovery(qemu, bios, work, disk, floppy, medium, ui, 'L2 FAT ' + name, markers,

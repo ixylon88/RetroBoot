@@ -3,9 +3,16 @@
 Recovery now reads the two preallocated `RBTXN.A/B` files after a complete
 management-volume allocation check. It validates independent media identity,
 selects a consistent journal pair and compares its full MBR snapshots with the
-current MBR. This is an observation, not repair, write permission or OS-start
-authorization. The binary record and pairing rules remain in
+current MBR. F8 keeps the disk read-only. The binary record and pairing rules remain in
 [TransactionJournal.md](TransactionJournal.md).
+
+For a switch interrupted on a journaled disk, **F8** lists the external
+tools. The first switch uses `journal-recovery.img` (sequence 2). Later
+switches use `profile-recovery.img` (sequence 3 and above). Each requires
+the corresponding enrolled backup disk. An incomplete preparation can
+leave the previous sequence visible. Only a fresh check of both copies,
+the external approval and the live MBR can establish a repair.
+The [three-system shared menu](Recovery.md) uses a separate MBR-only switch.
 
 ## Manual check
 

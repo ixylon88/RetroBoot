@@ -11,6 +11,7 @@ ersten Partition geändert. Bei der Reparatur gilt die aktuelle Partitionstabell
    Sekundäres Gerät 0 (sekundärer Master) RB46-Sicherung.vdi
    Deutsch/mbr-restore.img in A einlegen und von A starten.
 2. Die Rettungsdiskette prüft Sicherung, Systemfestplatte und Partitionstabelle.
+   Seriennummer, BIOS-Laufwerk, Disk-ID und Sektorzahl prüfen.
    Die Anzeige nennt Revision 2 und den Bereich 0x0000 bis 0x01AF an LBA 0.
    J bestätigt die Reparatur. Esc bricht sie vor dem Schreiben ab.
 3. Nach J erscheinen „Startcode wiederhergestellt. Alle 512 Bytes des MBR
@@ -31,6 +32,7 @@ The repair keeps the current partition table.
    Secondary Device 0 (secondary master)   RB46-Sicherung.vdi
    Insert English/mbr-restore.img in A and boot from A.
 2. The rescue diskette checks the backup, system disk and partition table.
+   Check the serial, BIOS drive, disk ID and sector count.
    The screen identifies revision 2 and LBA 0, bytes 0x0000 through 0x01AF.
    Y confirms the repair. Esc cancels before the write.
 3. After Y, expect “Start code restored. All 512 bytes of the MBR read back

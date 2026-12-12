@@ -28,7 +28,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 ![RetroBoot starts the menu through the hidden L2 boot sector. Keys D, W and 8 boot MS-DOS 6.22, Windows 95 OSR2 and Windows 98 SE. Dotted arrows trace the P4 partition entries, including EBR 2's reference to the same L2 sector.](docs/BootOverview.svg)
 
-[German explanation](docs/T15.md#vom-bios-zum-dreiermenü) · [Recovery guide](docs/T15.md)
+[German explanation](docs/T15.md#vom-bios-zum-dreiermenü) · [Which recovery image to boot](docs/Recovery.md) · [T15 boot code repair](docs/T15.md)
 
 ## Project status
 

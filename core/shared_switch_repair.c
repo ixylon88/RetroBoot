@@ -130,15 +130,9 @@ static void show_profile(const switch_plan *plan)
         RB_RS_SM_SWITCH_INTACT, RB_RS_SM_SWITCH_FINISH, RB_RS_SM_SWITCH_ROLLBACK,
         RB_RS_SM_SWITCH_SELECTED, RB_RS_SM_SWITCH_RESUME
     };
-    rb_u32 id, start, length;
     const rb_u8 *entry = plan->tail + FIRST_ENTRY + (plan->slot - 1) * ENTRY_SIZE;
-    rb_copy_bytes((rb_u8 *)&id, reviewed_mbr + TAIL, 4);
-    rb_copy_bytes((rb_u8 *)&start, entry + 8, 4);
-    rb_copy_bytes((rb_u8 *)&length, entry + 12, 4);
+    rb_u32 start = review_value(entry + 8), length = review_value(entry + 12);
     show_target();
-    print("BIOS "); rb_install_hex(disk.target.disk.disk.drive, 2); print("    ");
-    print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(id, 8); line("");
-    print(RB_RS_CAPACITY); count(" ", disk.target.disk.disk.capacity_low);
     count(descriptions[plan->action], plan->slot);
     print(rb_install_systems[plan->slot - 1]); print("    "); print(RB_RS_FP_VOLUME); rb_putc(' ');
     rb_install_hex(start, 8); print(" - "); rb_install_hex(start + length - 1, 8); line("");
@@ -182,8 +176,8 @@ rb_u16 __cdecl rb_shared_switch_repair(rb_u16 drive)
         show_flags(reviewed_mbr + TAIL + FIRST_ENTRY + ENTRY_SIZE * i); print(" -> ");
         show_flags(shown.tail + FIRST_ENTRY + ENTRY_SIZE * i); line("");
     }
-    line(RB_RS_SM_REPAIR_CONFIRM);
-    if (rb_console_key() != RB_RS_A_YES[0]) { return 0; }
+    line(RB_RS_SM_SWITCH_EFFECT);
+    if (!confirm_repair()) { return 0; }
     error = review(&drive, 0, choice, &fresh);
     if (error) { goto blocked; }
     if (variant != shown_variant || fresh.slot != shown.slot || fresh.action != shown.action

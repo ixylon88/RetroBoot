@@ -6,13 +6,13 @@ afresh and reads its MBR and bounded EBR chain. This first external increment
 is **read-only diagnosis**. The [F4 file check](RescueBackupFile.md) now validates saved metadata from the
 boot floppy. [F5](RescueTargetCheck.md) compares that saved content with fresh
 HDD metadata. The [rescue CD](RescueCD.md) packages the unchanged floppy for
-BIOS optical boot. Unique physical identity, targeted restore and installation
-are still open.
+BIOS optical boot. The [recovery guide](Recovery.md) lists the separate
+repair images and the matching backup media required for each layout.
 
 The [ABI floppy](ABI_Probe.md) remains a runtime test without FAT or HDD access.
 The [HDD F8 page](JournalDiagnosis.md) depends on a working HDD loader.
-Neither that page nor this floppy is a completed recovery implementation
-under specification v0.2.
+Both entry points keep the disk read-only. The external repair programs
+require a fresh check and a separate confirmation.
 
 ## Manual check
 

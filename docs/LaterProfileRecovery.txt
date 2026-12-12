@@ -10,8 +10,9 @@ vorbereitet im Journal. Die Partitionstabelle zeigt noch auf P2.
    IDE primärer Master (Port 0, Gerät 0)    RB91-System.vdi
    IDE sekundärer Master (Port 1, Gerät 0)  RB91-Sicherung.vdi
    Deutsch/profile-recovery.img als Diskette A einlegen und von A starten.
-2. Erwartet werden Journal-Sequenz 0x00000003, Startprofil P1, die vier
-   Typ-/Aktivbyte-Änderungen und vier Sektoren in Schreibreihenfolge.
+2. Seriennummer, BIOS-Laufwerk, Disk-ID, Sektorzahl und MBR-Revision prüfen.
+   Die Vorschau zeigt Sequenz 0x00000003, P1 mit LBA-Bereich, vier Änderungen
+   an Typen und Aktivflags sowie vier Sektoren in Schreibreihenfolge.
    Esc bricht ab. Nach einem Neustart von A erscheint dieselbe Vorschau.
 3. J bestätigt die Reparatur. Der Abschluss lautet RB PROFILE RECOVERY PASS.
 4. Erneut von A starten. Die Diskette meldet den abgeschlossenen Wechsel.
@@ -28,8 +29,9 @@ prepared, with P2 still active in the partition table.
 1. With the BIOS VM powered off, attach RB91-System.vdi as primary IDE
    master and RB91-Sicherung.vdi as secondary IDE master. Boot drive A
    with English/profile-recovery.img.
-2. Check sequence 0x00000003, resulting profile P1, the four changes to the
-   partition flags/types and four sector addresses. Esc cancels. A reboot
+2. Check the serial, BIOS drive, disk ID, sector count and MBR revision.
+   The review shows sequence 0x00000003, P1 and its LBA range, four flag
+   and type changes and four LBAs in write order. Esc cancels. A reboot
    from A shows the same review.
 3. Y confirms the repair. The final marker is RB PROFILE RECOVERY PASS.
 4. Boot from A again. The diskette reports that the switch is complete.

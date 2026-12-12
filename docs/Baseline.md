@@ -22,6 +22,7 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 | Write to each system drive (T14) | Each installed guest wrote to its own C:. SHA-256 over each of the two inactive partitions matched before and after every write. [Installed guest report](https://github.com/ixylon88/RetroBoot/pull/115) |
 | Restore the installed boot path (T15) | A confirmed external repair restored overwritten MBR boot code, the L2 pointer, the L2 VBR or `RBBOOT.SYS`. Cold boots reached the DOS prompt and both Windows desktops. [T15 recovery guide](T15.md) |
 | Diagnose management files and start external media (T16/T17) | The floppy identified healthy and damaged FAT/Stage 2 paths. Separate floppy and ISO boots reached diagnosis with the HDD disconnected or its MBR damaged. [Recovery evidence](https://github.com/ixylon88/RetroBoot/issues/52) |
+| Review a repair before writing | All nine confirmed repairs on a copy of the T13 Windows 95 C disk matched the displayed sector order and restored the complete 8 GB image. Cancellations and intact retries issued zero writes. [Per-fault measurements](Recovery.md#qualification-on-12-december-2026) |
 | Recover an interrupted menu selection | Depending on the persisted bytes, recovery can finish the switch, restore the previous system or ask for an explicit new selection. The confirmed repair writes one MBR sector. [Recovery procedure](SwitchRecovery.md) · [Installed-system acceptance](https://github.com/ixylon88/RetroBoot/issues/53) |
 
 ## Remaining qualification

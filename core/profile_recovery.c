@@ -48,12 +48,6 @@ static void put32(rb_u8 *out, rb_u32 value)
     for (i = 0; i < 4; ++i) { out[i] = (rb_u8)value; value >>= 8; }
 }
 
-static void hex(rb_u32 value, rb_u16 digits)
-{
-    static const char alphabet[] = "0123456789ABCDEF";
-    while (digits) { rb_putc(alphabet[(value >> (4 * --digits)) & 15]); }
-}
-
 /* A torn return to P1 can briefly set two active flags. The external MBR
    supplies the structural view for allocation only. Every actual LBA 0 read
    must still match the complete physical sector observed at entry. */
@@ -281,23 +275,23 @@ static void show(const action *a)
 {
     const transition *t = &a->tx;
     rb_u16 i;
-    show_source(&shown.profile);
-    print(RB_RS_PR_SEQUENCE); hex(t->sequence, 8); line("");
-    print(RB_RS_PR_PROFILE); rb_putc('1' + (a->mode == UNDO ? t->old : t->target)); line("");
+    show_source(&shown.profile, disk.live);
+    print(RB_RS_PR_SEQUENCE); hex_digits(t->sequence, 8); line("");
+    show_boot_profile(disk.live, a->mode == UNDO ? t->old : t->target);
     line(a->mode == UNDO ? RB_RS_PR_UNDO : RB_RS_PR_FINISH);
     if (a->mode == FINISH && a->row <= MBR) {
         line(RB_RS_JR_DELTA);
         for (i = 0; i < 512; ++i) {
             if (disk.live[i] != shown.approved[i]) {
-                print("0x"); hex(i, 4); print("     "); hex(disk.live[i], 2);
-                print(" -> "); hex(shown.approved[i], 2); line("");
+                print("0x"); hex_digits(i, 4); print("     "); hex_digits(disk.live[i], 2);
+                print(" -> "); hex_digits(shown.approved[i], 2); line("");
             }
         }
     }
     line(RB_RS_PR_SECTORS);
     i = a->row;
     for (;;) {
-        print("0x"); hex(address(t, i), 8); line("");
+        print("0x"); hex_digits(address(t, i), 8); line("");
         if (a->mode == UNDO) { if (!i) { break; } --i; }
         else if (++i == ROWS) { break; }
     }
