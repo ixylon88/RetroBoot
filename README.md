@@ -96,7 +96,7 @@ The sequential DOS 6.22, Windows 95 C and Windows 98 SE setups passed the
 - [Start the installed Windows 95 OSR2 partition through RetroBoot](docs/InstalledBoot.md)
 - [Boot the original disk start sector from the OSR2 rescue floppy](docs/InstalledMbrRescue.md)
 - [Install RetroBoot on the OSR2 hard disk and restore native startup](docs/InstalledHdd.md)
-- [Install MS-DOS 6.22 on P1 before or after Windows 95 on P2](docs/DosP1Setup.md)
+- [Install MS-DOS 6.22 on P1 and Windows 95 OSR2 on P2 in either order](docs/DosP1Setup.md)
 - [Choose installed DOS or Windows at every hard-disk boot](docs/DualHddMenu.md)
 - [Prepare the hidden P3 for Windows 98 SE on the dual-boot disk](docs/Win98P3.md)
 - [Install Windows 98 SE on P3 as C: and restore the DOS/95 menu](docs/Win98Setup.md)

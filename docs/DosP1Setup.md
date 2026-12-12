@@ -2,7 +2,14 @@
 
 ## Deutsch
 
-`RetroBoot-DOS-P1.zip` enthält eine leere Testplatte und die Diskette `dos-p1.img` auf Deutsch und Englisch. Die erste Auswahl hängt davon ab, ob Windows 95 bereits auf P2 installiert ist. Die Betriebssysteme kommen von eigenen Installationsmedien.
+`RetroBoot-DOS-P1.zip` enthält eine frische Testplatte und drei Disketten auf Deutsch und Englisch. Die Betriebssysteme kommen von eigenen Installationsmedien.
+
+| Ausgangslage | Erste Auswahl in `dos-p1.img` | Bestätigung |
+| --- | --- | --- |
+| Frische Testplatte | **D** | **1** bereitet P1 für DOS vor |
+| DOS installiert, P2 noch leer | **W** | **2** gibt P2 für Windows 95 frei |
+| P2 freigegeben, Windows-Setup noch nicht gestartet | **W** | **1** stellt den DOS-Start wieder her |
+| Windows 95 installiert und gesichert | Geprüfte Rettungsdiskette einlegen und **Eingabe** drücken | Auswahl entsprechend der aktiven Partition |
 
 ### DOS zuerst auf der frischen Testplatte
 
@@ -12,7 +19,18 @@
 4. Bei „P1 ist bereit“ die Diskette auswerfen und vom eigenen MS-DOS-6.22-Medium starten. Das vorhandene **C:** ist P1. Bei einer Aufforderung zur Neupartitionierung das Setup abbrechen. Das Standardverzeichnis ist `C:\DOS`.
 5. Nach Abschluss alle Startmedien entfernen und von Festplatte starten. Am Prompt `C:\>` prüft `VER` die DOS-Version.
 
-Nach einer Unterbrechung **der Vorbereitung** kann dieselbe Diskette mit **D**, **1** erneut starten. Nur erkannte Zwischenstände werden fortgesetzt. Sobald das DOS-Setup Dateien angelegt hat, bleibt die Erstvorbereitung gesperrt. Der Startcode auf der Testplatte lädt nur P1. Die spätere Freigabe von P2 für ein neues Windows-Setup ist ein eigener Schritt.
+Nach einer Unterbrechung **der Vorbereitung** kann dieselbe Diskette mit **D**, **1** erneut starten. Nur erkannte Zwischenstände werden fortgesetzt. Sobald das DOS-Setup Dateien angelegt hat, bleibt die Erstvorbereitung gesperrt.
+
+### Windows 95 nach DOS
+
+1. Nach dem erfolgreichen DOS-Kaltstart die VM ausschalten und einen Sicherungspunkt anlegen. **Die Platte mit der DOS-Installation bleibt als einzige Festplatte angeschlossen.** Die gleichnamige VDI im ZIP ist eine leere Ausgangskopie.
+2. Von `Deutsch/dos-p1.img` starten und **W** drücken. RetroBoot prüft die DOS-Systemdateien auf P1 und das leere FAT32-Dateisystem auf P2. **Esc** bricht ab. **2** schaltet ausschließlich den MBR um. P2 ist jetzt aktiv, P1 bleibt verborgen.
+3. Optional von `Deutsch/zieltest.img` starten und `RB SETUP TARGET PASS` prüfen. Danach von einer **beschreibbaren Kopie** der `Deutsch/startfreigabe.img` starten. **H**, dann **2** speichert die Freigabe auf der Diskette. Bei `RB MEDIA HANDOFF ARMED` die VM ausschalten.
+4. Von einer eigenen FAT32-fähigen OSR2-Diskette mit `HIMEM.SYS` und CD-Treiber starten. `VOL C:` muss **5272-42F5** melden und `DIR C:\` ein leeres Stammverzeichnis zeigen. Bei abweichendem Ergebnis anhalten. Auf der CD das Setup starten, bei Laufwerk D: etwa mit `D:\WIN95\SETUP.EXE`. Die Startdiskette vor dem ersten Festplattenstart entfernen.
+
+**Rückkehr zu DOS vor dem Setup** ist mit `dos-p1.img`, **W**, **1** möglich. Eine unterbrochene Umschaltung lässt sich nur in der begonnenen Richtung abschließen. Bei veränderten P2-Metadaten sperrt RetroBoot diesen Weg. Nach erfolgreichem Windows-Kaltstart zuerst die [Startreferenz](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstalledBoot.md) und die passende [MBR-Rettungsdiskette](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstalledMbrRescue.md) erstellen und prüfen.
+
+**QEMU 10.0.13** meldete beim ersten Festplattenstart von Windows 95 B einen Windows-Schutzfehler beim Initialisieren von `IOS`. Mit `-icount shift=3,align=off,sleep=on` und der Startmenüwahl **1. Normal** setzte Windows die Hardware-Erkennung fort. Dafür war kein Patch der Windows-Dateien erforderlich.
 
 ### Windows 95 bereits auf P2
 
@@ -28,7 +46,14 @@ Die Auswahl über die Diskette gilt bis zum nächsten Wechsel. Der Rückweg zu W
 
 ## English
 
-`RetroBoot-DOS-P1.zip` contains a fresh test disk and German and English versions of `dos-p1.img`. The first choice depends on whether Windows 95 is already installed on P2. The operating systems require separate installation media.
+`RetroBoot-DOS-P1.zip` contains a fresh test disk and three floppies in German and English. The operating systems require separate installation media.
+
+| Starting point | First choice on `dos-p1.img` | Confirmation |
+| --- | --- | --- |
+| Fresh test disk | **D** | **1** prepares P1 for DOS |
+| DOS installed, P2 still empty | **W** | **2** releases P2 for Windows 95 |
+| P2 released, Windows Setup has not started | **W** | **1** restores DOS startup |
+| Windows 95 installed and backed up | Insert the verified rescue floppy and press **Enter** | Options depend on the active partition |
 
 ### DOS first on the fresh test disk
 
@@ -38,7 +63,18 @@ Die Auswahl über die Diskette gilt bis zum nächsten Wechsel. Der Rückweg zu W
 4. At “P1 is ready”, eject the floppy and boot the original MS-DOS 6.22 installation medium. The existing **C:** is P1. Stop if Setup requests repartitioning. The default installation directory is `C:\DOS`.
 5. Remove all boot media after Setup. Boot the hard disk and run `VER` at the `C:\>` prompt.
 
-After an interruption **during preparation**, boot the same floppy and repeat **D**, **1**. Only recognised intermediate states can resume. Preparation stops if DOS Setup has already written files. This bootstrap starts P1 only. Releasing P2 for a new Windows installation is a separate step.
+After an interruption **during preparation**, boot the same floppy and repeat **D**, **1**. Only recognised intermediate states can resume. Preparation stops if DOS Setup has already written files.
+
+### Windows 95 after DOS
+
+1. After a successful DOS cold boot, power off and take a snapshot. **Keep the disk with the installed DOS system attached as the only hard disk.** The identically named VDI in the ZIP is a fresh copy.
+2. Boot `English/dos-p1.img` and press **W**. RetroBoot checks the installed DOS system files on P1 and the empty FAT32 volume on P2. **Esc** cancels. **2** changes the MBR only. P2 becomes active and P1 stays hidden during Setup.
+3. Optionally boot `English/zieltest.img` and check for `RB SETUP TARGET PASS`. Boot a **writable copy** of `English/startfreigabe.img`. Press **H**, then **2** to store the handoff on the floppy. Power off at `RB MEDIA HANDOFF ARMED`.
+4. Boot a separate FAT32-capable OSR2 startup floppy with `HIMEM.SYS` and a CD driver. Check that `VOL C:` reports **5272-42F5** and `DIR C:\` shows an empty root. Stop on any mismatch. Run Setup from the CD, for example `D:\WIN95\SETUP.EXE` if the CD is D:. Remove the startup floppy before the first hard disk restart.
+
+**To return to DOS before Setup**, boot `dos-p1.img` and press **W**, **1**. An interrupted switch can only finish in its original direction. Changes to the checked P2 metadata block this route. After a successful Windows cold boot, create and verify the [boot reference](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstalledBoot.md) and matching [MBR rescue floppy](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstalledMbrRescue.md).
+
+**QEMU 10.0.13** showed a Windows protection error while initialising `IOS` on the first Windows 95 B hard disk boot. With `-icount shift=3,align=off,sleep=on` and **1. Normal** in the startup menu, Windows resumed hardware detection without a patch to the Windows files.
 
 ### Windows 95 already installed on P2
 
@@ -54,10 +90,12 @@ The selected native disk startup persists across reboots. Windows restoration al
 
 ## On-disk changes and automated checks
 
-Both workflows check disk identity, geometry and isolation. Before the first installation the selector checks the reference MBR, all three EBRs and the empty FAT32 metadata on P2. With Windows installed it verifies the saved MBR, EBRs and existing P2 boot reference against the rescue floppy.
+All workflows check disk identity, geometry and isolation. Before the first installation the selector checks the reference MBR, all three EBRs and the empty FAT32 metadata on P2. With Windows installed it verifies the saved MBR, EBRs and existing P2 boot reference against the rescue floppy.
 
 A new preparation checks every P1 sector. It writes up to four sectors on P1 in order (first FAT header at LBA 64, cleared test marker at 72, second FAT header at 257, boot sector at 63). The MBR at LBA 0 comes last. Each write uses a fixed destination, ATA flush and independent BIOS/ATA readback. The disk signature, partition extents and EBRs remain intact.
 
 MS-DOS Setup can replace the P1 boot sector while leaving the MBR untouched. On the fresh disk the selector therefore replaces the inert bootstrap with a 440-byte P1 loader. It checks the primary selection, P1 start address, boot signature and BPB hidden-sector count, and refuses the empty format stub. It uses the existing BIOS reader with EDD and CHS support. With Windows already installed, the selector keeps its original bootstrap. Restoring Windows copies the saved 512-byte MBR from the external backup.
 
-`make dos-p1-test` boots the packaged floppies against disposable images, checks the exact write trace and exercises interrupted preparation and refusal cases. A FreeDOS probe checks the volume serial for C:. The cold-boot test installs a FreeDOS fixture into P1 and boots it with the MBR that the selector actually wrote.
+Between installations, **W** checks the P1 boot sector, FAT chains and file contents of `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM` twice, comparing the results across confirmation. The selector also rechecks the live MBR, EBRs and P2 metadata including both FATs and the root cluster. Releasing P2 restores the original setup MBR, including its inert bootstrap. The next boot therefore requires external media. Returning to P1 restores the DOS bootstrap. Neither operation formats a volume.
+
+`make dos-p1-test` boots the packaged floppies against disposable images, checks the exact write trace and exercises interrupted preparation and refusal cases. FreeDOS probes check the volume serial for C: in each view. The tests boot a FreeDOS fixture from P1, release P2, exercise the setup handoff and cold-boot P1 again after restoring all 512 original MBR bytes.

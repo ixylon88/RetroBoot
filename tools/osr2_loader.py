@@ -42,7 +42,8 @@ def dual_messages(language):
     return messages_for(language, 'dual', 'DU_', (
         'TITLE', 'REQUEST', 'DOS', 'CONFIRM', 'RESELECT', 'SCAN', 'SETUP', 'READY', 'WINDOWS',
         'UNDO', 'RESTORED', 'PARTIAL', 'OCCUPIED', 'VOLUME', 'FILES', 'BACKUP', 'NATIVE',
-        'FIRST', 'ENROLLED', 'FIRST_CHECK', 'FIRST_DISK', 'FIRST_SCOPE', 'FIRST_CONFIRM', 'FIRST_READY'))
+        'FIRST', 'ENROLLED', 'FIRST_CHECK', 'FIRST_DISK', 'FIRST_SCOPE', 'FIRST_CONFIRM', 'FIRST_READY',
+        'AFTER_DOS', 'P2_SCOPE', 'P2_CONFIRM', 'P2_UNDO', 'P2_READY'))
 
 
 def menu_messages(language):

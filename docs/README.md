@@ -36,7 +36,7 @@
 | [Windows 95 von P2 starten](InstalledBoot.md) | Installiertes System mit der RetroBoot-Diskette prüfen und starten |
 | [Rettungsstart für Windows 95 auf P2](InstalledMbrRescue.md) | Ursprünglichen Festplatten-Startsektor auf Diskette sichern und damit starten |
 | [Festplattenstart für Windows 95 auf P2](InstalledHdd.md) | RetroBoot auf L2 einbauen, ohne Diskette starten und den Original-MBR wiederherstellen |
-| [MS-DOS 6.22 auf P1](DosP1Setup.md) | DOS zuerst auf der leeren Testplatte oder nach Windows 95 auf P2 installieren |
+| [MS-DOS 6.22 auf P1 und Windows 95 OSR2 auf P2](DosP1Setup.md) | Beide Installationsreihenfolgen und Rückkehr zu DOS vor dem Windows-Setup |
 | [Festplattenmenü für DOS und Windows](DualHddMenu.md) | Bei jedem Festplattenstart MS-DOS auf P1 oder Windows 95 OSR2 auf P2 wählen |
 | [P3 für Windows 98 SE](Win98P3.md) | Das verborgene FAT32-Volume neben dem getesteten Dualboot vorbereiten und den Referenzzustand wiederherstellen |
 | [Installation-state records](InstallationState.md) | F6, independent identities, current-VBR checks and the prepared DOS boot block |
