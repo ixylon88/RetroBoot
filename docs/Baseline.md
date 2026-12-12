@@ -17,6 +17,7 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 
 | Operation | Evidence on this layout |
 | --- | --- |
+| Install DOS, Windows 95 B OSR 2.1 and Windows 98 SE in sequence (T12) | All six foreign partition hashes matched. The three EBRs stayed byte-identical. The [Windows 95 B run](T12.md#windows-98-se-after-windows-95-b) also passed [all three RBVIEW checks](T12.md#three-system-menu-after-t12) with shared data hidden. |
 | Install DOS, Windows 95 C and Windows 98 SE in sequence (T12) | All three cold-booted from the HDD. All six full-partition comparisons for the two foreign primaries passed. [DOS-first measurements](T12.md#dos-first-installation-on-the-reference-disk) |
 | Write to each system drive (T14) | Each installed guest wrote to its own C:. SHA-256 over each of the two inactive partitions matched before and after every write. [Installed guest report](https://github.com/ixylon88/RetroBoot/pull/115) |
 | Restore the installed boot path (T15) | A confirmed external repair restored overwritten MBR boot code, the L2 pointer, the L2 VBR or `RBBOOT.SYS`. Cold boots reached the DOS prompt and both Windows desktops. [T15 recovery guide](T15.md) |
@@ -25,10 +26,12 @@ shared-data menu were both tested in VirtualBox. [Drive checks and file exchange
 
 ## Remaining qualification
 
-- **Emulation and hardware.** The installed-disk isolation and recovery tests
-  used QEMU 8.2.2, SeaBIOS 1.16.3, 64 MiB and an emulated Pentium. Unpatched
-  Windows 95 C reached the desktop with fixed instruction timing
-  (`-icount shift=4`). Physical BIOS and hardware qualification is pending.
+- **Emulation and hardware.** The Windows 95 B installation run used QEMU
+  10.0.13 with `-icount shift=3,align=off,sleep=on` for Windows 95 HDD boots.
+  The earlier Windows 95 C isolation and recovery tests used QEMU 8.2.2
+  with `-icount shift=4` for unpatched Windows 95 C. Both configurations used SeaBIOS
+  1.16.3, 64 MiB and an emulated Pentium. Physical BIOS and hardware
+  qualification is pending.
   [T14 environment](https://github.com/ixylon88/RetroBoot/pull/115) · [Hardware trials](https://github.com/ixylon88/RetroBoot/issues/56)
 - **Other installations.** Additional DOS/Windows versions and slot orders,
   and delegated boot through an existing Windows NT loader, have separate
