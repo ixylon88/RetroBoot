@@ -101,7 +101,7 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
     status = rb_plan_primary_fat(&s->fat, target, s->tables[0] + 446 + (slot - 1) * 16,
                                  &s->disk, s->geometry, 0);
     if (status) { return RB_RS_IP_LAYOUT; }
-    if (os == 0 && ((target->type & ~0x10U) != 0x06 || target->sectors >= 0x400000UL)) {
+    if (os == RB_INSTALL_DOS && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
         return RB_RS_IP_DOS_FAT;
     }
     s->start = target->start;

@@ -1,0 +1,25 @@
+#ifndef RB_INSTALLER_PLAN_H
+#define RB_INSTALLER_PLAN_H
+
+#include "install_layout.h"
+
+#define RB_SETUP_SLOTS 3
+
+typedef struct {
+    rb_install_snapshot disk;
+    rb_u32 occupied;
+    rb_u16 os;
+} rb_setup_target;
+
+/* Slot indices are zero based here. The disk layout uses primary numbers 1..3. */
+typedef struct {
+    rb_setup_target targets[RB_SETUP_SLOTS];
+    rb_u16 order[RB_SETUP_SLOTS], count;
+    rb_u32 error_lba;
+} rb_setup_plan;
+
+const char *rb_setup_scan(rb_setup_plan *plan, int verify);
+const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os);
+void rb_setup_view(const rb_setup_plan *plan, rb_u16 step, rb_install_tables tables);
+
+#endif

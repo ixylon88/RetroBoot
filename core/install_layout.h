@@ -4,6 +4,10 @@
 
 #define RB_INSTALL_TABLES 4
 #define RB_INSTALL_NO_LBA 0xffffffffUL
+enum { RB_INSTALL_DOS, RB_INSTALL_WIN95, RB_INSTALL_WIN98, RB_INSTALL_UNASSIGNED };
+/* Shared expression keeps the released boot and recovery binaries reproducible. */
+#define RB_INSTALL_DOS_UNSUPPORTED(type, sectors) (((type) & ~0x10U) != 0x06 || (sectors) >= 0x400000UL)
+
 typedef rb_u8 rb_install_tables[RB_INSTALL_TABLES][512];
 typedef struct {
     rb_rescue_device disk;

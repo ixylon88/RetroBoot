@@ -3,6 +3,13 @@
 A BIOS boot manager for classic x86 PCs: isolated primary DOS/Windows 9x
 systems, shared data volumes and optional chainloading of existing NT loaders.
 
+![RetroBoot in VirtualBox. The order column places Windows 95 OSR2 on P2 first, MS-DOS 6.22 on P1 second and Windows 98 SE on P3 third.](docs/images/installer/04-order.png)
+
+*Read-only preview on the 8 GB reference disk. Windows 95 goes first in this plan.*
+
+[VirtualBox walkthrough in 10 screenshots](docs/Installer-VirtualBox.md) ·
+[English guide](docs/Installer.md#installation-wizard) · [Deutsche Anleitung](docs/Installer.md)
+
 ## The MBR layout in a nutshell
 
 A classic Master Boot Record (MBR) has **four partition-table entries**. All
@@ -23,6 +30,14 @@ logical drives. [NT boot layout in the specification](docs/spec/RetroBoot_Phase1
 
 The [support matrix](docs/Baseline.md) lists the operating systems, drive letters
 and recovery paths verified on the reference disk, along with the remaining installation tests.
+
+## Plan an installation from one BIOS CD
+
+The [installation wizard](docs/Installer.md#installation-wizard) previews up to
+three systems on a separate 8 GB test VDI. Boot one ISO, choose a slot and
+an edition for each system, then review the FAT areas and partition changes
+in installation order. The preview checks the disk again and leaves it
+unchanged. No floppy drive or operating system is required.
 
 ## From the BIOS to the three-system menu
 
@@ -93,6 +108,7 @@ has its own measurements.
 - [F10 management-volume allocation and manual check](docs/AdminAllocation.md)
 - [Transaction-journal format and native observation model](docs/TransactionJournal.md)
 - [DOS guest file test on RetroBoot FAT16 and FAT32 volumes](docs/DOSGuestTest.md)
+- [Multi-system installation wizard on one BIOS CD](docs/Installer.md#installation-wizard)
 - [Read-only DOS and Windows installation target planner](docs/InstallationPlan.md)
 - [Apply and restore the Windows 95 OSR2 setup view on P2](docs/InstallationView.md)
 - [Cold-boot external installation media with P2 isolated](docs/InstallationMedia.md)
