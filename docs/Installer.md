@@ -25,6 +25,12 @@ Zuordnungen bleiben im Arbeitsspeicher und gehen beim Ausschalten verloren.
 | **2**, **2** | P2 · FAT32 | Windows 95 OSR2 |
 | **3**, **3** | P3 · FAT32 | Windows 98 SE |
 
+![Die Seite „Systeme wählen“ zeigt MS-DOS 6.22 auf P1, Windows 95 OSR2 auf P2 und Windows 98 SE auf P3.](images/RetroBoot-Setup.png)
+
+*Die Spalte „Folge / Fundort“ zeigt hier die geplante Installationsreihenfolge.
+Bei geschützten Zielen nennt sie die Adresse (LBA) des ersten belegten
+Sektors im geprüften Bereich.*
+
 Auch **2**, **3** und danach **3**, **2** sind möglich. Eine erneute
 Zuweisung ändert das System am bisherigen Platz im Ablauf. **0** entfernt
 die Zuordnung im Auswahlfenster. Eine spätere Neuzuweisung kommt ans Ende.
@@ -61,8 +67,9 @@ The preview is read-only. Assignments stay in memory until exit or power-off.
    `English/RetroBoot.iso` to the secondary IDE master and boot the optical
    drive first. No floppy drive, installed OS or original media are needed.
 2. Choose a primary with **1**–**3**, then choose **1** for MS-DOS 6.22,
-   **2** for Windows 95 OSR2 or **3** for Windows 98 SE. The reference
-   sequence is **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
+   **2** for Windows 95 OSR2 or **3** for Windows 98 SE. The
+   [German screenshot](images/RetroBoot-Setup.png) shows the result of
+   **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
    Either Windows profile can occupy any compatible system slot, including
    two instances of the same edition.
 3. Slots follow their first assignment order. Changing an edition keeps its

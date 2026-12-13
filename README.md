@@ -3,6 +3,11 @@
 A BIOS boot manager for classic x86 PCs: isolated primary DOS/Windows 9x
 systems, shared data volumes and optional chainloading of existing NT loaders.
 
+![RetroBoot's German installation wizard assigns MS-DOS 6.22 to P1, Windows 95 OSR2 to P2 and Windows 98 SE to P3.](docs/images/RetroBoot-Setup.png)
+
+*Read-only installation plan for the 8 GB reference disk.*
+[English guide](docs/Installer.md#installation-wizard) · [Deutsche Anleitung](docs/Installer.md)
+
 ## The MBR layout in a nutshell
 
 A classic Master Boot Record (MBR) has **four partition-table entries**. All

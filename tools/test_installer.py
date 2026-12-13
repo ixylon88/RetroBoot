@@ -33,7 +33,11 @@ def package(work, builds_by_lang):
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
     set_fixture_identity(disk, '52425101-d413-4b6c-a351-000011111111', size // SECTOR, heads=255)
-    members = {DISK: disk.read_bytes(), 'README.md': (ROOT / 'docs/Installer.md').read_bytes()}
+    members = {
+        DISK: disk.read_bytes(),
+        'README.md': (ROOT / 'docs/Installer.md').read_bytes(),
+        'images/RetroBoot-Setup.png': (ROOT / 'docs/images/RetroBoot-Setup.png').read_bytes(),
+    }
     for lang, folder in LANGUAGES.items():
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
