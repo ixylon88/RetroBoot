@@ -36,8 +36,17 @@ def package(work, builds_by_lang):
     members = {
         DISK: disk.read_bytes(),
         'README.md': (ROOT / 'docs/Installer.md').read_bytes(),
-        'images/RetroBoot-Setup.png': (ROOT / 'docs/images/RetroBoot-Setup.png').read_bytes(),
     }
+    # Keep both guides' relative links intact in the extracted kit.
+    for name in (
+        'Installer-VirtualBox.md', 'images/RetroBoot-Setup.png',
+        'images/installer/01-scan.png', 'images/installer/02-slots.png',
+        'images/installer/03-select-system.png', 'images/installer/04-order.png',
+        'images/installer/05-win95-p2.png', 'images/installer/06-dos-p1.png',
+        'images/installer/07-win98-p3.png', 'images/installer/08-shared-drives.png',
+        'images/installer/09-verified.png', 'images/installer/10-exit.png',
+    ):
+        members[name] = (ROOT / 'docs' / name).read_bytes()
     for lang, folder in LANGUAGES.items():
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',

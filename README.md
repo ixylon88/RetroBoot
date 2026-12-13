@@ -3,9 +3,11 @@
 A BIOS boot manager for classic x86 PCs: isolated primary DOS/Windows 9x
 systems, shared data volumes and optional chainloading of existing NT loaders.
 
-![RetroBoot's German installation wizard assigns MS-DOS 6.22 to P1, Windows 95 OSR2 to P2 and Windows 98 SE to P3.](docs/images/RetroBoot-Setup.png)
+![RetroBoot in VirtualBox. The order column places Windows 95 OSR2 on P2 first, MS-DOS 6.22 on P1 second and Windows 98 SE on P3 third.](docs/images/installer/04-order.png)
 
-*Read-only installation plan for the 8 GB reference disk.*
+*Read-only preview on the 8 GB reference disk. Windows 95 goes first in this plan.*
+
+[VirtualBox walkthrough in 10 screenshots](docs/Installer-VirtualBox.md) ·
 [English guide](docs/Installer.md#installation-wizard) · [Deutsche Anleitung](docs/Installer.md)
 
 ## The MBR layout in a nutshell

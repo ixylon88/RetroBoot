@@ -6,6 +6,10 @@ Mit **einer ISO** lassen sich bis zu drei Systeme für die mitgelieferte
 8-GB-Testplatte einplanen. Diese Vorschau liest die Festplatte. Alle
 Zuordnungen bleiben im Arbeitsspeicher und gehen beim Ausschalten verloren.
 
+Der [VirtualBox-Durchlauf in zehn Bildern](Installer-VirtualBox.md) beginnt
+mit Windows 95 OSR2 auf P2. Im folgenden Beispiel steht MS-DOS auf P1 am
+Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleich.
+
 ## Start in VirtualBox
 
 1. Eine ausgeschaltete BIOS-Test-VM ohne EFI und ohne Diskettenlaufwerk
@@ -60,6 +64,10 @@ startet kein Betriebssystem und gibt keine Schreibzugriffe frei.
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
 The preview is read-only. Assignments stay in memory until exit or power-off.
+
+The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
+Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
+same partitions for each system.
 
 1. With a BIOS test VM powered off, disable EFI and attach
    `RetroBoot-Setup.vdi` as the only HDD on the primary IDE master.
