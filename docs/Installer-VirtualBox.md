@@ -126,6 +126,12 @@ external backup.*
 
 ![Die grüne Erfolgsmeldung steht über der Reihenfolge Windows 95 auf P2, MS-DOS auf P1 und Windows 98 auf P3.](images/installer/09-verified.png)
 
+Die Aufnahme zeigt den Stand von PR #135. Neuere CDs bieten hier
+zusätzlich **B** für die Vollprüfung mit der zweiten Testplatte an.
+
+*This capture shows PR #135. Newer CDs also offer **B** here to check
+the selected partitions in full with the second test disk.*
+
 **Enter** kehrt zur Auswahl zurück. **Esc** beendet hier die Planung.
 Bei `RB INSTALLER END` kann die VM ausgeschaltet werden.
 
@@ -136,11 +142,11 @@ Once `RB INSTALLER END` appears, the VM can be powered off.*
 
 ## Gegenprobe · Replay in QEMU
 
-Ein zweiter Durchlauf mit der deutschen ISO in QEMU 8.2.2 ergab für alle
+Ein zweiter Durchlauf mit der deutschen ISO aus PR #135 in QEMU 8.2.2 ergab für alle
 zehn Ansichten dieselben 720 × 400 Bildpunkte wie in VirtualBox.
 QEMU protokollierte 29.646 gelesene Festplattensektoren und keinen
 Schreibzugriff. Die VDI blieb bytegleich.
 
-*A replay with the German ISO in QEMU 8.2.2 matched all ten VirtualBox
+*A replay with the German ISO from PR #135 in QEMU 8.2.2 matched all ten VirtualBox
 screens pixel for pixel at 720 × 400. The QEMU trace recorded 29,646
 HDD sectors read and zero writes. The VDI remained byte-for-byte identical.*

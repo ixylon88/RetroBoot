@@ -22,4 +22,8 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify);
 const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os);
 void rb_setup_view(const rb_setup_plan *plan, rb_u16 step, rb_install_tables tables);
 
+/* The full check is a read-only observation. No approval survives the call. */
+typedef int (*rb_setup_progress)(rb_u16 step, rb_u32 done, rb_u32 total);
+const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress);
+
 #endif

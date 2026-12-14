@@ -31,6 +31,23 @@ static int same_layout(const rb_install_snapshot *a, const rb_install_snapshot *
         && equal((const rb_u8 *)a->tables, (const rb_u8 *)b->tables, sizeof(a->tables));
 }
 
+/* A review must cover exactly the assigned slots, each once. */
+static int valid_order(const rb_setup_plan *plan)
+{
+    rb_u16 i, seen = 0;
+    if (plan->count > RB_SETUP_SLOTS) { return 0; }
+    for (i = 0; i < plan->count; ++i) {
+        rb_u16 slot = plan->order[i];
+        if (slot >= RB_SETUP_SLOTS || (seen & (1U << slot))) { return 0; }
+        seen |= 1U << slot;
+    }
+    for (i = 0; i < RB_SETUP_SLOTS; ++i) {
+        rb_u16 os = plan->targets[i].os;
+        if ((seen & (1U << i)) ? os >= RB_INSTALL_UNASSIGNED : os != RB_INSTALL_UNASSIGNED) { return 0; }
+    }
+    return 1;
+}
+
 const char *rb_setup_scan(rb_setup_plan *plan, int verify)
 {
     rb_u16 i;
@@ -43,6 +60,7 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
     plan->error_lba = RB_INSTALL_NO_LBA;
     if (!verify) { plan->count = 0; }
     else if (!plan->count) { return RB_RS_WZ_EMPTY; }
+    else if (!valid_order(plan)) { return RB_RS_IP_CHANGED; }
     for (i = 0; i < RB_SETUP_SLOTS; ++i) {
         target = &plan->targets[i];
         if (!verify) { target->os = RB_INSTALL_UNASSIGNED; }
@@ -50,7 +68,11 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
         s = verify ? &fresh : &target->disk;
         error = rb_install_observe(s, target->os, i + 1);
         if (error) { plan->error_lba = s->error_lba; return error; }
-        if (!same_layout(base, s)) { return RB_RS_IP_CHANGED; }
+        if (!same_layout(base, s) || (verify && (s->start != target->disk.start
+                || s->end != target->disk.end || s->fat.bits != target->disk.fat.bits
+                || rb_fat_metadata_last(&s->fat) != rb_fat_metadata_last(&target->disk.fat)))) {
+            return RB_RS_IP_CHANGED;
+        }
         error = inspect_metadata(s, &occupied);
         if (error || (verify && occupied != RB_INSTALL_NO_LBA)) {
             plan->error_lba = occupied;

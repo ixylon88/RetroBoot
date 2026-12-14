@@ -224,6 +224,7 @@ def build(kind='rescue',language='en'):
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
+            ('installer-check','core/installer_check.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
             ('fat-image','core/fat_image.c'),
@@ -251,6 +252,7 @@ def build(kind='rescue',language='en'):
         obj=destination/(name+'.obj');run(nasm,'-Werror','-f','obj','-I','./',source,'-o',obj);objects.append(obj)
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_GEOMETRY_ONLY=1','bios/dos.asm','-o',destination/'geometry.obj')
     run(nasm,'-Werror','-f','obj','-DRB_FORMAT_COPY=1','bios/ata.asm','-o',destination/'fat-copy-io.obj')
+    run(nasm,'-Werror','-f','obj','-DRB_ZERO_PAIR=1','bios/zero_span.asm','-o',destination/'installer-zero.obj')
     run(nasm,'-Werror','-f','obj','-DRB_FORMAT_COPY=1','-DRB_FORMAT_WRITE=1','bios/ata.asm','-o',destination/'fat-write-io.obj')
     run(nasm,'-Werror','-f','obj','-I'+str(destination)+'/', '-DRB_FORMAT_COPY=1','-DRB_INSTALL_VIEW=1',
         'bios/ata.asm','-o',destination/'install-view-io.obj')
@@ -275,7 +277,7 @@ def build(kind='rescue',language='en'):
     def remember(path):artifacts[path.name]=dict(bytes=path.stat().st_size,sha256=sha256(path))
     run(nasm,'-Werror','-f','obj','-DRB_BACKUP_DISK=1','-DRB_RESTORE_JOURNAL=1','bios/ata.asm','-o',destination/'journal-ata.obj')
     def floppy(name,payload):
-        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view') else []
+        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view','installer') else []
         control = control_template(name)
         if name == 'installed-mbr':
             flags = ['-DRB_MBR_RESCUE_CONTROL=1']
@@ -369,7 +371,8 @@ def build(kind='rescue',language='en'):
             extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
         if name == 'installer':
             extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'install-layout',
-                'fat-plan-core', 'fat-image', 'geometry')]
+                'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',
+                'ide-pair', 'fat-copy-identity', 'fat-copy-io', 'floppy')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]
@@ -417,7 +420,7 @@ def build(kind='rescue',language='en'):
         memory[name]=dict(header=header,segments=inspect_map(mapfile,header),symbols=symbols,
             headroom_bytes=check_headroom(header))
         remember(binary);floppy(name,data)
-    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img'):
+    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img','installer.img'):
         template = destination / name
         template.write_bytes(allocate_profile(template.read_bytes(), fat12_set))
         remember(template)

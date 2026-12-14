@@ -1,6 +1,7 @@
 /* Read-only VGA front end for a complete DOS/Win9x installation sequence. */
 #include "installer_plan.h"
 #include "fat_image.h"
+#include "ide_pair.h"
 #include "mbr_console.h"
 #include "rescue_text.h"
 
@@ -10,6 +11,7 @@ enum { SLOTS, REVIEW, CHECK };
 
 static rb_setup_plan plan;
 static rb_install_tables before, after;
+static int enrolled;
 
 static void text(rb_u16 row, rb_u16 col, const char *s, rb_u16 color)
 {
@@ -181,15 +183,41 @@ static void review(rb_u16 step)
     marker(restore ? "RB INSTALLER RESTORE" : "RB INSTALLER REVIEW");
 }
 
-static rb_u16 rescan(int verify)
+static void sequence(void)
 {
-    const char *error;
+    rb_u16 step;
+    for (step = 0; step < plan.count; ++step) {
+        rb_u16 i = plan.order[step], row = 10 + step * 2;
+        number(row, 6, step + 1, 0, CYAN);
+        slot(row, 11, i, BRIGHT);
+        text(row, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
+    }
+}
+
+static int progress(rb_u16 step, rb_u32 done, rb_u32 total)
+{
+    rb_u16 row = 10 + step * 2, percent = (rb_u16)(done * 100 / total);
+    if (!done) {
+        bar(7, 4, 72, NORMAL);
+        text(7, 4, RB_RS_WZ_CHECKING, BRIGHT);
+        marker("RB INSTALLER SPAN");
+    }
+    bar(row, 37, 30, NORMAL);
+    bar(row, 37, (rb_u16)(done * 30 / total), BAR);
+    number(row, percent < 10 ? 71 : (percent < 100 ? 70 : 69), percent, 0, done == total ? GREEN : CYAN);
+    text(row, 72, "%", NORMAL);
+    if (done == total && step + 1 == plan.count) {
+        bar(7, 4, 72, NORMAL);
+        text(7, 4, RB_RS_WZ_RECHECK, BRIGHT);
+        marker("RB INSTALLER RECHECK");
+    }
+    return (rb_key_poll() & 255) != 27;
+}
+
+static rb_u16 result(const char *error, int full)
+{
     rb_u16 key;
-    page(verify ? CHECK : SLOTS, "");
-    text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
-    error = rb_setup_scan(&plan, verify);
-    if (!error && !verify) { return 0; }
-    page(CHECK, error ? RB_RS_WZ_RETRY : RB_RS_WZ_DONE_KEYS);
+    page(CHECK, error ? RB_RS_WZ_RETRY : (full ? RB_RS_WZ_DONE_KEYS : RB_RS_WZ_PAIR_KEYS));
     if (error) {
         text(7, 4, RB_RS_WZ_STOP, GOLD);
         text(9, 4, error, BRIGHT);
@@ -199,20 +227,40 @@ static rb_u16 rescan(int verify)
         marker("RB INSTALLER BLOCKED");
     } else {
         identity();
-        text(7, 4, RB_RS_WZ_DONE, GREEN);
-        for (key = 0; key < plan.count; ++key) {
-            rb_u16 i = plan.order[key];
-            number(10 + key * 2, 6, key + 1, 0, CYAN);
-            slot(10 + key * 2, 11, i, BRIGHT);
-            text(10 + key * 2, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
-        }
-        text(17, 4, RB_RS_WZ_LIMIT, NORMAL);
+        text(7, 4, full ? RB_RS_WZ_PAIR_DONE : RB_RS_WZ_DONE, GREEN);
+        sequence();
+        text(17, 4, full ? RB_RS_WZ_MATCHED : RB_RS_WZ_LIMIT, NORMAL);
         text(19, 4, RB_RS_WZ_RAM, NORMAL);
-        text(21, 4, RB_RS_WZ_BACKUP, GOLD);
-        marker("RB INSTALLER VERIFIED");
+        text(21, 4, full ? RB_RS_WZ_SCOPE : RB_RS_WZ_BACKUP, GOLD);
+        marker(full ? "RB INSTALLER PAIR VERIFIED" : "RB INSTALLER VERIFIED");
     }
-    do { key = rb_console_key(); } while (key != 27 && key != (error ? 'R' : 13));
+    do {
+        key = rb_console_key();
+        if (!error && !full && key == 'B') { return key; }
+    } while (key != 27 && key != (error ? 'R' : 13));
     return key;
+}
+
+static rb_u16 rescan(int verify)
+{
+    const char *error;
+    rb_u16 key;
+    page(verify ? CHECK : SLOTS, "");
+    text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
+    error = rb_setup_scan(&plan, verify);
+    if (!error && !verify) { return 0; }
+    key = result(error, 0);
+    if (key != 'B') { return key; }
+
+    page(CHECK, RB_RS_WZ_CANCEL);
+    identity();
+    text(7, 4, RB_RS_WZ_IDENTIFY, BRIGHT);
+    sequence();
+    text(17, 4, RB_RS_WZ_SCOPE, NORMAL);
+    text(19, 4, RB_RS_WZ_RAM, NORMAL);
+    marker("RB INSTALLER PAIR");
+    error = enrolled ? rb_setup_check_pair(&plan, progress) : RB_RS_WZ_PROFILE;
+    return result(error, 1);
 }
 
 static rb_u16 review_sequence(void)
@@ -259,7 +307,7 @@ static rb_u16 edit_sequence(void)
 rb_u16 __cdecl rb_installer_run(rb_u16 drive)
 {
     rb_u16 key;
-    (void)drive;
+    enrolled = rb_ide_load_pair(drive) == 1;
     rb_video_init();
     do {
         key = rescan(0);

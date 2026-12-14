@@ -11,17 +11,20 @@ import tempfile
 from build_hdd import ROOT, SECTOR, layout, write_fixture
 from build_rescue_iso import package as bootable_cd
 from install_reference import initial_mbr
-from package_mbr_recovery import set_fixture_identity
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_dos_countdown import compare
 from test_fat_format_plan import GEOMETRY, LANGUAGES, builds
+from test_fat_format_review import MODEL, enrolled_vdis, paired_floppy
 from test_install_media import write_kit
 from test_install_plan import END, START, SYSTEMS, TABLES, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3
 from test_menu import Qmp, screen_rows, wait_marker
 from test_rescue import check_memory, trace_reads
 
 KIT, DISK, CD = 'RetroBoot-Installer.zip', 'RetroBoot-Setup.vdi', 'RetroBoot.iso'
+BACKUP = 'RetroBoot-Backup.vdi'
+UUIDS = ('52425101-d413-4b6c-a351-000011111111', '52425102-d413-4b6c-a351-000022222222')
+SERIALS = ('VB52425101-11111111', 'VB52425102-22222222')
 # Independent counts from the reference BPBs: reserved + two FATs + root.
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 
@@ -29,14 +32,11 @@ METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 def package(work, builds_by_lang):
     size, _, extents = layout(True)
     extents[0] = initial_mbr(extents[0])
-    raw, disk = work / 'clean.raw', work / DISK
+    raw, disk = work / 'clean.raw', work / 'base.vdi'
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
-    set_fixture_identity(disk, '52425101-d413-4b6c-a351-000011111111', size // SECTOR, heads=255)
-    members = {
-        DISK: disk.read_bytes(),
-        'README.md': (ROOT / 'docs/Installer.md').read_bytes(),
-    }
+    members = enrolled_vdis(work, disk, size // SECTOR, (DISK, BACKUP), UUIDS, SERIALS)
+    members['README.md'] = (ROOT / 'docs/Installer.md').read_bytes()
     # Keep both guides' relative links intact in the extracted kit.
     for name in (
         'Installer-VirtualBox.md', 'images/RetroBoot-Setup.png',
@@ -49,6 +49,7 @@ def package(work, builds_by_lang):
         members[name] = (ROOT / 'docs' / name).read_bytes()
     for lang, folder in LANGUAGES.items():
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
+        image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
                         image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup preview. Read only.\r\n')
         iso = bootable_cd(image, **settings)
@@ -70,33 +71,42 @@ def scan(slots=(1, 2, 3), occupied=None):
 
 
 @contextmanager
-def boot(exe, bios, work, medium, disk, build, name, reads, rom=None):
+def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
+         backup=None, serials=SERIALS, totals=None):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
+    # A full check can read over 20 million sectors. Use per-device counters
+    # instead of recording a trace line for every sector of the large scans.
+    events = 'ide_sector_write\nblk_co_pwritev\n'
+    if reads is not None:
+        events += 'ide_sector_read\n'
+    (work / 'events.txt').write_text(events)
     args = [exe, '-L', bios.parent, '-bios', bios, '-machine', 'pc-i440fx-8.2,accel=tcg',
             '-cpu', '486', '-m', '16', '-nodefaults', '-vga', 'std', '-display', 'none',
             '-boot', 'order=d,strict=on', '-serial', 'none', '-monitor', 'none', '-nic', 'none',
             '-no-reboot', '-qmp', 'stdio', '-global', 'isa-debugcon.iobase=0xe9', '-debugcon', f'file:{log}',
             '-trace', f'events={work / "events.txt"},file={trace}',
             '-drive', f'file={medium},if=none,id=cd,media=cdrom,format=raw,readonly=on',
-            '-device', 'ide-cd,drive=cd,bus=ide.1,unit=0']
-    if disk:
+            '-device', f'ide-cd,drive=cd,bus=ide.1,unit={int(backup is not None)}']
+    for channel, path, node in ((0, disk, 'target'), (1, backup, 'backup')):
+        if path is None:
+            continue
         c, h, s = GEOMETRY
-        args += ['-drive', f'file={disk},format={disk.suffix[1:]},if=none,id=target',
-                 '-device', 'ide-hd,drive=target,bus=ide.0,unit=0,cyls=10,heads=16,secs=63,'
-                            f'lcyls={c},lheads={h},lsecs={s}']
+        args += ['-drive', f'file={path},format={path.suffix[1:]},if=none,id={node}',
+                 '-device', f'ide-hd,drive={node},bus=ide.{channel},unit=0,cyls=10,heads=16,secs=63,'
+                            f'lcyls={c},lheads={h},lsecs={s},model={MODEL},serial={serials[channel]}']
     if rom:
         args += ['-option-rom', rom]
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1) as proc:
         try:
             q, visits = Qmp(proc), Counter()
 
-            def page(key, state, *expected):
+            def page(key, state, *expected, timeout=45):
                 if key:
                     q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
                 visits[state] += 1
-                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=45,
+                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=timeout,
                             occurrence=visits[state], encoding='cp437')
                 q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
                 rows = screen_rows(vga.read_bytes())
@@ -111,8 +121,14 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None):
             q.call('pmemsave', {'val': 0x10000, 'size': 65536, 'filename': str(ram)})
             check_memory(ram.read_bytes(), build['binary'], build['memory'], zero_bss=False)
             devices = {d['device']: d['inserted'] for d in q.call('query-block') if 'inserted' in d}
-            if not devices['cd']['ro'] or (disk and devices['target']['ro']):
-                raise ValueError('Expected a read-only CD and a writable test HDD')
+            if not devices['cd']['ro'] or any(devices[n]['ro'] for n in ('target', 'backup') if n in devices):
+                raise ValueError('Expected a read-only CD and writable test HDDs')
+            stats = {d['device']: d['stats'] for d in q.call('query-blockstats')}
+            if any(s['wr_bytes'] for s in stats.values()):
+                raise ValueError(name + ': unexpected write')
+            counts = tuple(stats.get(n, {}).get('rd_bytes', 0) // SECTOR for n in ('target', 'backup'))
+            if totals is not None and counts != totals:
+                raise ValueError(f'{name}: physical sectors read {counts}, expected {totals}')
             q.call('quit')
             if proc.wait(timeout=5):
                 raise ValueError('Unexpected QEMU exit')
@@ -121,9 +137,11 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None):
                 proc.kill()
                 proc.wait()
     events = trace.read_text()
-    if trace_reads(events) != reads or 'ide_sector_write' in events or 'blk_co_pwritev' in events:
+    if 'ide_sector_write' in events or 'blk_co_pwritev' in events:
         raise ValueError(name + ': unexpected disk I/O')
-    print(f'{name}: {len(reads)} sectors read, zero guest writes', flush=True)
+    if reads is not None and trace_reads(events) != reads:
+        raise ValueError(name + ': unexpected disk read order')
+    print(f'{name}: {sum(counts)} sectors read, zero guest writes', flush=True)
 
 
 def assign(page, slot, system):
@@ -252,20 +270,95 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
     write_fixture(raw, raw.stat().st_size, extents)
 
 
-def run(exe, bios):
+def pair_campaign(exe, bios, work, shipped, raw, extents, lang, build, full):
+    ui = load_catalog(lang)
+    cd, disk, copy = shipped / LANGUAGES[lang] / CD, shipped / DISK, shipped / BACKUP
+
+    @contextmanager
+    def case(name, extra, slots=(1,), target=disk, backup=copy, serials=SERIALS, rom=None):
+        # Initial inventory, R, then a fresh scan on B. Extra counts include
+        # the two independent ATA reads of each table and GPT location.
+        n = len(scan()) + 2 * len(scan(sorted(slots)))
+        counts = None if extra is None else (n + extra[0], extra[1])
+        with boot(exe, bios, work, cd, target, build, lang + ' ' + name, None, rom,
+                  backup=backup, serials=serials, totals=counts) as page:
+            page(None, 'SLOTS')
+            for slot in slots:
+                assign(page, slot, slot)
+            for _ in slots:
+                page('ret', 'REVIEW')
+            page('ret', 'RESTORE')
+            page('r', 'VERIFIED', ui['WZ_PAIR_KEYS'])
+            yield page
+
+    def change(lba, value):
+        with raw.open('r+b', buffering=0) as image:
+            image.seek(lba * SECTOR + 511)
+            image.write(bytes([value]))
+            os.fsync(image.fileno())
+
+    if lang == 'de':
+        with case('no separate backup', (0, 0), backup=None) as page:
+            page('b', 'BLOCKED', ui['FR_COPY_BAD'])
+        # The plan starts with P2 despite P1 appearing first in the table.
+        with case('last byte of P2 after review', (6 + 32, 6), (2, 1, 3), target=raw) as page:
+            change(END[2], 1)
+            page('b', 'BLOCKED', ui['WZ_USED'], f'0x{END[2]:08X}')
+        write_fixture(raw, raw.stat().st_size, extents)
+        with case('cancel while reading', None) as page:
+            page('b', 'SPAN', ui['WZ_CHECKING'], ui['WZ_CANCEL'])
+            page('esc', 'BLOCKED', ui['FR_CANCEL'])
+            page('r', 'SLOTS', ui['WZ_NONE'])
+            page('ret', 'SLOTS', ui['WZ_EMPTY'])
+        return
+
+    with case('swapped disks', (0, 0), serials=SERIALS[::-1]) as page:
+        page('b', 'BLOCKED', ui['FR_SOURCE_BAD'])
+    with case('duplicate serial', (0, 0), serials=(SERIALS[0], SERIALS[0])) as page:
+        page('b', 'BLOCKED', ui['FR_COPY_BAD'])
+    with case('CHS preview only', (0, 0), rom=ROOT / 'build/rescue/int13-1.rom') as page:
+        page('b', 'BLOCKED', ui['WZ_PAIR_BIOS'])
+    with case('stale backup EBR', (3, 3), backup=raw) as page:
+        change(TABLES[2], 0)
+        page('b', 'BLOCKED', ui['FR_DIFFERENT'], f'0x{TABLES[2]:08X}')
+    write_fixture(raw, raw.stat().st_size, extents)
+    with case('backup GPT area', (6, 6), backup=raw) as page:
+        change(raw.stat().st_size // SECTOR - 1, 1)
+        page('b', 'BLOCKED', ui['WZ_FOREIGN'])
+    write_fixture(raw, raw.stat().st_size, extents)
+    first_data = START[1] + METADATA[1]
+    # Six table/header checks, the far boundary, then fourteen 32-sector reads.
+    with case('data beyond FAT on backup', (486, 486), backup=raw) as page:
+        change(first_data, 1)
+        page('b', 'BLOCKED', ui['WZ_COPY_USED'], f'0x{first_data:08X}')
+    write_fixture(raw, raw.stat().st_size, extents)
+
+    if full:
+        sectors = sum(END[i] - START[i] + 1 for i in full)
+        extra = (12 + sectors + len(scan(sorted(full))), 12 + sectors)
+        with case('full disk pair', extra, full) as page:
+            rows = page('b', 'PAIR VERIFIED', ui['WZ_PAIR_DONE'], ui['WZ_MATCHED'], ui['WZ_SCOPE'],
+                        timeout=900 * len(full))
+            if [rows[10 + 2*i].split()[1] for i in range(len(full))] != [f'P{i}' for i in full]:
+                raise ValueError('Wrong installation order after the full check')
+            page('ret', 'SLOTS')
+
+
+def run(exe, bios, full=()):
     builds_by_lang = builds('installer')
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work = Path(tmp)
-        (work / 'events.txt').write_text('ide_sector_read\nide_sector_write\nblk_co_pwritev\n')
         kit, shipped, raw, extents = package(work, builds_by_lang)
         original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
         for lang in LANGUAGES:
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
+            pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
         if any(sha256(p) != h for p, h in original.items()):
             raise ValueError('A shipped file changed')
         compare(shipped / DISK, raw)
+        compare(shipped / BACKUP, raw)
         kit.replace(out / KIT)
     print(f'{KIT} {sha256(out / KIT)}', flush=True)
 
@@ -274,5 +367,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--qemu', default='qemu-system-i386')
     parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
+    parser.add_argument('--full-pair', nargs='+', type=int, choices=(1, 2, 3), default=[],
+                        help='Also scan these complete partitions on both VDIs in the given order')
     options = parser.parse_args()
-    run(options.qemu, options.bios)
+    if len(set(options.full_pair)) != len(options.full_pair):
+        parser.error('A partition can occur only once in the installation order')
+    run(options.qemu, options.bios, options.full_pair)
