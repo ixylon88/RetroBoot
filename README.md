@@ -34,10 +34,11 @@ and recovery paths verified on the reference disk, along with the remaining inst
 ## Plan an installation from one BIOS CD
 
 The [installation wizard](docs/Installer.md#installation-wizard) previews up to
-three systems on a separate 8 GB test VDI. Boot one ISO, choose a slot and
-an edition for each system, then review the FAT areas and partition changes
-in installation order. The preview checks the disk again and leaves it
-unchanged. No floppy drive or operating system is required.
+three systems on the supplied 8 GB test VDI. **R** rechecks the partition
+tables and FAT metadata. With the [second test VDI](docs/Installer.md#full-check-with-the-backup-disk)
+attached, **B** checks every sector of the selected partitions on both disks.
+Both checks are read-only and use the same ISO. No floppy drive or installed
+operating system is required.
 
 ## From the BIOS to the three-system menu
 

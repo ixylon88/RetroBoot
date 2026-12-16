@@ -12,13 +12,19 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
 
 ## Start in VirtualBox
 
-1. Eine ausgeschaltete BIOS-Test-VM ohne EFI und ohne Diskettenlaufwerk
-   verwenden. `RetroBoot-Setup.vdi` als einzige Festplatte am primären
-   IDE-Master anschließen. Die VDI enthält eine vorbereitete Partitionstabelle
-   mit drei unformatierten Systempartitionen.
-2. `Deutsch/RetroBoot.iso` als optisches Medium am sekundären IDE-Master
-   einlegen. Das optische Laufwerk in der Startreihenfolge vor die
-   Festplatte setzen und die VM starten.
+1. Die BIOS-Test-VM ausschalten. EFI bleibt deaktiviert. Die VM benötigt
+   kein Diskettenlaufwerk. Nur die unten genannten Testmedien anschließen.
+   Die Zielplatte enthält drei unformatierte Systempartitionen.
+2. Für die schnelle Vorschau genügt die Zielplatte. Für die zusätzliche
+   Vollprüfung beide VDIs aus demselben Paket anschließen. Das optische
+   Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
+
+   | IDE-Anschluss | Vorschau mit **R** | Vollprüfung mit **R**, dann **B** |
+   | --- | --- | --- |
+   | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
+   | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
+   | Sekundärer Slave (1, 1) | frei | `Deutsch/RetroBoot.iso` |
+
 3. Nach der Prüfung erscheint **Systeme wählen**. Die erste Taste wählt
    die Zielpartition, die zweite das System. Die Reihenfolge der ersten
    Zuweisung bestimmt den Ablauf.
@@ -60,6 +66,28 @@ nennt den ersten Fund. Außerhalb dieses Bereichs können Daten liegen.
 Die Vorschau ersetzt keine Sicherung. Sie formatiert keine Partition,
 startet kein Betriebssystem und gibt keine Schreibzugriffe frei.
 
+## Vollprüfung mit Sicherungsplatte
+
+Nach **Plan geprüft** startet **B** den Vergleich mit der zweiten Testplatte.
+Für einen ersten Test genügt **1**, **1** für DOS auf P1, zweimal **Enter**,
+dann **R** und **B**. Die Prüfung kann mehrere Minuten dauern. Ein Balken
+zeigt den Fortschritt pro Partition. **Esc** bricht ab. Nach Abbruch oder
+Fehler liest **R** die Platte neu ein und löscht die Auswahl.
+
+Die CD kennt Modell, Seriennummer und Kapazität beider IDE-Platten.
+Nur die mitgelieferten VDIs mit ihren ursprünglichen Kennungen passen.
+Die Vollprüfung erfordert genau zwei BIOS-Festplatten mit EDD. Der Assistent
+vergleicht den MBR und alle drei EBRs mit der Vorschau und prüft die
+gewählten Partitionen in der geplanten Reihenfolge. Der letzte Block kommt
+zuerst, dann folgen die übrigen Sektoren ab Partitionsbeginn. Ein einziges
+belegtes Byte auf einer der beiden Platten stoppt den Vergleich.
+
+Bei Erfolg erscheint **Alle gewählten Partitionen sind auf beiden Platten
+leer.** Die Aussage gilt nur für den geprüften Stand. Die zweite VDI ist
+eine vorbereitete Vergleichskopie. Der Assistent legt keine Sicherung an.
+Nicht gewählte Partitionen und logische Laufwerke bleiben außerhalb der
+Vollprüfung. Ein echtes externes Backup bleibt erforderlich.
+
 # Installation wizard
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
@@ -69,11 +97,16 @@ The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
 same partitions for each system.
 
-1. With a BIOS test VM powered off, disable EFI and attach
-   `RetroBoot-Setup.vdi` as the only HDD on the primary IDE master.
-   Its three primary system partitions are unformatted. Attach
-   `English/RetroBoot.iso` to the secondary IDE master and boot the optical
-   drive first. No floppy drive, installed OS or original media are needed.
+1. Power off the BIOS test VM, disable EFI and attach only the test media
+   listed below. Boot the optical drive first. No floppy drive, installed
+   OS or original media are needed.
+
+   | IDE position | Quick preview with **R** | Full check with **R**, then **B** |
+   | --- | --- | --- |
+   | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
+   | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
+   | Secondary slave (1, 1) | Free | `English/RetroBoot.iso` |
+
 2. Choose a primary with **1**–**3**, then choose **1** for MS-DOS 6.22,
    **2** for Windows 95 OSR2 or **3** for Windows 98 SE. The
    [German screenshot](images/RetroBoot-Setup.png) shows the result of
@@ -94,12 +127,35 @@ same partitions for each system.
    After a failed check, **R** discards all assignments and scans again.
    **Esc** on the overview or result page ends the session.
 
+## Full check with the backup disk
+
+From **Plan checked**, **B** starts the optional read-only comparison. A short
+example uses **1**, **1** for DOS on P1, **Enter** twice, **R**, then **B**.
+Allow several minutes per slot. Each row shows progress. **Esc** cancels
+the scan. After cancellation or failure, **R** clears the choices and rescans.
+
+The CD expects the two VDIs from the same kit with their original identities.
+The second VDI is a prepared reference copy. The wizard creates no backup.
+
+1. Check both IDE masters against the model, serial and capacity recorded
+   on the CD. Require two EDD disks with 512-byte sectors. Compare the
+   complete MBR and three EBRs with the preview on both disks. Reject
+   foreign bootstrap code and data at either GPT header location.
+2. Read every sector of each selected partition on both disks in installation
+   order. Check the last block first, then the remaining sectors from the
+   beginning in groups of up to 32. Any nonzero byte stops the check, even
+   if the same byte exists on both disks.
+3. Recheck the layout, FAT metadata, CD profile and disk identities before
+   reporting **All selected partitions are empty on both disks.** Editing
+   the plan requires a fresh review.
+
 ## Protection and limits
 
 A nonzero byte in any proposed reserved sector, FAT copy or root directory
-protects that slot. The first occupied LBA is displayed. File data beyond
-this span is outside the scan. A clean result cannot prove an empty volume
-or replace a verified backup.
+protects that slot. **R** reports the first occupied LBA within that span.
+Only **B** checks the remaining sectors of the selected partitions. Neither
+check certifies unselected partitions or logical volumes, locks the disks
+against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Disk identity checks for write approval, persistent installation
@@ -108,7 +164,10 @@ work in [#51](https://github.com/ixylon88/RetroBoot/issues/51). Each external
 setup can change the disk and requires a fresh review.
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
-both packaged ISOs in QEMU. The test checks VGA text, the partition-table
-diffs, memory guards, exact HDD read addresses and zero guest writes.
+both packaged ISOs in QEMU. The tests check VGA text, partition-table
+differences, memory guards, read addresses, device counters and zero guest
+writes. For an additional full pass in the order shown in the walkthrough,
+run `python3 tools/test_installer.py --full-pair 2 1 3`. This reads about
+10.7 GB across both VDIs and runs separately from the routine CI checks.
 The **BIOS ABI and Rescue** workflow publishes the **retroboot-installer**
 artifact containing `RetroBoot-Installer.zip`.
