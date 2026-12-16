@@ -3,8 +3,13 @@
 [English](#installation-wizard)
 
 Mit **einer ISO** lassen sich bis zu drei Systeme für die mitgelieferte
-8-GB-Testplatte einplanen. Diese Vorschau liest die Festplatte. Alle
-Zuordnungen bleiben im Arbeitsspeicher und gehen beim Ausschalten verloren.
+8-GB-Testplatte einplanen. **R** und **B** prüfen nur lesend. **S** bietet
+an, die Auswahl als Entwurf auf L2 zu speichern. **L** lädt den Entwurf
+nach einem Kaltstart wieder in die Auswahl.
+
+**Für den ersten Test beide VDIs und die ISO aus diesem Paket verwenden.**
+Die älteren Testplatten aus PR #136 haben andere Kennungen und noch keine
+Entwurfsdateien. Die neue Ziel-VDI nach dem Speichern weiterverwenden.
 
 Der [VirtualBox-Durchlauf in zehn Bildern](Installer-VirtualBox.md) beginnt
 mit Windows 95 OSR2 auf P2. Im folgenden Beispiel steht MS-DOS auf P1 am
@@ -15,11 +20,11 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
 1. Die BIOS-Test-VM ausschalten. EFI bleibt deaktiviert. Die VM benötigt
    kein Diskettenlaufwerk. Nur die unten genannten Testmedien anschließen.
    Die Zielplatte enthält drei unformatierte Systempartitionen.
-2. Für die schnelle Vorschau genügt die Zielplatte. Für die zusätzliche
-   Vollprüfung beide VDIs aus demselben Paket anschließen. Das optische
+2. Für die schnelle Vorschau genügt die Zielplatte. Für **B**, **S** und
+   **L** beide VDIs aus demselben Paket anschließen. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R** | Vollprüfung mit **R**, dann **B** |
+   | IDE-Anschluss | Vorschau mit **R** | Vollprüfung und Entwürfe |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -52,6 +57,27 @@ Hier liest **R** die Tabellen und die vorgesehenen FAT-Bereiche der gewählten
 Ziele erneut. Bei Erfolg erscheint **Plan geprüft**. **Enter** kehrt zur
 Auswahl zurück. **Esc** beendet den Assistenten auf der Übersichts- oder
 Ergebnisseite. Die VM kann dann ausgeschaltet werden.
+
+## Entwurf speichern und laden
+
+1. **2**, **2** wählt Windows 95 OSR2 auf P2. Zweimal **Enter** und dann
+   **R** führen zu **Plan geprüft**. Für diesen Speichertest reicht **R**.
+   **B** bleibt als zusätzliche Vollprüfung verfügbar.
+2. **S** zeigt die Platten-ID, die Auswahl, die zu ersetzende Datei auf
+   L2, die Sektoradresse und die alte und neue Generation. **Esc**, **Enter**
+   oder eine falsche Ziffer brechen ohne Schreibzugriff ab.
+3. Zum Speichern die acht angezeigten Stellen der Platten-ID ohne `0x`
+   eingeben. Die letzte Ziffer bestätigt den Vorgang. Die Erfolgsmeldung
+   abwarten, mit **Esc** beenden und die VM ausschalten.
+4. Mit denselben VDIs wieder von der CD starten. Bei leerer Auswahl
+   **L** drücken. Windows 95 OSR2 sollte auf P2 an erster Stelle erscheinen.
+   Auch ein Wechsel zwischen deutscher und englischer ISO ist möglich.
+
+Der Entwurf enthält Systeme, Zielpartitionen und Reihenfolge. Beim Laden
+werden die Platten und die FAT-Metadaten neu geprüft. Eine vorherige
+Vollprüfung oder eine Startfreigabe wird nie übernommen. Ein unveränderter
+Entwurf löst keinen Schreibzugriff aus. Bei unklarem Schreibstatus erst
+neu starten und mit **L** den lesbaren Stand prüfen.
 
 ## Was geprüft wird
 
@@ -91,7 +117,9 @@ Vollprüfung. Ein echtes externes Backup bleibt erforderlich.
 # Installation wizard
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
-The preview is read-only. Assignments stay in memory until exit or power-off.
+The preview is read-only. Only an explicitly confirmed **S** can save a
+draft. Use both new VDIs and the ISO from this kit for the first draft test.
+Earlier disks from PR #136 have different identities and lack the draft files.
 
 The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
@@ -101,7 +129,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. No floppy drive, installed
    OS or original media are needed.
 
-   | IDE position | Quick preview with **R** | Full check with **R**, then **B** |
+   | IDE position | Quick preview with **R** | Full check and drafts |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -126,6 +154,37 @@ same partitions for each system.
    **Plan checked** confirms the review. **Enter** returns to editing.
    After a failed check, **R** discards all assignments and scans again.
    **Esc** on the overview or result page ends the session.
+
+## Save and reload a draft
+
+1. With both test disks attached, **2**, **2** selects Windows 95 OSR2 on P2.
+   Press **Enter** twice, then **R**. Saving a selection does not require a
+   full partition scan. **S** is also available after a successful **B**.
+2. **S** displays the target disk ID, the ordered selection, the single
+   file sector to replace and the generation change. **Esc**, **Enter**
+   or any incorrect digit cancels the operation without a write.
+3. To confirm, type the eight displayed disk ID digits without `0x`.
+   The last digit confirms. Wait for readback verification, exit with
+   **Esc** and power off the VM.
+4. Boot either language CD with the same VDIs. On the empty selection
+   screen, **L** reloads the draft. The selected edition, slot and order
+   should match the saved plan. Recheck the disk before installation.
+
+The supplied hidden L2 is a staging FAT16 volume with two preallocated
+512-byte version 2 configuration files. It has no HDD loader. Both copies
+start at generation 1 with no entries. The first save updates `RBCFG.B`
+at LBA `0x00AFC3ED`. The next change updates `RBCFG.A` at `0x00AFC3E9`.
+Subsequent changes alternate. Saving an unchanged plan writes nothing.
+
+Before and after confirmation the wizard checks both disk identities,
+the partition tables, the complete L2 boot sector, both FATs, the root
+directory and both files against the expected layout and original backup.
+The writer can address only the two designated file sectors on the primary
+master. It replaces the older copy, flushes and checks the result. The
+other copy and backup disk remain unchanged. If the write result is
+uncertain, restart and inspect the records with **L** before proceeding.
+A single bad record checksum permits loading the surviving valid copy
+but blocks further saves. Conflicting records block loading.
 
 ## Full check with the backup disk
 
@@ -158,15 +217,16 @@ check certifies unselected partitions or logical volumes, locks the disks
 against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
-geometry. Disk identity checks for write approval, persistent installation
-state, formatting, OS media handoff and restart handling remain separate
-work in [#51](https://github.com/ixylon88/RetroBoot/issues/51). Each external
-setup can change the disk and requires a fresh review.
+geometry. Drafts contain only unapproved choices. They never carry over
+verification results or authorize a boot. Formatting, persistent OS setup
+phases, media handoff and resuming the original setups remain open in
+[#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
 both packaged ISOs in QEMU. The tests check VGA text, partition-table
-differences, memory guards, read addresses, device counters and zero guest
-writes. For an additional full pass in the order shown in the walkthrough,
+differences, memory guards, read addresses and device counters. They verify
+zero writes on preview and refusal, and the exact write, flush and cold
+reload on draft saves. For a full pass in the order shown in the walkthrough,
 run `python3 tools/test_installer.py --full-pair 2 1 3`. This reads about
 10.7 GB across both VDIs and runs separately from the routine CI checks.
 The **BIOS ABI and Rescue** workflow publishes the **retroboot-installer**

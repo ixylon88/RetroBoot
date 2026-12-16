@@ -1,5 +1,5 @@
 /* The CD carries the identities of two independently attached IDE masters.
-   A clean result describes this observation only. No writer is linked. */
+   A clean result describes this observation only and never grants a write. */
 #include "installer_plan.h"
 #include "ide_pair.h"
 #include "mbr_compare.h"
@@ -8,7 +8,7 @@
 rb_u16 __cdecl rb_setup_pair_ready(void);
 rb_u16 __cdecl rb_pair_zero_span(rb_u32 first, rb_u16 count, rb_u16 drive);
 
-static const char *check_tables(rb_setup_plan *plan)
+const char *rb_setup_check_tables(rb_setup_plan *plan)
 {
     static const rb_u8 empty[512] = {0};
     const rb_install_snapshot *s = &plan->targets[0].disk;
@@ -82,10 +82,10 @@ const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress)
     /* Repeat the observations on both sides of the long scan. A previous
        result never waives the check after an edit or a media change. */
     error = rb_setup_scan(plan, 1);
-    if (!error) { error = check_tables(plan); }
+    if (!error) { error = rb_setup_check_tables(plan); }
     for (i = 0; !error && i < plan->count; ++i) {
         error = check_slot(plan, i, progress);
     }
     if (!error) { error = rb_setup_scan(plan, 1); }
-    return error ? error : check_tables(plan);
+    return error ? error : rb_setup_check_tables(plan);
 }

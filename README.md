@@ -37,8 +37,9 @@ The [installation wizard](docs/Installer.md#installation-wizard) previews up to
 three systems on the supplied 8 GB test VDI. **R** rechecks the partition
 tables and FAT metadata. With the [second test VDI](docs/Installer.md#full-check-with-the-backup-disk)
 attached, **B** checks every sector of the selected partitions on both disks.
-Both checks are read-only and use the same ISO. No floppy drive or installed
-operating system is required.
+Both checks are read-only. **S** offers to [save an editable draft on L2](docs/Installer.md#save-and-reload-a-draft)
+after explicit confirmation. **L** reloads the selection after a cold boot.
+One ISO handles all four actions. No floppy drive or installed OS is required.
 
 ## From the BIOS to the three-system menu
 

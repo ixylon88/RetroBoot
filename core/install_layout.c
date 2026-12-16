@@ -14,6 +14,13 @@ typedef struct {
 
 typedef char table_count_check[(sizeof(reference) / sizeof(reference[0]) == RB_INSTALL_TABLES) ? 1 : -1];
 static rb_partition_scan scan;
+#ifdef RB_INSTALLER_DRAFT
+/* Only the CD draft reader needs the last successful observation. */
+const rb_partition_scan *rb_draft_scan(void)
+{
+    return &scan;
+}
+#endif
 const rb_u32 rb_install_capacity = INSTALL_CAPACITY;
 const rb_u32 rb_install_disk_id = INSTALL_DISK_ID;
 const char *const rb_install_systems[] = {"MS-DOS 6.22", "Windows 95 OSR2", "Windows 98 SE"};
