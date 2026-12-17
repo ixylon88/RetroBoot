@@ -65,11 +65,13 @@ Ergebnisseite. Die VM kann dann ausgeschaltet werden.
    **B** bleibt als zusätzliche Vollprüfung verfügbar.
 2. **S** zeigt die Platten-ID, die Auswahl, die zu ersetzende Datei auf
    L2, die Sektoradresse und die alte und neue Generation.
-3. Die acht Stellen der Platten-ID ohne `0x` eingeben. Die vollständige ID
-   bleibt zur Kontrolle sichtbar. **Esc** bricht auch jetzt ohne Schreiben
-   ab. Erst **Enter** bestätigt das Speichern. Eine falsche Ziffer oder
-   ein vorzeitiges **Enter** bricht die Eingabe ab. Nach erfolgreicher
-   Prüfung mit **Esc** beenden und die VM ausschalten.
+3. Die acht gelben Stellen der **Platten-ID** neben dem Eingabefeld
+   abtippen. Auf der Testplatte steht dort `0x52424931`. Das `0x` steht
+   schon vor dem Feld. Die LBA oben bezeichnet den Sektor der Datei.
+   **Rücktaste** löscht die letzte Stelle, auch eine **0**. Bei einem
+   Fehler bleibt der Dialog offen. Nur **Esc** bricht ab. Erst **Enter**
+   bei passender ID bestätigt das Speichern. Nach erfolgreicher Prüfung
+   mit **Esc** beenden und die VM ausschalten.
 4. Mit denselben VDIs wieder von der CD starten. Bei leerer Auswahl
    **L** drücken. Windows 95 OSR2 sollte auf P2 an erster Stelle erscheinen.
    Auch ein Wechsel zwischen deutscher und englischer ISO ist möglich.
@@ -163,10 +165,12 @@ same partitions for each system.
    full partition scan. **S** is also available after a successful **B**.
 2. **S** displays the target disk ID, the ordered selection, the single
    file sector to replace and the generation change.
-3. Type all eight disk ID digits without `0x`. The complete ID stays on
-   screen for review. Press **Enter** to save or **Esc** to cancel without
-   writing. A wrong digit or an early **Enter** also cancels the operation.
-   After successful readback verification, exit with **Esc** and power off.
+3. Type the eight yellow **disk ID** digits beside the input field. The
+   test disk shows `0x52424931`. The `0x` prefix is already on screen.
+   The LBA above identifies the file sector. **Backspace** removes the
+   last digit, including **0**. Errors keep the dialog open. Only **Esc**
+   cancels. Press **Enter** with the matching ID to confirm. After
+   successful readback verification, exit with **Esc** and power off.
 4. Boot either language CD with the same VDIs. On the empty selection
    screen, **L** reloads the draft. The selected edition, slot and order
    should match the saved plan. Recheck the disk before installation.

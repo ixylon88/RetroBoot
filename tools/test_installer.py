@@ -392,14 +392,24 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
         page('ret', 'RESTORE')
         page('r', 'VERIFIED')
 
+    def check_field(rows, ui, digits, ready=False):
+        if (rows[22][16:26] != '0x52424931' or rows[22][44:54] != '0x' + digits.ljust(8)
+                or rows[24].strip() != ui['WZ_DRAFT_READY' if ready else 'WZ_DRAFT_CANCEL']):
+            raise ValueError('Unexpected disk ID, editable digits or confirmation keys')
+
+    def begin_id(page, ui, lba):
+        rows = page('s', 'DRAFT CONFIRM', ui['WZ_DRAFT_CONFIRM'], ui['WZ_DRAFT_ID'],
+                    ui['WZ_DRAFT_INPUT'], f'0x{lba:08X}', 'RBCFG.A' if lba == a else 'RBCFG.B')
+        check_field(rows, ui, '')
+        colors = (work / 'vga.bin').read_bytes()[22 * 160 + 1:23 * 160:2]
+        if colors[16:26] != bytes([0x17] * 2 + [0x1e] * 8):
+            raise ValueError('Only the eight ID digits should be highlighted')
+
     def enter_id(page, ui, lba):
-        page('s', 'DRAFT CONFIRM', ui['WZ_DRAFT_CONFIRM'], ui['WZ_DRAFT_CANCEL'], f'0x{lba:08X}',
-             'RBCFG.A' if lba == a else 'RBCFG.B')
+        begin_id(page, ui, lba)
         for digit in '52424931':
             page(digit, 'DRAFT DIGIT')
-        rows = page(None, 'DRAFT READY', ui['WZ_DRAFT_READY'])
-        if rows[22][4:12] != '52424931' or rows[24].strip() != ui['WZ_DRAFT_READY']:
-            raise ValueError('The complete ID and the confirmation keys must remain visible')
+        check_field(page(None, 'DRAFT READY'), ui, '52424931', ready=True)
 
     def confirm(page, ui, lba, blocked=None):
         enter_id(page, ui, lba)
@@ -415,10 +425,19 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
             if row[33:55].strip() != SYSTEMS[os - 1] or row[62].strip() != str(n):
                 raise ValueError('Draft OS or installation order lost')
 
-    with case('first save', 'de', writes=(b,)) as (page, ui):
+    with case('first save after correction', 'de', writes=(b,)) as (page, ui):
         page('l', 'SLOTS', ui['WZ_DRAFT_EMPTY'])
         preview(page, dos)
-        confirm(page, ui, b)
+        begin_id(page, ui, b)
+        check_field(page('0', 'DRAFT DIGIT'), ui, '0')
+        check_field(page('backspace', 'DRAFT BACKSPACE'), ui, '')
+        for digit in '52424930':
+            page(digit, 'DRAFT DIGIT')
+        check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_WRONG']), ui, '52424930')
+        check_field(page('backspace', 'DRAFT BACKSPACE'), ui, '5242493')
+        page('1', 'DRAFT DIGIT')
+        check_field(page(None, 'DRAFT READY'), ui, '52424931', ready=True)
+        page('ret', 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
     sample(expected, (b, record(2, dos)))
     compare(disk, expected)
     with case('cold load and edit', writes=(a,)) as (page, ui):
@@ -434,19 +453,29 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
         load(page, ui, trio)
         preview(page, trio)
         page('s', 'DRAFT SAME', ui['WZ_DRAFT_SAME'])
-    with case('cancel and mistype') as (page, ui):
-        for prefix, key in (('', 'ret'), ('', 'esc'), ('', '7'), ('5242493', 'ret'), ('5242493', '0')):
-            preview(page, dos)
-            page('s', 'DRAFT CONFIRM')
-            for digit in prefix:
-                page(digit, 'DRAFT DIGIT')
-            page(key, 'SLOTS')
+    with case('mistaken LBA stays editable') as (page, ui):
+        preview(page, dos)
+        begin_id(page, ui, b)
+        check_field(page('backspace', 'DRAFT BACKSPACE'), ui, '')
+        check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_SHORT']), ui, '')
+        check_field(page('0', 'DRAFT DIGIT'), ui, '0')
+        check_field(page('x', 'DRAFT INVALID', ui['WZ_DRAFT_HEX']), ui, '0')
+        check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_SHORT']), ui, '0')
+        for digit in '0afc3ed':
+            page(digit, 'DRAFT DIGIT')
+        check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_WRONG']), ui, '00AFC3ED')
+        page('esc', 'SLOTS', 'MS-DOS 6.22')
     # Even a complete, correct ID must leave both disks untouched until Enter.
-    for lang, key in (('de', 'esc'), ('en', '1')):
+    for lang in LANGUAGES:
         with case('cancel after full ID', lang) as (page, ui):
             preview(page, dos)
             enter_id(page, ui, b)
-            page(key, 'SLOTS', 'MS-DOS 6.22')
+            if lang == 'en':
+                check_field(page('0', 'DRAFT INVALID', ui['WZ_DRAFT_FULL']), ui, '52424931')
+                check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_FULL']), ui, '52424931')
+                check_field(page('backspace', 'DRAFT BACKSPACE'), ui, '5242493')
+                check_field(page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_SHORT']), ui, '5242493')
+            page('esc', 'SLOTS', 'MS-DOS 6.22')
     compare(disk, expected)
 
     sample(source)
