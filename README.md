@@ -380,3 +380,9 @@ describes the contract and why this result does not yet authorize an OS start.
 | `.github/workflows/` | Host and BIOS checks for pull requests to `historical` |
 
 Operating-system media and BIOS ROMs are not included in this repository.
+
+## License
+
+RetroBoot is released under the [MIT License](LICENSE).
+Third-party components distributed with individual test kits, including
+FreeDOS, retain their own licenses.

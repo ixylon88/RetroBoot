@@ -35,6 +35,7 @@ def package(work, builds_by_lang):
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
     members = enrolled_vdis(work, disk, size // SECTOR, (DISK, BACKUP), UUIDS, SERIALS)
+    members['LICENSE'] = (ROOT / 'LICENSE').read_bytes()
     members['README.md'] = (ROOT / 'docs/Installer.md').read_bytes()
     # Keep both guides' relative links intact in the extracted kit.
     for name in (
