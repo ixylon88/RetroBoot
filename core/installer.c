@@ -55,6 +55,12 @@ static void marker(const char *s)
     rb_debug_putc(10);
 }
 
+static void key_bar(const char *keys)
+{
+    bar(24, 0, 80, TAB);
+    text(24, 3, keys, HOT);
+}
+
 static void page(rb_u16 current, const char *keys)
 {
     static const char *const titles[] = {RB_RS_WZ_SLOTS, RB_RS_WZ_REVIEW, RB_RS_WZ_CHECK};
@@ -69,8 +75,7 @@ static void page(rb_u16 current, const char *keys)
         if (i == current) { bar(2, 3 + 25 * i, 24, TAB); }
         text(2, 5 + 25 * i, titles[i], i == current ? HOT : CYAN);
     }
-    bar(24, 0, 80, TAB);
-    text(24, 3, keys, HOT);
+    key_bar(keys);
 }
 
 static void identity(void)
@@ -252,17 +257,67 @@ static rb_u16 result(const char *error, int full)
     return key;
 }
 
+static int confirm_draft(void)
+{
+    rb_u32 value = 0;
+    rb_u16 key, used = 0;
+    const char *error = 0, *event = "RB INSTALLER DRAFT CONFIRM";
+
+    text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
+    number(22, 16, rb_install_disk_id, 8, GOLD);
+    text(22, 16, "0x", NORMAL);
+    text(22, 34, RB_RS_WZ_DRAFT_INPUT, CYAN);
+    text(22, 44, "0x", NORMAL);
+    bar(22, 46, 8, TAB);
+    for (;;) {
+        int ready = used == 8 && value == rb_install_disk_id && !error;
+        bar(20, 4, 72, NORMAL);
+        text(20, 4, error ? error : RB_RS_WZ_DRAFT_CONFIRM, error ? GOLD : BRIGHT);
+        key_bar(ready ? RB_RS_WZ_DRAFT_READY : RB_RS_WZ_DRAFT_CANCEL);
+        marker(event);
+        if (ready) { marker("RB INSTALLER DRAFT READY"); }
+
+        key = rb_console_key();
+        if (key == 27) { return 0; }
+        if (key == 13 && ready) { return 1; }
+
+        event = "RB INSTALLER DRAFT INVALID";
+        if (key == 8) {
+            if (used) {
+                --used;
+                value >>= 4;
+                bar(22, 46 + used, 1, TAB);
+            }
+            error = 0;
+            event = "RB INSTALLER DRAFT BACKSPACE";
+        } else if (key == 13) {
+            if (used < 8) { error = RB_RS_WZ_DRAFT_SHORT; }
+        } else if (used == 8) {
+            /* Never silently truncate a longer ID and accept its first eight digits. */
+            error = RB_RS_WZ_DRAFT_FULL;
+        } else if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'F')) {
+            value = (value << 4) | (key <= '9' ? key - '0' : key - 'A' + 10);
+            rb_video_fill(22 * 80 + 46 + used, 1, (HOT << 8) | key);
+            ++used;
+            error = used == 8 && value != rb_install_disk_id ? RB_RS_WZ_DRAFT_WRONG : 0;
+            event = "RB INSTALLER DRAFT DIGIT";
+        } else {
+            error = RB_RS_WZ_DRAFT_HEX;
+        }
+    }
+}
+
 static rb_u16 save_draft(void)
 {
     rb_draft_review review;
     const char *error;
-    rb_u16 key, digit;
+    rb_u16 key;
     page(CHECK, "");
     text(9, 4, RB_RS_WZ_DRAFT_SCAN, BRIGHT);
     error = enrolled ? rb_draft_prepare(&plan, &review) : RB_RS_WZ_PROFILE;
     if (error) { return result(error, 1); }
     if (!review.unchanged) {
-        page(CHECK, RB_RS_WZ_DRAFT_CANCEL);
+        page(CHECK, "");
         mode(RB_RS_WZ_DRAFT_TITLEBAR);
         identity();
         text(6, 4, RB_RS_WZ_DRAFT_TITLE, GOLD);
@@ -276,17 +331,9 @@ static rb_u16 save_draft(void)
         text(16, 28, "->", CYAN);
         number(16, 32, review.generation, 0, GOLD);
         text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
-        text(20, 4, RB_RS_WZ_DRAFT_CONFIRM, GOLD);
-        bar(22, 4, 8, TAB);
-        marker("RB INSTALLER DRAFT CONFIRM");
-        for (digit = 0; digit < 8; ++digit) {
-            key = rb_console_key();
-            if (key != (rb_u16)"0123456789ABCDEF"[(rb_install_disk_id >> (28 - digit * 4)) & 15]) {
-                rb_draft_cancel();
-                return 13;
-            }
-            rb_video_fill(22 * 80 + 4 + digit, 1, (HOT << 8) | key);
-            marker("RB INSTALLER DRAFT DIGIT");
+        if (!confirm_draft()) {
+            rb_draft_cancel();
+            return 13;
         }
         page(CHECK, "");
         mode(RB_RS_WZ_DRAFT_WRITE);
