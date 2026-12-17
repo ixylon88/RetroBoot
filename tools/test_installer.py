@@ -392,15 +392,21 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
         page('ret', 'RESTORE')
         page('r', 'VERIFIED')
 
-    def confirm(page, ui, lba, blocked=None):
-        page('s', 'DRAFT CONFIRM', ui['WZ_DRAFT_CONFIRM'], f'0x{lba:08X}',
+    def enter_id(page, ui, lba):
+        page('s', 'DRAFT CONFIRM', ui['WZ_DRAFT_CONFIRM'], ui['WZ_DRAFT_CANCEL'], f'0x{lba:08X}',
              'RBCFG.A' if lba == a else 'RBCFG.B')
         for digit in '52424931':
             page(digit, 'DRAFT DIGIT')
+        rows = page(None, 'DRAFT READY', ui['WZ_DRAFT_READY'])
+        if rows[22][4:12] != '52424931' or rows[24].strip() != ui['WZ_DRAFT_READY']:
+            raise ValueError('The complete ID and the confirmation keys must remain visible')
+
+    def confirm(page, ui, lba, blocked=None):
+        enter_id(page, ui, lba)
         if blocked:
-            page(None, 'BLOCKED', ui[blocked])
+            page('ret', 'BLOCKED', ui[blocked])
         else:
-            page(None, 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
+            page('ret', 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
 
     def load(page, ui, order, message='WZ_DRAFT_LOADED'):
         rows = page('l', 'SLOTS', ui[message])
@@ -429,23 +435,29 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
         preview(page, trio)
         page('s', 'DRAFT SAME', ui['WZ_DRAFT_SAME'])
     with case('cancel and mistype') as (page, ui):
-        for key in ('ret', 'esc', '7'):
+        for prefix, key in (('', 'ret'), ('', 'esc'), ('', '7'), ('5242493', 'ret'), ('5242493', '0')):
             preview(page, dos)
             page('s', 'DRAFT CONFIRM')
+            for digit in prefix:
+                page(digit, 'DRAFT DIGIT')
             page(key, 'SLOTS')
+    # Even a complete, correct ID must leave both disks untouched until Enter.
+    for lang, key in (('de', 'esc'), ('en', '1')):
+        with case('cancel after full ID', lang) as (page, ui):
+            preview(page, dos)
+            enter_id(page, ui, b)
+            page(key, 'SLOTS', 'MS-DOS 6.22')
     compare(disk, expected)
 
     sample(source)
-    with case('changed after confirmation screen', target=source) as (page, ui):
+    with case('changed between ID and Enter', target=source) as (page, ui):
         preview(page, dos)
-        page('s', 'DRAFT CONFIRM')
+        enter_id(page, ui, b)
         with source.open('r+b', buffering=0) as f:
             f.seek(b * SECTOR)
             f.write(record(2, dos))
             os.fsync(f.fileno())
-        for digit in '52424931':
-            page(digit, 'DRAFT DIGIT')
-        page(None, 'BLOCKED', ui['IP_CHANGED'])
+        page('ret', 'BLOCKED', ui['IP_CHANGED'])
 
     damaged = bytearray(record(3, trio))
     damaged[511] ^= 1
