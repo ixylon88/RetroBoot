@@ -1,4 +1,4 @@
-"""Boot the shipped setup CDs, inspect VGA pages and check exact read-only HDD traffic."""
+"""Boot the shipped setup CDs, inspect VGA pages and check bounded HDD traffic."""
 import argparse
 from collections import Counter
 from contextlib import contextmanager
@@ -8,14 +8,16 @@ import shutil
 import subprocess
 import tempfile
 
-from build_hdd import ROOT, SECTOR, layout, write_fixture
+from build_hdd import ROOT, SECTOR, write_fixture
 from build_rescue_iso import package as bootable_cd
-from install_reference import initial_mbr
+from config_records import encode, seal
+from installer_draft import SERIALS, UUIDS, fixture
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_dos_countdown import compare
 from test_fat_format_plan import GEOMETRY, LANGUAGES, builds
 from test_fat_format_review import MODEL, enrolled_vdis, paired_floppy
+from test_fat_format_write import check_io
 from test_install_media import write_kit
 from test_install_plan import END, START, SYSTEMS, TABLES, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3
 from test_menu import Qmp, screen_rows, wait_marker
@@ -23,15 +25,12 @@ from test_rescue import check_memory, trace_reads
 
 KIT, DISK, CD = 'RetroBoot-Installer.zip', 'RetroBoot-Setup.vdi', 'RetroBoot.iso'
 BACKUP = 'RetroBoot-Backup.vdi'
-UUIDS = ('52425101-d413-4b6c-a351-000011111111', '52425102-d413-4b6c-a351-000022222222')
-SERIALS = ('VB52425101-11111111', 'VB52425102-22222222')
 # Independent counts from the reference BPBs: reserved + two FATs + root.
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 
 
 def package(work, builds_by_lang):
-    size, _, extents = layout(True)
-    extents[0] = initial_mbr(extents[0])
+    size, extents, _, _ = fixture()
     raw, disk = work / 'clean.raw', work / 'base.vdi'
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
@@ -51,7 +50,7 @@ def package(work, builds_by_lang):
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup preview. Read only.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. Only confirmed L2 drafts can be saved.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -72,16 +71,23 @@ def scan(slots=(1, 2, 3), occupied=None):
 
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
-         backup=None, serials=SERIALS, totals=None):
+         backup=None, serials=SERIALS, totals=None, writes=(), fault=None):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
     # A full check can read over 20 million sectors. Use per-device counters
     # instead of recording a trace line for every sector of the large scans.
     events = 'ide_sector_write\nblk_co_pwritev\n'
+    if writes:
+        events += 'ide_bus_exec_cmd\n'
     if reads is not None:
         events += 'ide_sector_read\n'
     (work / 'events.txt').write_text(events)
+    if fault:
+        config = work / 'draft-fault.conf'
+        event = 'write_aio' if fault == 'write' else 'flush_to_disk'
+        config.write_text(f'[inject-error]\nevent = "{event}"\niotype = "{fault}"\nerrno = "5"\nonce = "on"\n'
+                          + (f'sector = "{writes[0]}"\n' if fault == 'write' else ''))
     args = [exe, '-L', bios.parent, '-bios', bios, '-machine', 'pc-i440fx-8.2,accel=tcg',
             '-cpu', '486', '-m', '16', '-nodefaults', '-vga', 'std', '-display', 'none',
             '-boot', 'order=d,strict=on', '-serial', 'none', '-monitor', 'none', '-nic', 'none',
@@ -93,7 +99,8 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
         if path is None:
             continue
         c, h, s = GEOMETRY
-        args += ['-drive', f'file={path},format={path.suffix[1:]},if=none,id={node}',
+        source = f'blkdebug:{config}:{path}' if fault and channel == 0 else path
+        args += ['-drive', f'file={source},format={path.suffix[1:]},if=none,id={node}',
                  '-device', f'ide-hd,drive={node},bus=ide.{channel},unit=0,cyls=10,heads=16,secs=63,'
                             f'lcyls={c},lheads={h},lsecs={s},model={MODEL},serial={serials[channel]}']
     if rom:
@@ -124,7 +131,10 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             if not devices['cd']['ro'] or any(devices[n]['ro'] for n in ('target', 'backup') if n in devices):
                 raise ValueError('Expected a read-only CD and writable test HDDs')
             stats = {d['device']: d['stats'] for d in q.call('query-blockstats')}
-            if any(s['wr_bytes'] for s in stats.values()):
+            if writes:
+                check_io(writes, failed_write=fault == 'write', failed_flush=fault == 'flush')(
+                    trace.read_text(), {'rb': stats['target'], 'recovery': stats['backup']})
+            if any(s['wr_bytes'] for n, s in stats.items() if n != 'target' or not writes):
                 raise ValueError(name + ': unexpected write')
             counts = tuple(stats.get(n, {}).get('rd_bytes', 0) // SECTOR for n in ('target', 'backup'))
             if totals is not None and counts != totals:
@@ -137,11 +147,11 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 proc.kill()
                 proc.wait()
     events = trace.read_text()
-    if 'ide_sector_write' in events or 'blk_co_pwritev' in events:
+    if not writes and ('ide_sector_write' in events or 'blk_co_pwritev' in events):
         raise ValueError(name + ': unexpected disk I/O')
     if reads is not None and trace_reads(events) != reads:
         raise ValueError(name + ': unexpected disk read order')
-    print(f'{name}: {sum(counts)} sectors read, zero guest writes', flush=True)
+    print(f'{name}: {sum(counts)} sectors read, guest write commands: {len(writes)}', flush=True)
 
 
 def assign(page, slot, system):
@@ -299,7 +309,7 @@ def pair_campaign(exe, bios, work, shipped, raw, extents, lang, build, full):
 
     if lang == 'de':
         with case('no separate backup', (0, 0), backup=None) as page:
-            page('b', 'BLOCKED', ui['FR_COPY_BAD'])
+            page('b', 'BLOCKED', ui['FR_COPY_BAD'], ui['WZ_IDE_DISKS'], ui['WZ_IDE_CD'])
         # The plan starts with P2 despite P1 appearing first in the table.
         with case('last byte of P2 after review', (6 + 32, 6), (2, 1, 3), target=raw) as page:
             change(END[2], 1)
@@ -344,6 +354,145 @@ def pair_campaign(exe, bios, work, shipped, raw, extents, lang, build, full):
             page('ret', 'SLOTS')
 
 
+def draft_campaign(exe, bios, work, shipped, builds_by_lang):
+    size, extents, binding, files = fixture()
+    a, b = files
+    if files != (11518953, 11518957):
+        raise ValueError('Unexpected physical draft sectors')
+    disk, backup, expected = work / 'editing.vdi', shipped / BACKUP, work / 'expected.raw'
+    shutil.copyfile(shipped / DISK, disk)
+    source = work / 'fault.raw'
+    dos, trio = [(1, 1)], [(2, 2), (1, 1), (3, 3)]
+
+    def record(generation, order):
+        profiles = [dict(id=i, name=SYSTEMS[os - 1], slot=i, start=START[i],
+                         sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11) for i, os in order]
+        return encode(**binding, profiles=profiles, generation=generation)
+
+    def sample(path, *changes):
+        blocks = extents.copy()
+        for lba, data in changes:
+            blocks[lba * SECTOR] = data
+        write_fixture(path, size, blocks)
+
+    @contextmanager
+    def case(name, lang='en', target=disk, copy=backup, writes=(), fault=None):
+        ui = load_catalog(lang)
+        with boot(exe, bios, work, shipped / LANGUAGES[lang] / CD, target, builds_by_lang[lang][1],
+                  lang + ' draft ' + name, None, backup=copy, writes=writes, fault=fault) as page:
+            page(None, 'SLOTS', ui['WZ_NONE'])
+            yield page, ui
+
+    def preview(page, order):
+        for slot, os in order:
+            assign(page, slot, os)
+        page('ret', 'REVIEW')
+        for _ in order[1:]:
+            page('ret', 'REVIEW')
+        page('ret', 'RESTORE')
+        page('r', 'VERIFIED')
+
+    def confirm(page, ui, lba, blocked=None):
+        page('s', 'DRAFT CONFIRM', ui['WZ_DRAFT_CONFIRM'], f'0x{lba:08X}',
+             'RBCFG.A' if lba == a else 'RBCFG.B')
+        for digit in '52424931':
+            page(digit, 'DRAFT DIGIT')
+        if blocked:
+            page(None, 'BLOCKED', ui[blocked])
+        else:
+            page(None, 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
+
+    def load(page, ui, order, message='WZ_DRAFT_LOADED'):
+        rows = page('l', 'SLOTS', ui[message])
+        for n, (slot, os) in enumerate(order, 1):
+            row = rows[6 + 2*slot]
+            if row[33:55].strip() != SYSTEMS[os - 1] or row[62].strip() != str(n):
+                raise ValueError('Draft OS or installation order lost')
+
+    with case('first save', 'de', writes=(b,)) as (page, ui):
+        page('l', 'SLOTS', ui['WZ_DRAFT_EMPTY'])
+        preview(page, dos)
+        confirm(page, ui, b)
+    sample(expected, (b, record(2, dos)))
+    compare(disk, expected)
+    with case('cold load and edit', writes=(a,)) as (page, ui):
+        load(page, ui, dos)
+        page('l', 'SLOTS', ui['WZ_DRAFT_BUSY'])
+        page('1', 'CHOOSE')
+        page('0', 'SLOTS', ui['WZ_NONE'])
+        preview(page, trio)
+        confirm(page, ui, a)
+    sample(expected, (a, record(3, trio)), (b, record(2, dos)))
+    compare(disk, expected)
+    with case('cold load and unchanged', 'de') as (page, ui):
+        load(page, ui, trio)
+        preview(page, trio)
+        page('s', 'DRAFT SAME', ui['WZ_DRAFT_SAME'])
+    with case('cancel and mistype') as (page, ui):
+        for key in ('ret', 'esc', '7'):
+            preview(page, dos)
+            page('s', 'DRAFT CONFIRM')
+            page(key, 'SLOTS')
+    compare(disk, expected)
+
+    sample(source)
+    with case('changed after confirmation screen', target=source) as (page, ui):
+        preview(page, dos)
+        page('s', 'DRAFT CONFIRM')
+        with source.open('r+b', buffering=0) as f:
+            f.seek(b * SECTOR)
+            f.write(record(2, dos))
+            os.fsync(f.fileno())
+        for digit in '52424931':
+            page(digit, 'DRAFT DIGIT')
+        page(None, 'BLOCKED', ui['IP_CHANGED'])
+
+    damaged = bytearray(record(3, trio))
+    damaged[511] ^= 1
+    sample(source, (a, damaged), (b, record(2, dos)))
+    with case('recover surviving copy', target=source) as (page, ui):
+        load(page, ui, dos, 'WZ_DRAFT_DAMAGED')
+        preview(page, dos)
+        page('s', 'BLOCKED', ui['WZ_DRAFT_BAD'])
+
+    foreign = bytearray(record(2, dos))
+    foreign[48] ^= 1
+    approved = bytearray(record(2, dos))
+    approved[79:81] = bytes([2, 1])
+    approved[108] = 1
+    for name, changes, reason in (
+            ('foreign medium', [(b, seal(foreign))], 'WZ_DRAFT_BAD'),
+            ('approved boot entry', [(b, seal(approved))], 'WZ_DRAFT_BAD'),
+            ('equal generations disagree', [(a, record(2, trio)), (b, record(2, dos))], 'WZ_DRAFT_BAD'),
+            ('skipped generation', [(b, record(4, dos))], 'WZ_DRAFT_BAD'),
+            ('FAT mirror changed', [(11518795, bytes(SECTOR))], 'WZ_DRAFT_OWNER'),
+            ('root changed', [(11518921, bytes(SECTOR))], 'WZ_DRAFT_OWNER'),
+            ('generation exhausted', [(a, record(0xffffffff, dos)),
+                                      (b, record(0xfffffffe, trio))], 'WZ_DRAFT_MAX')):
+        sample(source, *changes)
+        with case(name, target=source) as (page, ui):
+            preview(page, dos)
+            page('s', 'BLOCKED', ui[reason])
+    sample(source, (b, record(2, dos)))
+    with case('modified backup', copy=source) as (page, ui):
+        preview(page, dos)
+        page('s', 'BLOCKED', ui['WZ_DRAFT_BACKUP'])
+    with case('missing backup', copy=None) as (page, ui):
+        preview(page, dos)
+        page('s', 'BLOCKED', ui['FR_COPY_BAD'], ui['WZ_IDE_DISKS'], ui['WZ_IDE_CD'])
+
+    for op in ('write', 'flush'):
+        sample(source)
+        with case(op + ' fault', target=source, writes=(b,), fault=op) as (page, ui):
+            preview(page, dos)
+            confirm(page, ui, b, 'WZ_DRAFT_IO')
+        with case(op + ' fault restart', target=source) as (page, ui):
+            if op == 'write':
+                page('l', 'SLOTS', ui['WZ_DRAFT_EMPTY'])
+            else:
+                load(page, ui, dos)
+
+
 def run(exe, bios, full=()):
     builds_by_lang = builds('installer')
     out = ROOT / 'build/installer'
@@ -355,6 +504,7 @@ def run(exe, bios, full=()):
         for lang in LANGUAGES:
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
+        draft_campaign(exe, bios, work, shipped, builds_by_lang)
         if any(sha256(p) != h for p, h in original.items()):
             raise ValueError('A shipped file changed')
         compare(shipped / DISK, raw)

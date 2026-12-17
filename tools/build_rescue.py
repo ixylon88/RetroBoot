@@ -9,6 +9,7 @@ import sys
 import zlib
 
 try:
+    from .installer_draft import write_reference as write_draft_reference
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import allocate_profile
@@ -33,6 +34,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
+    from installer_draft import write_reference as write_draft_reference
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import allocate_profile
@@ -182,6 +184,7 @@ def build(kind='rescue',language='en'):
         r=subprocess.run([str(a) for a in args],cwd=ROOT,env=env,capture_output=True,text=True)
         if r.returncode or 'Warning!' in r.stdout+r.stderr:raise ValueError('Build failed: '+r.stdout+r.stderr)
     write_visibility_reference(destination)
+    write_draft_reference(destination)
     (destination/'install_reference.h').write_text(reference_header(), encoding='ascii')
     (destination/'rescue_text.h').write_text(render_header(language),encoding='ascii')
     (destination/'backup_vectors.h').write_text(model_header(),encoding='ascii')
@@ -225,6 +228,8 @@ def build(kind='rescue',language='en'):
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('installer-check','core/installer_check.c'),
+            ('installer-draft','core/installer_draft.c'),
+            ('installer-layout','core/install_layout.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
             ('fat-image','core/fat_image.c'),
@@ -246,6 +251,8 @@ def build(kind='rescue',language='en'):
         if name in ('journal-recovery-ui', 'profile-recovery-ui'):
             size_flags.append('-oe=0')
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
+        if name == 'installer-layout':
+            target_flags = ['-dRB_INSTALLER_DRAFT=1']
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
             '-fo='+str(destination/(name+'.obj')),source)
     for name,source in (('ui','bios/ui.asm'),('disk','bios/disk.asm'),('probe','bios/rescue.asm'),('abi','runtime/abi.asm'),('arith','runtime/arith.asm'),('end','runtime/end.asm')):
@@ -256,6 +263,8 @@ def build(kind='rescue',language='en'):
     run(nasm,'-Werror','-f','obj','-DRB_FORMAT_COPY=1','-DRB_FORMAT_WRITE=1','bios/ata.asm','-o',destination/'fat-write-io.obj')
     run(nasm,'-Werror','-f','obj','-I'+str(destination)+'/', '-DRB_FORMAT_COPY=1','-DRB_INSTALL_VIEW=1',
         'bios/ata.asm','-o',destination/'install-view-io.obj')
+    run(nasm,'-Werror','-f','obj','-I'+str(destination)+'/', '-DRB_FORMAT_COPY=1','-DRB_INSTALL_VIEW=1',
+        '-DRB_INSTALLER_DRAFT=1','bios/ata.asm','-o',destination/'installer-draft-io.obj')
     run(wcc,'-q','-3','-ms','-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-dRB_FORMAT_COPY=1',
         '-fo='+str(destination/'fat-copy-identity.obj'),'core/mbr_ata.c')
     run(nasm,'-Werror','-f','obj','-I','./','bios/floppy.asm','-o',destination/'floppy.obj')
@@ -370,9 +379,9 @@ def build(kind='rescue',language='en'):
         if name == 'install-plan':
             extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
         if name == 'installer':
-            extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'install-layout',
+            extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',
-                'ide-pair', 'fat-copy-identity', 'fat-copy-io', 'floppy')]
+                'ide-pair', 'fat-copy-identity', 'installer-draft', 'installer-draft-io', 'floppy')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]

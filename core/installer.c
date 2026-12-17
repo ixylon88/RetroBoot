@@ -1,5 +1,5 @@
-/* Read-only VGA front end for a complete DOS/Win9x installation sequence. */
-#include "installer_plan.h"
+/* VGA plan editor. Only an explicitly confirmed L2 draft can be saved. */
+#include "installer_draft.h"
 #include "fat_image.h"
 #include "ide_pair.h"
 #include "mbr_console.h"
@@ -12,6 +12,7 @@ enum { SLOTS, REVIEW, CHECK };
 static rb_setup_plan plan;
 static rb_install_tables before, after;
 static int enrolled;
+static int attempted;
 
 static void text(rb_u16 row, rb_u16 col, const char *s, rb_u16 color)
 {
@@ -42,6 +43,12 @@ static void slot(rb_u16 row, rb_u16 col, rb_u16 index, rb_u16 color)
     number(row, col + 1, index + 1, 0, color);
 }
 
+static void mode(const char *label)
+{
+    bar(0, 63, 17, BAR);
+    text(0, 65, label, BAR);
+}
+
 static void marker(const char *s)
 {
     while (*s) { rb_debug_putc(*s++); }
@@ -57,7 +64,7 @@ static void page(rb_u16 current, const char *keys)
     bar(0, 0, 14, TAB);
     text(0, 2, "RetroBoot", HOT);
     text(0, 16, RB_RS_WZ_TITLE, BAR);
-    text(0, 65, RB_RS_READ_ONLY, BAR);
+    mode(RB_RS_READ_ONLY);
     for (i = 0; i < 3; ++i) {
         if (i == current) { bar(2, 3 + 25 * i, 24, TAB); }
         text(2, 5 + 25 * i, titles[i], i == current ? HOT : CYAN);
@@ -219,10 +226,14 @@ static rb_u16 result(const char *error, int full)
     rb_u16 key;
     page(CHECK, error ? RB_RS_WZ_RETRY : (full ? RB_RS_WZ_DONE_KEYS : RB_RS_WZ_PAIR_KEYS));
     if (error) {
-        text(7, 4, RB_RS_WZ_STOP, GOLD);
+        text(7, 4, attempted ? RB_RS_WZ_DRAFT_STOP : RB_RS_WZ_STOP, GOLD);
         text(9, 4, error, BRIGHT);
         if (plan.error_lba != RB_INSTALL_NO_LBA) {
             text(11, 4, "LBA", NORMAL); number(11, 9, plan.error_lba, 8, GOLD);
+        }
+        if (full) {
+            text(16, 4, RB_RS_WZ_IDE_DISKS, CYAN);
+            text(18, 4, RB_RS_WZ_IDE_CD, CYAN);
         }
         marker("RB INSTALLER BLOCKED");
     } else {
@@ -236,8 +247,61 @@ static rb_u16 result(const char *error, int full)
     }
     do {
         key = rb_console_key();
-        if (!error && !full && key == 'B') { return key; }
+        if (!error && (key == 'S' || (!full && key == 'B'))) { return key; }
     } while (key != 27 && key != (error ? 'R' : 13));
+    return key;
+}
+
+static rb_u16 save_draft(void)
+{
+    rb_draft_review review;
+    const char *error;
+    rb_u16 key, digit;
+    page(CHECK, "");
+    text(9, 4, RB_RS_WZ_DRAFT_SCAN, BRIGHT);
+    error = enrolled ? rb_draft_prepare(&plan, &review) : RB_RS_WZ_PROFILE;
+    if (error) { return result(error, 1); }
+    if (!review.unchanged) {
+        page(CHECK, RB_RS_WZ_DRAFT_CANCEL);
+        mode(RB_RS_WZ_DRAFT_TITLEBAR);
+        identity();
+        text(6, 4, RB_RS_WZ_DRAFT_TITLE, GOLD);
+        text(8, 4, review.file ? "L2  RBCFG.B" : "L2  RBCFG.A", BRIGHT);
+        text(8, 18, "LBA", NORMAL);
+        number(8, 22, review.lba, 8, BRIGHT);
+        text(8, 36, RB_RS_WZ_DRAFT_SIZE, NORMAL);
+        sequence();
+        text(16, 4, RB_RS_WZ_DRAFT_GEN, NORMAL);
+        number(16, 16, review.previous, 0, BRIGHT);
+        text(16, 28, "->", CYAN);
+        number(16, 32, review.generation, 0, GOLD);
+        text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
+        text(20, 4, RB_RS_WZ_DRAFT_CONFIRM, GOLD);
+        bar(22, 4, 8, TAB);
+        marker("RB INSTALLER DRAFT CONFIRM");
+        for (digit = 0; digit < 8; ++digit) {
+            key = rb_console_key();
+            if (key != (rb_u16)"0123456789ABCDEF"[(rb_install_disk_id >> (28 - digit * 4)) & 15]) {
+                rb_draft_cancel();
+                return 13;
+            }
+            rb_video_fill(22 * 80 + 4 + digit, 1, (HOT << 8) | key);
+            marker("RB INSTALLER DRAFT DIGIT");
+        }
+        page(CHECK, "");
+        mode(RB_RS_WZ_DRAFT_WRITE);
+        text(9, 4, RB_RS_WZ_DRAFT_SAVING, BRIGHT);
+        attempted = 1;
+        error = rb_draft_commit(&plan);
+        if (error) { return result(error, 0); }
+    }
+    page(CHECK, RB_RS_WZ_DRAFT_KEYS);
+    identity();
+    text(7, 4, review.unchanged ? RB_RS_WZ_DRAFT_SAME : RB_RS_WZ_DRAFT_SAVED, GREEN);
+    sequence();
+    text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
+    marker(review.unchanged ? "RB INSTALLER DRAFT SAME" : "RB INSTALLER DRAFT SAVED");
+    do { key = rb_console_key(); } while (key != 27 && key != 13);
     return key;
 }
 
@@ -245,11 +309,13 @@ static rb_u16 rescan(int verify)
 {
     const char *error;
     rb_u16 key;
+    attempted = 0;
     page(verify ? CHECK : SLOTS, "");
     text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
     error = rb_setup_scan(&plan, verify);
     if (!error && !verify) { return 0; }
     key = result(error, 0);
+    if (key == 'S') { return save_draft(); }
     if (key != 'B') { return key; }
 
     page(CHECK, RB_RS_WZ_CANCEL);
@@ -260,7 +326,8 @@ static rb_u16 rescan(int verify)
     text(19, 4, RB_RS_WZ_RAM, NORMAL);
     marker("RB INSTALLER PAIR");
     error = enrolled ? rb_setup_check_pair(&plan, progress) : RB_RS_WZ_PROFILE;
-    return result(error, 1);
+    key = result(error, 1);
+    return key == 'S' ? save_draft() : key;
 }
 
 static rb_u16 review_sequence(void)
@@ -290,6 +357,14 @@ static rb_u16 edit_sequence(void)
                 message = rb_setup_assign(&plan, edit, key == '0' ? RB_INSTALL_UNASSIGNED : key - '1');
                 if (!message) { edit = RB_SETUP_SLOTS; }
             }
+        } else if (key == 'L') {
+            const char *error;
+            if (plan.count) { message = RB_RS_WZ_DRAFT_BUSY; continue; }
+            page(SLOTS, "");
+            text(9, 4, RB_RS_WZ_DRAFT_SCAN, BRIGHT);
+            attempted = 0;
+            error = enrolled ? rb_draft_load(&plan, &message) : RB_RS_WZ_PROFILE;
+            if (error) { return result(error, 1); }
         } else if (key >= '1' && key <= '3') {
             edit = key - '1';
             if (plan.targets[edit].occupied != RB_INSTALL_NO_LBA) {
