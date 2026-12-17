@@ -64,11 +64,12 @@ Ergebnisseite. Die VM kann dann ausgeschaltet werden.
    **R** führen zu **Plan geprüft**. Für diesen Speichertest reicht **R**.
    **B** bleibt als zusätzliche Vollprüfung verfügbar.
 2. **S** zeigt die Platten-ID, die Auswahl, die zu ersetzende Datei auf
-   L2, die Sektoradresse und die alte und neue Generation. **Esc**, **Enter**
-   oder eine falsche Ziffer brechen ohne Schreibzugriff ab.
-3. Zum Speichern die acht angezeigten Stellen der Platten-ID ohne `0x`
-   eingeben. Die letzte Ziffer bestätigt den Vorgang. Die Erfolgsmeldung
-   abwarten, mit **Esc** beenden und die VM ausschalten.
+   L2, die Sektoradresse und die alte und neue Generation.
+3. Die acht Stellen der Platten-ID ohne `0x` eingeben. Die vollständige ID
+   bleibt zur Kontrolle sichtbar. **Esc** bricht auch jetzt ohne Schreiben
+   ab. Erst **Enter** bestätigt das Speichern. Eine falsche Ziffer oder
+   ein vorzeitiges **Enter** bricht die Eingabe ab. Nach erfolgreicher
+   Prüfung mit **Esc** beenden und die VM ausschalten.
 4. Mit denselben VDIs wieder von der CD starten. Bei leerer Auswahl
    **L** drücken. Windows 95 OSR2 sollte auf P2 an erster Stelle erscheinen.
    Auch ein Wechsel zwischen deutscher und englischer ISO ist möglich.
@@ -161,11 +162,11 @@ same partitions for each system.
    Press **Enter** twice, then **R**. Saving a selection does not require a
    full partition scan. **S** is also available after a successful **B**.
 2. **S** displays the target disk ID, the ordered selection, the single
-   file sector to replace and the generation change. **Esc**, **Enter**
-   or any incorrect digit cancels the operation without a write.
-3. To confirm, type the eight displayed disk ID digits without `0x`.
-   The last digit confirms. Wait for readback verification, exit with
-   **Esc** and power off the VM.
+   file sector to replace and the generation change.
+3. Type all eight disk ID digits without `0x`. The complete ID stays on
+   screen for review. Press **Enter** to save or **Esc** to cancel without
+   writing. A wrong digit or an early **Enter** also cancels the operation.
+   After successful readback verification, exit with **Esc** and power off.
 4. Boot either language CD with the same VDIs. On the empty selection
    screen, **L** reloads the draft. The selected edition, slot and order
    should match the saved plan. Recheck the disk before installation.
