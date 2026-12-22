@@ -10,6 +10,44 @@ F6 reads the four files on demand. A separate operation in the prepared-DOS
 kit can put an installation into recovery on a new disk copy. F6 displays the
 result at the next boot. [Saving a DOS boot block](#saving-a-dos-boot-block)
 
+## First planned state on the installer CD
+
+The [installation wizard](Installer.md#commit-a-plan) uses the existing
+configuration v2 and state v1 formats on a separate staging disk. Its
+hidden FAT16 volume has no HDD loader. The first state transition has
+one permitted predecessor and one permitted result.
+
+| L2 file | LBA | Initial contents | Permitted change |
+| --- | --- | --- | --- |
+| `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves |
+| `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves |
+| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Outside the writer's address table |
+| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all selected entries in `planned` |
+
+Within this test pair, a changed draft reserves one synthetic installation
+ID per entry. The upper 32 bits hold the draft generation, the next 16 bits
+the primary number and the last 16 bits the OS choice (1 for DOS, 2 for
+Windows 95 OSR2 and 3 for Windows 98 SE). An unchanged draft retains its IDs.
+This binds the edition even for two Windows profiles using the same FAT type.
+The configuration keeps both installation and approval flags clear.
+
+**P** requires the exact saved selection. After separate confirmation, the
+wizard checks the two enrolled disks, all four records and their allocation
+before and after a full scan of the selected targets. It writes one sector,
+flushes and repeats the observation. The state must match the complete
+canonical encoding of the latest draft in order, including the installation
+IDs, media ID, phase, zero VBR CRCs, padding and record CRC. Neither draft
+may change during the operation. The reference disk retains its four
+initial records.
+
+At startup the two state sectors are only a probe. Any difference from
+the initial records requires a fresh check of the pair and allocation.
+An exact planned state opens the read-only summary. A partial write,
+unexpected phase, damaged copy or mismatch blocks further writes, even
+when the older empty state is intact. An unchanged pair leaves the draft
+editable. The summary confers no permission to format, change the MBR
+or boot a target. A later preparation step must recheck the selected areas.
+
 ## Manual check
 
 A fresh image or freshly converted VDI is required. Old converted images do

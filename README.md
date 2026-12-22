@@ -39,8 +39,11 @@ tables and FAT metadata. With the [second test VDI](docs/Installer.md#full-check
 attached, **B** checks every sector of the selected partitions on both disks.
 Both checks are read-only. **S** offers to [save an editable draft on L2](docs/Installer.md#save-and-reload-a-draft)
 after entry of the full disk ID and confirmation with **Enter**.
-**L** reloads the selection after a cold boot.
-One ISO handles all four actions. No floppy drive or installed OS is required.
+**L** reloads the selection after a cold boot. After saving, **P** offers to
+[commit the plan](docs/Installer.md#commit-a-plan) after a separate confirmation
+and a fresh full check. The next CD boot displays the fixed sequence and
+its first target. No partition is formatted and no OS setup starts.
+This step requires both new VDIs from the same kit.
 
 ## From the BIOS to the three-system menu
 

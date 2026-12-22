@@ -5,11 +5,13 @@
 Mit **einer ISO** lassen sich bis zu drei Systeme für die mitgelieferte
 8-GB-Testplatte einplanen. **R** und **B** prüfen nur lesend. **S** bietet
 an, die Auswahl als Entwurf auf L2 zu speichern. **L** lädt den Entwurf
-nach einem Kaltstart wieder in die Auswahl.
+nach einem Kaltstart wieder in die Auswahl. **P** legt den gespeicherten
+Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
 
 **Für den ersten Test beide VDIs und die ISO aus diesem Paket verwenden.**
-Die älteren Testplatten aus PR #136 haben andere Kennungen und noch keine
-Entwurfsdateien. Die neue Ziel-VDI nach dem Speichern weiterverwenden.
+Die VDIs aus #137 und #139 haben andere Kennungen und noch keine
+Zustandsdateien. Ein Wechsel der ISO allein genügt daher nicht.
+Nach dem Speichern dieselbe neue Ziel-VDI weiterverwenden.
 
 Der [VirtualBox-Durchlauf in zehn Bildern](Installer-VirtualBox.md) beginnt
 mit Windows 95 OSR2 auf P2. Im folgenden Beispiel steht MS-DOS auf P1 am
@@ -20,8 +22,8 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
 1. Die BIOS-Test-VM ausschalten. EFI bleibt deaktiviert. Die VM benötigt
    kein Diskettenlaufwerk. Nur die unten genannten Testmedien anschließen.
    Die Zielplatte enthält drei unformatierte Systempartitionen.
-2. Für die schnelle Vorschau genügt die Zielplatte. Für **B**, **S** und
-   **L** beide VDIs aus demselben Paket anschließen. Das optische
+2. Für die erste Vorschau genügt die neue Zielplatte. Für **B**, **S**,
+   **L**, **P** und die Anzeige des festen Plans sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
    | IDE-Anschluss | Vorschau mit **R** | Vollprüfung und Entwürfe |
@@ -30,7 +32,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
    | Sekundärer Slave (1, 1) | frei | `Deutsch/RetroBoot.iso` |
 
-3. Nach der Prüfung erscheint **Systeme wählen**. Die erste Taste wählt
+3. Auf der frischen Zielplatte erscheint **Systeme wählen**. Die erste Taste wählt
    die Zielpartition, die zweite das System. Die Reihenfolge der ersten
    Zuweisung bestimmt den Ablauf.
 
@@ -82,6 +84,35 @@ Vollprüfung oder eine Startfreigabe wird nie übernommen. Ein unveränderter
 Entwurf löst keinen Schreibzugriff aus. Bei unklarem Schreibstatus erst
 neu starten und mit **L** den lesbaren Stand prüfen.
 
+## Installationsplan festlegen
+
+1. Nach dem Speichern mit **S** bietet die Ergebnisseite **P** an.
+   Bei einem geladenen Entwurf führen Vorschau, **R** und **S** wieder
+   dorthin. Ein unveränderter Entwurf behält seine Generation.
+2. **P** zeigt die Reihenfolge und den einzigen vorgesehenen Schreibzugriff
+   auf `RBSTATE.B` auf L2 bei LBA `0x00AFC3F5` (512 Bytes, Generation 1 auf 2).
+   **Esc** führt zur Bearbeitung zurück. Zum Festlegen die acht gelben
+   Stellen der Platten-ID erneut eingeben und **Enter** drücken.
+3. Die Vollprüfung liest alle gewählten Partitionen auf beiden Platten.
+   Sie kann mehrere Minuten dauern. **Esc** bricht den Suchlauf ab,
+   solange die Taste angezeigt wird. Eine frühere Prüfung mit **B** wird
+   nicht übernommen. Nach der abschließenden Kontrolle speichert und
+   prüft der Assistent den Zustand `planned` für alle Einträge.
+4. Mit **Esc** beenden, die VM ausschalten und mit beiden VDIs wieder
+   von der CD starten. Die Übersicht erscheint automatisch und markiert
+   das erste geplante System. Es erfolgt kein Schreibzugriff.
+
+Der festgelegte Plan ist schreibgeschützt. Für eine andere Testauswahl
+bietet sich eine frische Ziel-VDI aus demselben Paket an. Die bisherige
+Ziel-VDI bleibt separat erhalten. Es gibt noch keine Formatierung und
+keine Übergabe an ein Originalmedium.
+
+Bei unklarem Schreibstatus mit denselben Medien neu starten. Ein vollständig
+gespeicherter Plan erscheint automatisch. Sind beide Zustandsdateien noch
+im Ausgangszustand, bleibt der Entwurf mit **L** abrufbar. Ein teilweise
+geschriebener oder widersprüchlicher Zustand sperrt die Bearbeitung.
+Die CD wiederholt keinen Schreibzugriff automatisch.
+
 ## Was geprüft wird
 
 Die Vorschau zeigt die LBA-Grenzen der Zielpartition und der FAT-Metadaten
@@ -120,9 +151,10 @@ Vollprüfung. Ein echtes externes Backup bleibt erforderlich.
 # Installation wizard
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
-The preview is read-only. Only an explicitly confirmed **S** can save a
-draft. Use both new VDIs and the ISO from this kit for the first draft test.
-Earlier disks from PR #136 have different identities and lack the draft files.
+The preview is read-only. **S** saves a draft and **P** commits a plan.
+Each requires separate confirmation. The new ISO and both new VDIs belong
+together. The earlier #137 and #139 disks have different identities and
+lack the state files. A committed plan requires both disks on every CD boot.
 
 The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
@@ -175,21 +207,43 @@ same partitions for each system.
    screen, **L** reloads the draft. The selected edition, slot and order
    should match the saved plan. Recheck the disk before installation.
 
-The supplied hidden L2 is a staging FAT16 volume with two preallocated
-512-byte version 2 configuration files. It has no HDD loader. Both copies
+The supplied hidden L2 is a staging FAT16 volume with two configuration files
+and two state files of 512 bytes each. It has no HDD loader. Both configuration copies
 start at generation 1 with no entries. The first save updates `RBCFG.B`
 at LBA `0x00AFC3ED`. The next change updates `RBCFG.A` at `0x00AFC3E9`.
 Subsequent changes alternate. Saving an unchanged plan writes nothing.
 
 Before and after confirmation the wizard checks both disk identities,
 the partition tables, the complete L2 boot sector, both FATs, the root
-directory and both files against the expected layout and original backup.
-The writer can address only the two designated file sectors on the primary
-master. It replaces the older copy, flushes and checks the result. The
+directory and all four files against the expected layout and original backup.
+A draft save replaces the older configuration copy on the primary master,
+flushes the cache and checks the result. The
 other copy and backup disk remain unchanged. If the write result is
 uncertain, restart and inspect the records with **L** before proceeding.
 A single bad record checksum permits loading the surviving valid copy
 but blocks further saves. Conflicting records block loading.
+
+## Commit a plan
+
+1. **P** is available on the **S** result page. For an existing draft,
+   **L**, the preview, **R** and **S** lead back to this page. Saving
+   identical choices leaves the draft generation unchanged.
+2. **P** shows the ordered installations and the single proposed write to
+   `RBSTATE.B` at LBA `0x00AFC3F5` (512 bytes, generation 1 to 2).
+   **Esc** returns to the editor. The disk ID and **Enter** confirm
+   a fresh full check followed by the write. A prior **B** result expires.
+3. The scan covers every sector of the selected partitions on both disks.
+   **Esc** cancels while the key is shown. The wizard rechecks the disks
+   and records, writes the state, flushes the cache and verifies the result.
+4. **Esc** exits. After power-off, boot either CD with both VDIs.
+   A committed plan opens automatically in a read-only summary with the
+   first step marked. Each entry is still in the `planned` phase. Testing
+   another plan requires a fresh target VDI from the same kit.
+
+On an uncertain write, a cold boot distinguishes an intact plan from the
+initial state pair. The latter still allows **L** to load the draft.
+An incomplete or inconsistent state blocks editing. The wizard never
+retries a write automatically or resumes an OS setup.
 
 ## Full check with the backup disk
 
@@ -217,22 +271,23 @@ The second VDI is a prepared reference copy. The wizard creates no backup.
 
 A nonzero byte in any proposed reserved sector, FAT copy or root directory
 protects that slot. **R** reports the first occupied LBA within that span.
-Only **B** checks the remaining sectors of the selected partitions. Neither
-check certifies unselected partitions or logical volumes, locks the disks
+**B** and the check in **P** cover the remaining sectors of the selected
+partitions. Neither check certifies unselected partitions or logical volumes, locks the disks
 against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
-geometry. Drafts contain only unapproved choices. They never carry over
-verification results or authorize a boot. Formatting, persistent OS setup
-phases, media handoff and resuming the original setups remain open in
+geometry. Drafts and plans never carry over verification results or
+authorize a boot. Formatting, later installation phases, media handoff
+and resuming the original setups remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
 both packaged ISOs in QEMU. The tests check VGA text, partition-table
 differences, memory guards, read addresses and device counters. They verify
 zero writes on preview and refusal, and the exact write, flush and cold
-reload on draft saves. For a full pass in the order shown in the walkthrough,
-run `python3 tools/test_installer.py --full-pair 2 1 3`. This reads about
-10.7 GB across both VDIs and runs separately from the routine CI checks.
+reload on draft and plan saves. The routine test includes a full P1 check
+and commitment. `python3 tools/test_installer.py --plan-faults` adds write
+and flush failures during plan commitment. The option `--full-pair 2 1 3`
+adds a read-only check in walkthrough order (about 10.7 GB across both VDIs).
 The **BIOS ABI and Rescue** workflow publishes the **retroboot-installer**
 artifact containing `RetroBoot-Installer.zip`.
