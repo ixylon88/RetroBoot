@@ -14,6 +14,7 @@ from config_records import encode, seal
 from installer_draft import SERIALS, UUIDS, fixture
 from rescue_text import load_catalog
 from setup_toolchain import sha256
+from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import GEOMETRY, LANGUAGES, builds
 from test_fat_format_review import MODEL, enrolled_vdis, paired_floppy
@@ -25,6 +26,7 @@ from test_rescue import check_memory, trace_reads
 
 KIT, DISK, CD = 'RetroBoot-Installer.zip', 'RetroBoot-Setup.vdi', 'RetroBoot.iso'
 BACKUP = 'RetroBoot-Backup.vdi'
+STATE_A, STATE_B = 11518961, 11518965
 # Independent counts from the reference BPBs: reserved + two FATs + root.
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 
@@ -50,7 +52,7 @@ def package(work, builds_by_lang):
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. Only confirmed L2 drafts can be saved.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. Confirmed drafts and plans on L2 only.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -69,9 +71,13 @@ def scan(slots=(1, 2, 3), occupied=None):
     return reads + TABLES
 
 
+def inventory(occupied=None):
+    return scan(occupied=occupied) + [STATE_A, STATE_B]
+
+
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
-         backup=None, serials=SERIALS, totals=None, writes=(), fault=None):
+         backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -123,7 +129,8 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 return rows
 
             yield page
-            page('esc', 'END')
+            if not cut:
+                page('esc', 'END')
             q.call('stop')
             q.call('pmemsave', {'val': 0x10000, 'size': 65536, 'filename': str(ram)})
             check_memory(ram.read_bytes(), build['binary'], build['memory'], zero_bss=False)
@@ -192,7 +199,7 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
             f.write(bytes([value]))
             os.fsync(f.fileno())
 
-    with case('baseline', scan() * 2) as page:
+    with case('baseline', inventory() + scan()) as page:
         page(None, 'SLOTS', ui['WZ_TITLE'], ui['READ_ONLY'], '0x52424931', ui['WZ_LIMIT'])
         page('ret', 'SLOTS', ui['WZ_EMPTY'])
         page('2', 'CHOOSE')
@@ -213,7 +220,7 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
         page('ret', 'SLOTS', *SYSTEMS)
 
     # Replace, remove and re-add a profile. Two copies of one release are allowed.
-    with case('custom order', scan() + scan((2, 3))) as page:
+    with case('custom order', inventory() + scan((2, 3))) as page:
         page(None, 'SLOTS')
         assign(page, 2, 2)
         assign(page, 3, 3)
@@ -233,7 +240,7 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
     occupied = {1: START[1] + 9, 2: START[2] + METADATA[2] - 1, 3: START[3]}
     for lba in occupied.values():
         alter(lba, 511, 123)
-    with case('occupied FAT and root', scan(occupied=occupied), raw) as page:
+    with case('occupied FAT and root', inventory(occupied), raw) as page:
         page(None, 'SLOTS', ui['WZ_LOCKED'], *(f'0x{lba:08X}' for lba in occupied.values()))
         for key in '123':
             page(key, 'SLOTS', ui['WZ_OCCUPIED'])
@@ -252,7 +259,7 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
     for name, lba, reason in [('changed EBR', TABLES[2], 'IP_CHANGED'),
                               ('new root entry', START[1] + METADATA[1] - 1, 'WZ_OCCUPIED')]:
         extra = TABLES if reason == 'IP_CHANGED' else scan((1,))[:-len(TABLES)]
-        with case(name, scan() + extra + scan(), raw) as page:
+        with case(name, inventory() + extra + inventory(), raw) as page:
             page(None, 'SLOTS')
             assign(page, 1, 1)
             review(page, ui, (1, 1), HIDE_SHARED)
@@ -264,14 +271,14 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
             page('ret', 'SLOTS', ui['WZ_EMPTY'])
     # L1 was hidden before setup. Only L3 may reappear after the final step.
     alter(TABLES[1], 450, 0x16)
-    with case('CHS and one hidden share', scan(), raw, ROOT / 'build/rescue/int13-1.rom') as page:
+    with case('CHS and one hidden share', inventory(), raw, ROOT / 'build/rescue/int13-1.rom') as page:
         page(None, 'SLOTS', 'BIOS 0x80  CHS')
         assign(page, 1, 2)
         review(page, ui, (1, 2), HIDE_SHARED[1:])
         review(page, ui, None, reverse(HIDE_SHARED[1:]))
         page('esc', 'SLOTS')
     alter(TABLES[3], 450, 0x1b)
-    with case('isolated with no changes', scan(), raw) as page:
+    with case('isolated with no changes', inventory(), raw) as page:
         page(None, 'SLOTS')
         assign(page, 1, 1)
         review(page, ui, (1, 1), [])
@@ -288,7 +295,7 @@ def pair_campaign(exe, bios, work, shipped, raw, extents, lang, build, full):
     def case(name, extra, slots=(1,), target=disk, backup=copy, serials=SERIALS, rom=None):
         # Initial inventory, R, then a fresh scan on B. Extra counts include
         # the two independent ATA reads of each table and GPT location.
-        n = len(scan()) + 2 * len(scan(sorted(slots)))
+        n = len(inventory()) + 2 * len(scan(sorted(slots)))
         counts = None if extra is None else (n + extra[0], extra[1])
         with boot(exe, bios, work, cd, target, build, lang + ' ' + name, None, rom,
                   backup=backup, serials=serials, totals=counts) as page:
@@ -354,20 +361,27 @@ def pair_campaign(exe, bios, work, shipped, raw, extents, lang, build, full):
             page('ret', 'SLOTS')
 
 
-def draft_campaign(exe, bios, work, shipped, builds_by_lang):
+def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
     size, extents, binding, files = fixture()
-    a, b = files
-    if files != (11518953, 11518957):
-        raise ValueError('Unexpected physical draft sectors')
+    a, b = files[:2]
+    if files != (11518953, 11518957, STATE_A, STATE_B):
+        raise ValueError('Unexpected physical draft or state sectors')
     disk, backup, expected = work / 'editing.vdi', shipped / BACKUP, work / 'expected.raw'
     shutil.copyfile(shipped / DISK, disk)
     source = work / 'fault.raw'
     dos, trio = [(1, 1)], [(2, 2), (1, 1), (3, 3)]
 
+    def entry(generation, slot, system):
+        return dict(install_id=(generation << 32) | (slot << 16) | system, slot=slot, start=START[slot],
+                    sectors=END[slot] - START[slot] + 1, type=6 if slot == 1 else 11)
+
     def record(generation, order):
-        profiles = [dict(id=i, name=SYSTEMS[os - 1], slot=i, start=START[i],
-                         sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11) for i, os in order]
+        profiles = [dict(entry(generation, i, system), id=i, name=SYSTEMS[system - 1]) for i, system in order]
         return encode(**binding, profiles=profiles, generation=generation)
+
+    def planned(generation, order, phase=1):
+        entries = [dict(entry(generation, i, system), phase=phase) for i, system in order]
+        return encode_state(**binding, installations=entries, generation=2)
 
     def sample(path, *changes):
         blocks = extents.copy()
@@ -376,18 +390,18 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
         write_fixture(path, size, blocks)
 
     @contextmanager
-    def case(name, lang='en', target=disk, copy=backup, writes=(), fault=None):
+    def case(name, lang='en', target=disk, copy=backup, *, editing=True, **options):
         ui = load_catalog(lang)
         with boot(exe, bios, work, shipped / LANGUAGES[lang] / CD, target, builds_by_lang[lang][1],
-                  lang + ' draft ' + name, None, backup=copy, writes=writes, fault=fault) as page:
-            page(None, 'SLOTS', ui['WZ_NONE'])
+                  lang + ' draft ' + name, None, backup=copy, **options) as page:
+            if editing:
+                page(None, 'SLOTS', ui['WZ_NONE'])
             yield page, ui
 
     def preview(page, order):
         for slot, os in order:
             assign(page, slot, os)
-        page('ret', 'REVIEW')
-        for _ in order[1:]:
+        for _ in order:
             page('ret', 'REVIEW')
         page('ret', 'RESTORE')
         page('r', 'VERIFIED')
@@ -508,7 +522,7 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
             ('skipped generation', [(b, record(4, dos))], 'WZ_DRAFT_BAD'),
             ('FAT mirror changed', [(11518795, bytes(SECTOR))], 'WZ_DRAFT_OWNER'),
             ('root changed', [(11518921, bytes(SECTOR))], 'WZ_DRAFT_OWNER'),
-            ('generation exhausted', [(a, record(0xffffffff, dos)),
+            ('generation exhausted', [(a, record(0xffffffff, trio)),
                                       (b, record(0xfffffffe, trio))], 'WZ_DRAFT_MAX')):
         sample(source, *changes)
         with case(name, target=source) as (page, ui):
@@ -533,8 +547,127 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang):
             else:
                 load(page, ui, dos)
 
+    def plan_prompt(page, ui):
+        rows = page('p', 'PLAN CONFIRM', ui['WZ_PLAN_TITLE'], ui['WZ_PLAN_LIMIT'], 'RBSTATE.B',
+                    f'0x{STATE_B:08X}', ui['WZ_PLAN_CONFIRM'], ui['WZ_DRAFT_SIZE'])
+        check_field(rows, ui, '')
+        if rows[16][16:].split() != ['1', '->', '2']:
+            raise ValueError('Unexpected state generations')
+        for digit in '52424931':
+            page(digit, 'DRAFT DIGIT')
+        page(None, 'PLAN READY', ui['WZ_PLAN_READY'])
 
-def run(exe, bios, full=()):
+    def check_summary(page, ui, order, found=True):
+        rows = page(None, 'PLAN FOUND' if found else 'PLAN SAVED',
+                    ui['WZ_PLAN_FOUND' if found else 'WZ_PLAN_SAVED'], ui['WZ_PLAN_LIMIT'],
+                    ui['WZ_PLAN_VERIFY'], ui['WZ_PLAN_EXIT'], ui['READ_ONLY'], timeout=45 if found else 900)
+        if rows[10][40:].strip() != ui['WZ_PLAN_FIRST']:
+            raise ValueError('The next installation must be the first planned step')
+        for i, (slot, system) in enumerate(order):
+            if rows[10 + 2*i][:40].split() != [str(i + 1), f'P{slot}', *SYSTEMS[system - 1].split()]:
+                raise ValueError('Committed order or OS changed')
+
+    def change(lba, data):
+        with source.open('r+b', buffering=0) as f:
+            f.seek(lba * SECTOR)
+            f.write(data)
+            os.fsync(f.fileno())
+
+    # Each P requires a separate ID and Enter even on an unchanged draft.
+    saved = (b, record(2, dos))
+    for action in ('cancel', 'stale draft', 'new state', 'occupied tail', 'cut'):
+        sample(source, saved)
+        with case(action + ' before plan write', target=source, cut=action == 'cut') as (page, ui):
+            preview(page, dos)
+            page('s', 'DRAFT SAME', ui['WZ_PLAN_OFFER'])
+            plan_prompt(page, ui)
+            if action == 'cancel':
+                page('esc', 'SLOTS', SYSTEMS[0])
+            elif action == 'stale draft':
+                change(a, record(3, dos))
+                page('ret', 'BLOCKED', ui['IP_CHANGED'])
+            elif action == 'new state':
+                change(STATE_B, planned(2, dos))
+                page('ret', 'BLOCKED', ui['IP_CHANGED'])
+                page('r', 'PLAN FOUND', ui['WZ_PLAN_FOUND'])
+            elif action == 'occupied tail':
+                change(END[1], bytes(511) + b'!')
+                page('ret', 'BLOCKED', ui['WZ_USED'], f'0x{END[1]:08X}')
+            else:
+                page('ret', 'SPAN', ui['WZ_CANCEL'])
+    with case('cold boot after power cut during check', target=source) as (page, ui):
+        load(page, ui, dos)
+
+    # Independent state encoder, including a newer configuration in A.
+    drafts = [(a, record(3, trio)), saved]
+    fixed = planned(3, trio)
+    sample(source, *drafts, (STATE_B, fixed))
+    with case('three-system plan', 'de', source, editing=False) as (page, ui):
+        check_summary(page, ui, trio)
+    for name, serials, reason in (
+            ('replaced target', ('OTHER-TARGET', SERIALS[1]), 'FR_SOURCE_BAD'),
+            ('replaced backup', (SERIALS[0], 'OTHER-BACKUP'), 'FR_COPY_BAD')):
+        with case(name, target=source, editing=False, serials=serials) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+
+    empty = extents[STATE_B * SECTOR]
+    damaged = bytearray(record(3, trio))
+    damaged[511] ^= 1
+    foreign = bytearray(fixed)
+    foreign[48] ^= 1
+    for name, changes, reason in (
+            ('torn state header', [(STATE_B, fixed[:37] + empty[37:])], 'WZ_PLAN_BAD'),
+            ('torn state entry', [(STATE_B, fixed[:89] + empty[89:])], 'WZ_PLAN_BAD'),
+            ('damaged state CRC', [(STATE_B, fixed[:-1] + bytes([fixed[-1] ^ 1]))], 'WZ_PLAN_BAD'),
+            ('unexpected A', [(STATE_A, fixed)], 'WZ_PLAN_BAD'),
+            ('foreign state', [(STATE_B, seal(foreign))], 'WZ_PLAN_BAD'),
+            ('wrong order', [(STATE_B, planned(3, trio[::-1]))], 'WZ_PLAN_BAD'),
+            ('different Windows on P2', [(STATE_B, planned(3, [(2, 3), *trio[1:]]))], 'WZ_PLAN_BAD'),
+            ('older draft', [(STATE_B, planned(2, dos))], 'WZ_PLAN_BAD'),
+            ('unexpected ready', [(STATE_B, planned(3, trio, 6))], 'WZ_PLAN_BAD'),
+            ('damaged draft after commit', [(a, damaged)], 'WZ_PLAN_BAD'),
+            ('occupied after commit', [(START[2], b'!')], 'WZ_OCCUPIED')):
+        sample(source, *drafts, (STATE_B, fixed), *changes)
+        with case(name, target=source, editing=False) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+
+    # A real save and commit on a copy of the shipped VDI. The seven L2
+    # observations include both readbacks. P scans P1 on both drives in full.
+    shutil.copyfile(shipped / DISK, disk)
+    sectors = END[1] - START[1] + 1
+    l2 = a - binding['admin_start'] + len(files)
+    quick = len(scan((1,)))
+    totals = (len(inventory()) + 3*quick + 7*(quick + 12 + 2*l2) + 2 + 12 + sectors,
+              7*(12 + l2) + 12 + sectors)
+    with case('save then commit', 'de', writes=(b, STATE_B), totals=totals) as (page, ui):
+        preview(page, dos)
+        confirm(page, ui, b)
+        plan_prompt(page, ui)
+        page('ret', 'PLAN CHECK')
+        page(None, 'SPAN', ui['WZ_CHECKING'])
+        check_summary(page, ui, dos, found=False)
+    sample(expected, saved, (STATE_B, planned(2, dos)))
+    compare(disk, expected)
+    with case('cold plan across languages', editing=False) as (page, ui):
+        check_summary(page, ui, dos)
+    compare(disk, expected)
+
+    if plan_faults:
+        for fault in ('write', 'flush'):
+            sample(source, saved)
+            with case('plan ' + fault, target=source, writes=(STATE_B,), fault=fault) as (page, ui):
+                preview(page, dos)
+                page('s', 'DRAFT SAME')
+                plan_prompt(page, ui)
+                page('ret', 'BLOCKED', ui['WZ_DRAFT_IO'], timeout=900)
+            with case('plan restart after ' + fault, target=source, editing=fault == 'write') as (page, ui):
+                if fault == 'write':
+                    load(page, ui, dos)
+                else:
+                    check_summary(page, ui, dos)
+
+
+def run(exe, bios, full=(), plan_faults=False):
     builds_by_lang = builds('installer')
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
@@ -545,7 +678,7 @@ def run(exe, bios, full=()):
         for lang in LANGUAGES:
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
-        draft_campaign(exe, bios, work, shipped, builds_by_lang)
+        draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults)
         if any(sha256(p) != h for p, h in original.items()):
             raise ValueError('A shipped file changed')
         compare(shipped / DISK, raw)
@@ -560,7 +693,9 @@ if __name__ == '__main__':
     parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
     parser.add_argument('--full-pair', nargs='+', type=int, choices=(1, 2, 3), default=[],
                         help='Also scan these complete partitions on both VDIs in the given order')
+    parser.add_argument('--plan-faults', action='store_true',
+                        help='Also inject write and flush failures after two more full P1 checks')
     options = parser.parse_args()
     if len(set(options.full_pair)) != len(options.full_pair):
         parser.error('A partition can occur only once in the installation order')
-    run(options.qemu, options.bios, options.full_pair)
+    run(options.qemu, options.bios, options.full_pair, options.plan_faults)

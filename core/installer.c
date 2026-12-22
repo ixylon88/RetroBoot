@@ -1,4 +1,4 @@
-/* VGA plan editor. Only an explicitly confirmed L2 draft can be saved. */
+/* VGA plan editor. Separate confirmations for a draft and a fixed plan. */
 #include "installer_draft.h"
 #include "fat_image.h"
 #include "ide_pair.h"
@@ -219,6 +219,7 @@ static int progress(rb_u16 step, rb_u32 done, rb_u32 total)
     number(row, percent < 10 ? 71 : (percent < 100 ? 70 : 69), percent, 0, done == total ? GREEN : CYAN);
     text(row, 72, "%", NORMAL);
     if (done == total && step + 1 == plan.count) {
+        key_bar("");
         bar(7, 4, 72, NORMAL);
         text(7, 4, RB_RS_WZ_RECHECK, BRIGHT);
         marker("RB INSTALLER RECHECK");
@@ -257,11 +258,14 @@ static rb_u16 result(const char *error, int full)
     return key;
 }
 
-static int confirm_draft(void)
+static int confirm_save(int planning)
 {
     rb_u32 value = 0;
     rb_u16 key, used = 0;
-    const char *error = 0, *event = "RB INSTALLER DRAFT CONFIRM";
+    const char *error = 0;
+    const char *event = planning ? "RB INSTALLER PLAN CONFIRM" : "RB INSTALLER DRAFT CONFIRM";
+    const char *hint = planning ? RB_RS_WZ_PLAN_CONFIRM : RB_RS_WZ_DRAFT_CONFIRM;
+    const char *keys = planning ? RB_RS_WZ_PLAN_READY : RB_RS_WZ_DRAFT_READY;
 
     text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
     number(22, 16, rb_install_disk_id, 8, GOLD);
@@ -272,10 +276,10 @@ static int confirm_draft(void)
     for (;;) {
         int ready = used == 8 && value == rb_install_disk_id && !error;
         bar(20, 4, 72, NORMAL);
-        text(20, 4, error ? error : RB_RS_WZ_DRAFT_CONFIRM, error ? GOLD : BRIGHT);
-        key_bar(ready ? RB_RS_WZ_DRAFT_READY : RB_RS_WZ_DRAFT_CANCEL);
+        text(20, 4, error ? error : hint, error ? GOLD : BRIGHT);
+        key_bar(ready ? keys : RB_RS_WZ_DRAFT_CANCEL);
         marker(event);
-        if (ready) { marker("RB INSTALLER DRAFT READY"); }
+        if (ready) { marker(planning ? "RB INSTALLER PLAN READY" : "RB INSTALLER DRAFT READY"); }
 
         key = rb_console_key();
         if (key == 27) { return 0; }
@@ -307,6 +311,41 @@ static int confirm_draft(void)
     }
 }
 
+static rb_u16 planned_page(int resumed)
+{
+    page(CHECK, RB_RS_WZ_PLAN_EXIT);
+    identity();
+    text(7, 4, resumed ? RB_RS_WZ_PLAN_FOUND : RB_RS_WZ_PLAN_SAVED, GREEN);
+    sequence();
+    text(10, 40, RB_RS_WZ_PLAN_FIRST, CYAN);
+    text(18, 4, RB_RS_WZ_PLAN_LIMIT, NORMAL);
+    text(20, 4, RB_RS_WZ_PLAN_VERIFY, GOLD);
+    marker(resumed ? "RB INSTALLER PLAN FOUND" : "RB INSTALLER PLAN SAVED");
+    while (rb_console_key() != 27) {}
+    return 27;
+}
+
+static int review_save(const rb_draft_review *r, int planning)
+{
+    page(CHECK, "");
+    mode(RB_RS_WZ_DRAFT_TITLEBAR);
+    identity();
+    text(6, 4, planning ? RB_RS_WZ_PLAN_TITLE : RB_RS_WZ_DRAFT_TITLE, GOLD);
+    text(8, 4, planning ? "L2  RBSTATE.B" : (r->file ? "L2  RBCFG.B" : "L2  RBCFG.A"), BRIGHT);
+    text(8, 18, "LBA", NORMAL);
+    number(8, 22, r->lba, 8, BRIGHT);
+    text(8, 36, RB_RS_WZ_DRAFT_SIZE, NORMAL);
+    sequence();
+    text(16, 4, RB_RS_WZ_DRAFT_GEN, NORMAL);
+    number(16, 16, r->previous, 0, BRIGHT);
+    text(16, 28, "->", CYAN);
+    number(16, 32, r->generation, 0, GOLD);
+    text(18, 4, planning ? RB_RS_WZ_PLAN_LIMIT : RB_RS_WZ_DRAFT_LIMIT, NORMAL);
+    if (confirm_save(planning)) { return 1; }
+    rb_draft_cancel();
+    return 0;
+}
+
 static rb_u16 save_draft(void)
 {
     rb_draft_review review;
@@ -317,29 +356,12 @@ static rb_u16 save_draft(void)
     error = enrolled ? rb_draft_prepare(&plan, &review) : RB_RS_WZ_PROFILE;
     if (error) { return result(error, 1); }
     if (!review.unchanged) {
-        page(CHECK, "");
-        mode(RB_RS_WZ_DRAFT_TITLEBAR);
-        identity();
-        text(6, 4, RB_RS_WZ_DRAFT_TITLE, GOLD);
-        text(8, 4, review.file ? "L2  RBCFG.B" : "L2  RBCFG.A", BRIGHT);
-        text(8, 18, "LBA", NORMAL);
-        number(8, 22, review.lba, 8, BRIGHT);
-        text(8, 36, RB_RS_WZ_DRAFT_SIZE, NORMAL);
-        sequence();
-        text(16, 4, RB_RS_WZ_DRAFT_GEN, NORMAL);
-        number(16, 16, review.previous, 0, BRIGHT);
-        text(16, 28, "->", CYAN);
-        number(16, 32, review.generation, 0, GOLD);
-        text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
-        if (!confirm_draft()) {
-            rb_draft_cancel();
-            return 13;
-        }
+        if (!review_save(&review, 0)) { return 13; }
         page(CHECK, "");
         mode(RB_RS_WZ_DRAFT_WRITE);
         text(9, 4, RB_RS_WZ_DRAFT_SAVING, BRIGHT);
         attempted = 1;
-        error = rb_draft_commit(&plan);
+        error = rb_draft_commit(&plan, 0);
         if (error) { return result(error, 0); }
     }
     page(CHECK, RB_RS_WZ_DRAFT_KEYS);
@@ -347,20 +369,43 @@ static rb_u16 save_draft(void)
     text(7, 4, review.unchanged ? RB_RS_WZ_DRAFT_SAME : RB_RS_WZ_DRAFT_SAVED, GREEN);
     sequence();
     text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
+    text(20, 4, RB_RS_WZ_PLAN_OFFER, CYAN);
     marker(review.unchanged ? "RB INSTALLER DRAFT SAME" : "RB INSTALLER DRAFT SAVED");
-    do { key = rb_console_key(); } while (key != 27 && key != 13);
-    return key;
+    do { key = rb_console_key(); } while (key != 27 && key != 13 && key != 'P');
+    if (key != 'P') { return key; }
+
+    attempted = 0;
+    page(CHECK, "");
+    text(9, 4, RB_RS_WZ_DRAFT_SCAN, BRIGHT);
+    error = rb_draft_prepare_plan(&plan, &review);
+    if (error) { return result(error, 1); }
+    if (!review_save(&review, 1)) { return 13; }
+    page(CHECK, RB_RS_WZ_CANCEL);
+    mode(RB_RS_WZ_DRAFT_WRITE);
+    identity();
+    text(7, 4, RB_RS_WZ_IDENTIFY, BRIGHT);
+    sequence();
+    text(18, 4, RB_RS_WZ_PLAN_TITLE, GOLD);
+    marker("RB INSTALLER PLAN CHECK");
+    attempted = 1;
+    error = rb_draft_commit(&plan, progress);
+    return error ? result(error, 1) : planned_page(0);
 }
 
 static rb_u16 rescan(int verify)
 {
     const char *error;
     rb_u16 key;
+    int planned = 0;
     attempted = 0;
     page(verify ? CHECK : SLOTS, "");
     text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
     error = rb_setup_scan(&plan, verify);
-    if (!error && !verify) { return 0; }
+    if (!error && !verify) {
+        if (enrolled) { error = rb_draft_resume(&plan, &planned); }
+        if (error) { return result(error, 1); }
+        return planned ? planned_page(1) : 0;
+    }
     key = result(error, 0);
     if (key == 'S') { return save_draft(); }
     if (key != 'B') { return key; }
