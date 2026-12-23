@@ -10,7 +10,7 @@ F6 reads the four files on demand. A separate operation in the prepared-DOS
 kit can put an installation into recovery on a new disk copy. F6 displays the
 result at the next boot. [Saving a DOS boot block](#saving-a-dos-boot-block)
 
-## First planned state on the installer CD
+## First installation on the installer CD
 
 The [installation wizard](Installer.md#commit-a-plan) uses the existing
 configuration v2 and state v1 formats on a separate staging disk. Its
@@ -21,8 +21,8 @@ one permitted predecessor and one permitted result.
 | --- | --- | --- | --- |
 | `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves |
 | `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves |
-| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Outside the writer's address table |
-| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all selected entries in `planned` |
+| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold on the first entry |
+| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, then generation 4 with the first entry `prepared` |
 
 Within this test pair, a changed draft reserves one synthetic installation
 ID per entry. The upper 32 bits hold the draft generation, the next 16 bits
@@ -46,7 +46,51 @@ An exact planned state opens the read-only summary. A partial write,
 unexpected phase, damaged copy or mismatch blocks further writes, even
 when the older empty state is intact. An unchanged pair leaves the draft
 editable. The summary confers no permission to format, change the MBR
-or boot a target. A later preparation step must recheck the selected areas.
+or boot a target.
+
+### Preparing just the first installation
+
+**F** opens a [separate review](Installer.md#prepare-the-first-target).
+The CD reconstructs the original four table sectors from the reference
+image. The secondary IDE master must still contain those exact tables
+and the original L2. The target's own L2 retains both draft copies.
+Only these state pairs are accepted after plan commitment.
+
+| A | B | Additional evidence required on the primary master |
+| --- | --- | --- |
+| Empty, 1 | All planned, 2 | Original tables and free selected metadata |
+| First entry on recovery hold, 3 | All planned, 2 | Exact leading sequence of writes for this target, possibly empty |
+| First entry on recovery hold, 3 | First entry prepared, 4 | Complete empty FAT metadata and final isolated tables |
+
+The generation-3 record uses `recovery_required` as a persistent boot
+block before the first FAT write. Its only eligible continuation is this
+specific preparation with fresh confirmation. The generation-4 record
+changes the first entry to `prepared`. Each transition advances the older
+copy, keeps all later entries `planned` and makes no VBR claim.
+
+The formatter checks every sector of the first target on both drives.
+A resumed run allows the exact previously published metadata on the target.
+Every other byte in that partition still has to be zero. Before each write
+the CD rechecks identities, geometry, tables, L2 allocation, records and
+the expected FAT and table sequence. The assembly writer accepts indices
+into a fixed primary-master address list. Each sector is flushed and read
+back. The data clusters, other systems, logical volume contents apart from
+the two state sectors, and the backup disk are outside the write set.
+
+| First slot | Ordered FAT writes (relative sectors) | Table writes after the FAT |
+| --- | --- | --- |
+| P1 | 1, 194, 0 | L1 EBR, L3 EBR |
+| P2 | 1, 2, 7, 8, 32, 3107, 6, 0 | L1 EBR, L3 EBR, MBR |
+| P3 | 1, 2, 7, 8, 32, 4111, 6, 0 | L1 EBR, L3 EBR, MBR |
+
+The primary VBR is published last within the FAT. The shared volumes
+are hidden before switching primaries. P1 is already visible and active
+on the initial disk. Its MBR is never rewritten. The CD and separate
+comparison disk provide the original table image for this empty fixture.
+This procedure does not provide general rollback for a formatted disk
+or repair a torn sector. Unexpected bytes, missing prerequisites or a
+different write order block preparation. A failed flush leaves the actual
+disk state uncertain until it is inspected again.
 
 ## Manual check
 

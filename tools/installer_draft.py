@@ -1,16 +1,17 @@
 """Preallocated configuration and installation state on the installer test pair."""
 import struct
-import zlib
 
 try:
-    from .build_hdd import SECTOR, directory_entry, layout
+    from .build_hdd import ROOT, SECTOR, directory_entry, layout
     from .config_records import encode, layout_crc
     from .install_reference import DISK_ID, initial_mbr
+    from .retroboot_layout import load_plan, validate_plan
     from .state_records import encode as encode_state
 except ImportError:
-    from build_hdd import SECTOR, directory_entry, layout
+    from build_hdd import ROOT, SECTOR, directory_entry, layout
     from config_records import encode, layout_crc
     from install_reference import DISK_ID, initial_mbr
+    from retroboot_layout import load_plan, validate_plan
     from state_records import encode as encode_state
 
 MEDIA_ID = b'RB-SETUP-PLAN-01'
@@ -62,21 +63,30 @@ def write_reference(destination):
     tables = sorted(offset for offset in extents if not start <= offset // SECTOR < end)
     if len(tables) != 4:
         raise ValueError('Expected the MBR and three EBRs')
-    table_crc = [zlib.crc32(extents[offset]) for offset in tables]
     header = [
         f'#define DRAFT_START {start}UL',
         'static const rb_u32 file_lbas[] = {' + ','.join(f'{n}UL' for n in files) + '};',
-        'static const rb_u32 table_crc[] = {' + ','.join(f'0x{x:08X}UL' for x in table_crc) + '};',
     ]
 
     def array(data):
         return '{' + ','.join(str(x) for x in data) + '}'
 
+    # Reconstruct the four complete original sectors independently of the live view.
+    header.append('static const rb_u8 initial_tail[4][72] = {')
+    for offset in tables:
+        if any(extents[offset][:440]):
+            raise ValueError('Installer fixture contains foreign bootstrap code')
+        header.append('    ' + array(extents[offset][440:]) + ',')
+    header.append('};')
+
     # Unlisted metadata sectors must be entirely zero on both drives.
-    header.append('static const struct { rb_u32 lba; rb_u8 bytes[512]; } metadata[] = {')
+    header.append('static const struct { rb_u32 lba; rb_u8 bytes[128]; rb_u8 signature[2]; } metadata[] = {')
     for offset, data in sorted(extents.items()):
         if start <= offset // SECTOR < files[0]:
-            header.append('    {' + str(offset // SECTOR) + 'UL,' + array(data.rstrip(b'\0')) + '},')
+            if any(data[128:510]):
+                raise ValueError('Unexpected management data outside the compact template')
+            header.append('    {' + str(offset // SECTOR) + 'UL,' + array(data[:128].rstrip(b'\0'))
+                          + ',' + array(data[510:]) + '},')
     header.append('};')
     header.append('static const rb_u8 blank[512] = ' + array(encode(**binding)) + ';')
     header.append('static const rb_u8 empty_state[512] = ' + array(encode_state(**binding)) + ';')
@@ -95,7 +105,35 @@ def write_reference(destination):
             header.append('    {' + f'{index},{os},' + array(record[64:112]) + ',' + array(state[64:84]) + '},')
     header.append('};')
     (destination / 'installer_draft_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
-    # The initial transition can replace only RBSTATE.B. A remains the
-    # untouched generation-1 record, outside the ATA writer's address table.
-    (destination / 'installer_draft_lbas.inc').write_text(
-        f'dd {files[0]}, {files[1]}, {files[3]}\n', encoding='ascii')
+    # Only listed primary-master LBAs are addressable. There is no arbitrary
+    # sector argument at the assembly boundary, even during interrupted setup.
+    report = validate_plan(load_plan(ROOT / 'profiles/rb-8g-chs255.json'))
+    lbas = [files[0], files[1], files[3], files[2]]
+    rows = []
+    for volume in report['volumes']:
+        if volume['role'] != 'system':
+            continue
+        fat, first = volume['fat'], volume['start_lba']
+        fat32 = fat['bits'] == 32
+        fat1 = first + (32 if fat32 else 1)
+        # Both FATs precede publication of the backup VBR, then the primary VBR.
+        order = [first + i for i in (1, 2, 7, 8)] if fat32 else []
+        order += [fat1, fat1 + fat['sectors_per_fat']]
+        if fat32:
+            order.append(first + 6)
+        order.append(first)
+        if volume['slot'] != len(rows) + 1 or any(a >= first + volume['sectors'] for a in order):
+            raise ValueError('Invalid installer slot or FAT addresses')
+        rows.append(f'    {{{len(lbas)},{len(order)}}},')
+        lbas.extend(order)
+    if len(rows) != 3:
+        raise ValueError('Three installer targets required')
+    # The existing visibility writer uses the same L1, L3, MBR order.
+    header = [f'#define VIEW_INDEX {len(lbas)}', 'static const struct { rb_u16 index, count; } formats[] = {',
+              *rows, '};']
+    lbas.extend(offset // SECTOR for offset in (tables[1], tables[3], tables[0]))
+    if len(set(lbas)) != len(lbas):
+        raise ValueError('Overlapping installer writes')
+    header.append('static const rb_u32 write_lbas[] = {' + ','.join(f'{n}UL' for n in lbas) + '};')
+    (destination / 'installer_prepare_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
+    (destination / 'installer_draft_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas)) + '\n', encoding='ascii')

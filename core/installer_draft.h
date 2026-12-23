@@ -2,6 +2,7 @@
 #define RB_INSTALLER_DRAFT_H
 
 #include "installer_plan.h"
+#include "state.h"
 
 typedef struct {
     rb_u16 file, unchanged;
@@ -11,11 +12,18 @@ typedef struct {
 const rb_partition_scan *rb_draft_scan(void);
 
 /* A confirmed plan is displayed read-only. Neither record grants boot or format approval. */
-const char *rb_draft_resume(rb_setup_plan *plan, int *planned);
+const char *rb_draft_resume(rb_setup_plan *plan, rb_u16 *phase);
 const char *rb_draft_load(rb_setup_plan *plan, const char **message);
 const char *rb_draft_prepare(rb_setup_plan *plan, rb_draft_review *review);
 const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *review);
 const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress);
 void rb_draft_cancel(void);
 
+/* Shared with the first-target writer. The CD owns the original table image.
+   The two state changes always go to the older copy. */
+extern rb_install_tables rb_setup_original;
+rb_u32 rb_draft_state_lba(int second);
+rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
+const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase);
+const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase);
 #endif

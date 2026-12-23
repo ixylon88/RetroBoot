@@ -8,10 +8,10 @@
 rb_u16 __cdecl rb_setup_pair_ready(void);
 rb_u16 __cdecl rb_pair_zero_span(rb_u32 first, rb_u16 count, rb_u16 drive);
 
-const char *rb_setup_check_tables(rb_setup_plan *plan)
+const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables original)
 {
     static const rb_u8 empty[512] = {0};
-    const rb_install_snapshot *s = &plan->targets[0].disk;
+    const rb_install_snapshot *s = &plan->base;
     const char *error;
     rb_u8 sector[512];
     rb_u16 i, channel;
@@ -36,6 +36,7 @@ const char *rb_setup_check_tables(rb_setup_plan *plan)
             plan->error_lba = i == RB_INSTALL_TABLES ? 1 : rb_install_capacity - 1;
         }
         for (channel = 0; channel < 2; ++channel) {
+            if (channel && original && i < RB_INSTALL_TABLES) { expected = original[i]; }
             if (rb_ata_copy_read(channel, plan->error_lba, sector)) { return RB_RS_FR_IO; }
             if (!equal(expected, sector, 512)) {
                 if (i >= RB_INSTALL_TABLES) { return RB_RS_WZ_FOREIGN; }
@@ -47,19 +48,20 @@ const char *rb_setup_check_tables(rb_setup_plan *plan)
     return rb_ide_check_pair(rb_install_capacity, 0);
 }
 
-static const char *check_slot(rb_setup_plan *plan, rb_u16 step, rb_setup_progress progress)
+const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, rb_setup_progress progress)
 {
-    const rb_install_snapshot *s = &plan->targets[plan->order[step]].disk;
-    rb_u32 first, done = 0, total = s->end - s->start + 1;
+    const rb_setup_target *s = &plan->targets[plan->order[step]];
+    rb_u32 first, done = 0, total = s->end - start + 1;
     rb_u16 drive, count, result;
 
+    if (start < s->start || start > s->end) { return RB_RS_IP_LAYOUT; }
     /* Check the far boundary first, then read the rest from the beginning.
        This catches a stale volume footer without a multi-gigabyte wait.
        Equal nonzero bytes on the two disks are still occupied. */
     while (done < total) {
         if (!(done & 2047UL) && !progress(step, done, total)) { return RB_RS_FR_CANCEL; }
         count = total - done > 32 ? 32 : (rb_u16)(total - done);
-        first = done ? s->start + (done - 32) : s->end - count + 1;
+        first = done ? start + (done - 32) : s->end - count + 1;
         for (drive = 0x80; drive <= 0x81; ++drive) {
             result = rb_pair_zero_span(first, count, drive);
             if (result) {
@@ -82,10 +84,10 @@ const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress)
     /* Repeat the observations on both sides of the long scan. A previous
        result never waives the check after an edit or a media change. */
     error = rb_setup_scan(plan, 1);
-    if (!error) { error = rb_setup_check_tables(plan); }
+    if (!error) { error = rb_setup_check_tables(plan, 0); }
     for (i = 0; !error && i < plan->count; ++i) {
-        error = check_slot(plan, i, progress);
+        error = rb_setup_check_span(plan, i, plan->targets[plan->order[i]].start, progress);
     }
     if (!error) { error = rb_setup_scan(plan, 1); }
-    return error ? error : rb_setup_check_tables(plan);
+    return error ? error : rb_setup_check_tables(plan, 0);
 }

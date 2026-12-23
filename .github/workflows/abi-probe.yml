@@ -127,6 +127,40 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install host build and emulator packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential qemu-system-x86 qemu-utils dosfstools mtools
+      - name: Prepare verified toolchain
+        run: make toolchain
+      - name: Build the English and German rescue floppies
+        run: |
+          python3 tools/build_rescue.py --language en
+          python3 tools/build_rescue.py --language de
+      - name: Prepare CD packaging
+        run: make iso-deps
+      - name: Plan multiple systems from one BIOS CD in both languages
+        run: python3 tools/test_installer.py
+      - name: Check first-target FAT16 and FAT32 writes, isolation and interrupted setup
+        run: python3 tools/test_installer_prepare.py --kit build/installer/RetroBoot-Installer.zip --host-tools
+      - name: Upload the tested installer CDs and reference disk
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-installer
+          path: build/installer/RetroBoot-Installer.zip
+          if-no-files-found: error
+          retention-days: 30
+
   fat-format:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -155,15 +189,6 @@ jobs:
         run: |
           make iso-deps
           python3 tools/test_install_media.py
-      - name: Plan multiple systems from one BIOS CD in both languages
-        run: python3 tools/test_installer.py
-      - name: Upload the tested installer CDs and reference disk
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: retroboot-installer
-          path: build/installer/RetroBoot-Installer.zip
-          if-no-files-found: error
-          retention-days: 30
       - name: Upload the bilingual external media handoff kit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

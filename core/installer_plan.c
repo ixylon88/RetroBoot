@@ -55,7 +55,7 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
     const char *error;
     rb_setup_target *target;
     rb_install_snapshot *s;
-    const rb_install_snapshot *base = &plan->targets[0].disk;
+    const rb_install_snapshot *base = &plan->base;
 
     plan->error_lba = RB_INSTALL_NO_LBA;
     if (!verify) { plan->count = 0; }
@@ -65,13 +65,18 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
         target = &plan->targets[i];
         if (!verify) { target->os = RB_INSTALL_UNASSIGNED; }
         else if (target->os == RB_INSTALL_UNASSIGNED) { continue; }
-        s = verify ? &fresh : &target->disk;
+        s = !verify && !i ? &plan->base : &fresh;
         error = rb_install_observe(s, target->os, i + 1);
         if (error) { plan->error_lba = s->error_lba; return error; }
-        if (!same_layout(base, s) || (verify && (s->start != target->disk.start
-                || s->end != target->disk.end || s->fat.bits != target->disk.fat.bits
-                || rb_fat_metadata_last(&s->fat) != rb_fat_metadata_last(&target->disk.fat)))) {
+        if (!same_layout(base, s) || (verify && (s->start != target->start
+                || s->end != target->end || s->fat.bits != target->fat.bits
+                || rb_fat_metadata_last(&s->fat) != rb_fat_metadata_last(&target->fat)))) {
             return RB_RS_IP_CHANGED;
+        }
+        if (!verify) {
+            target->start = s->start;
+            target->end = s->end;
+            target->fat = s->fat;
         }
         error = inspect_metadata(s, &occupied);
         if (error || (verify && occupied != RB_INSTALL_NO_LBA)) {
@@ -84,6 +89,24 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
     error = rb_install_observe(&fresh, RB_INSTALL_UNASSIGNED, 1);
     if (error) { plan->error_lba = fresh.error_lba; return error; }
     return same_layout(base, &fresh) ? 0 : RB_RS_IP_CHANGED;
+}
+
+/* During preparation the expected tables advance by one verified sector at
+   a time. Never adopt an unreviewed live table or a changed FAT plan. */
+const char *rb_setup_reprobe(rb_setup_plan *plan)
+{
+    const rb_setup_target *t;
+    const char *error;
+    if (!plan->count || !valid_order(plan)) { return RB_RS_IP_CHANGED; }
+    t = &plan->targets[plan->order[0]];
+    error = rb_install_observe(&fresh, t->os, plan->order[0] + 1);
+    plan->error_lba = fresh.error_lba;
+    if (error) { return error; }
+    if (!same_layout(&plan->base, &fresh) || t->start != fresh.start || t->end != fresh.end
+            || !equal((const rb_u8 *)&t->fat, (const rb_u8 *)&fresh.fat, sizeof(t->fat))) {
+        return RB_RS_IP_CHANGED;
+    }
+    return 0;
 }
 
 const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os)
@@ -100,8 +123,8 @@ const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os)
         }
     } else {
         if (target->occupied != RB_INSTALL_NO_LBA) { return RB_RS_WZ_OCCUPIED; }
-        if (os == RB_INSTALL_DOS && RB_INSTALL_DOS_UNSUPPORTED(target->disk.tables[0][450 + index * 16],
-                target->disk.end - target->disk.start + 1)) { return RB_RS_IP_DOS_FAT; }
+        if (os == RB_INSTALL_DOS && RB_INSTALL_DOS_UNSUPPORTED(plan->base.tables[0][450 + index * 16],
+                target->end - target->start + 1)) { return RB_RS_IP_DOS_FAT; }
         if (target->os == RB_INSTALL_UNASSIGNED) { plan->order[plan->count++] = index; }
     }
     target->os = os;
@@ -112,7 +135,7 @@ const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os)
    that same observation. The last page restores just the shared drives. */
 void rb_setup_view(const rb_setup_plan *plan, rb_u16 step, rb_install_tables tables)
 {
-    const rb_install_snapshot *source = &plan->targets[0].disk;
+    const rb_install_snapshot *source = &plan->base;
     rb_u16 i;
     if (!step || !plan->count) {
         rb_copy_bytes((rb_u8 *)tables, (const rb_u8 *)source->tables, sizeof(source->tables));
