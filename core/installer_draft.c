@@ -1,4 +1,4 @@
-/* Pre-installation RBCFG v2 drafts and the first RBSTATE v1 transition. */
+/* Pre-installation RBCFG v2 drafts and the RBSTATE v1 preparation history. */
 #include "installer_draft.h"
 #include "config.h"
 #include "ide_pair.h"
@@ -6,19 +6,24 @@
 #include "rescue_text.h"
 #include "installer_draft_data.h"
 
-rb_u16 __cdecl rb_ata_install_write(rb_u16 step, const rb_u8 *sector);
+rb_install_tables rb_setup_original;
 
 typedef struct {
     rb_u8 record[2][512];
-    rb_u16 source, degraded, count, choice[RB_SETUP_SLOTS], planned;
+    rb_u16 source, degraded, count, choice[RB_SETUP_SLOTS], phase;
     rb_u32 generation;
 } draft;
 
 static draft shown, live;
 static rb_u8 proposed[512];
 enum { NONE, SAVE_DRAFT, SAVE_PLAN };
-enum { STATE_A = 2, STATE_B = 3, WRITE_STATE_B = 2 };
+enum { STATE_A = 2, STATE_B = 3, WRITE_STATE_B = 2, WRITE_STATE_A = 3 };
 static int pending;
+
+rb_u32 rb_draft_state_lba(int second)
+{
+    return file_lbas[second ? STATE_B : STATE_A];
+}
 
 static rb_u32 generation(const rb_u8 *record)
 {
@@ -49,19 +54,20 @@ static void encode(rb_u8 *record, rb_u32 gen, const rb_u16 *items, rb_u16 count)
     seal(record);
 }
 
-/* A starts and stays at generation 1. The only other permitted state is B
-   at generation 2 with exactly the latest draft's ordered, unapproved IDs. */
-static void encode_plan(rb_u8 *record, const draft *d)
+/* The initial plan, recovery hold and prepared state have fixed generations.
+   Only entry zero can leave planned. No phase grants a boot or a VBR claim. */
+static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
 {
     rb_u16 i;
     rb_copy_bytes(record, empty_state, 512);
-    record[16] = 2;
+    record[16] = phase == RB_INSTALL_PLANNED ? 2 : (phase == RB_INSTALL_RECOVERY ? 3 : 4);
     record[36] = (rb_u8)d->count;
     for (i = 0; i < d->count; ++i) {
         rb_u8 *entry = record + 64 + 64 * i;
         rb_copy_bytes(entry, choices[d->choice[i]].planned, 20);
         rb_copy_bytes(entry + 4, (const rb_u8 *)&d->generation, 4);
     }
+    record[64 + 19] = (rb_u8)phase;
     seal(record);
 }
 
@@ -116,55 +122,65 @@ static const char *select_draft(draft *d)
 /* Compare the complete BPB, both FATs (including unused entries) and the
    entire root with the four-file template. Never follow a disk-provided LBA.
    The backup has to retain all four initial records. */
-static const char *observe(rb_setup_plan *plan, draft *d, int saving)
+static const char *records(rb_setup_plan *plan, draft *d)
 {
-    static const rb_u8 zeros[512] = {0};
-    rb_u8 sector[512], physical[512];
-    rb_u16 i, j, file = 0;
+    rb_u8 sector[512], physical[512], expected[512];
+    rb_u16 i, j, file = 0, held = 0;
     rb_u32 lba;
-    const rb_u8 *expected;
-    const char *error = rb_setup_scan(plan, saving);
-    if (!error) { error = rb_setup_check_tables(plan); }
-    if (error) { return error; }
+    const char *error;
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
-        if (rb_crc32(plan->targets[0].disk.tables[i], 512) != table_crc[i]) { return RB_RS_IP_LAYOUT; }
+        clear(rb_setup_original[i], 440);
+        rb_copy_bytes(rb_setup_original[i] + 440, initial_tail[i], 72);
     }
+    error = rb_setup_check_tables(plan, rb_setup_original);
+    if (error) { return error; }
+    d->phase = 0;
     for (lba = DRAFT_START; lba <= file_lbas[STATE_B]; ++lba) {
         if (lba >= file_lbas[0] && lba != file_lbas[file]) { continue; }
         plan->error_lba = lba;
-        expected = zeros;
-        for (j = 0; j < sizeof(metadata) / sizeof(metadata[0]); ++j) {
-            if (lba == metadata[j].lba) { expected = metadata[j].bytes; }
-        }
         if (rb_disk_read(lba, sector, 0) || rb_ata_copy_read(0, lba, physical)) { return RB_RS_FR_IO; }
         if (!equal(sector, physical, 512)) { return RB_RS_IP_CHANGED; }
-        if (lba >= file_lbas[0]) {
-            expected = file < STATE_A ? blank : empty_state;
+        if (lba < file_lbas[0]) {
+            clear(expected, 512);
+            for (j = 0; j < sizeof(metadata) / sizeof(metadata[0]); ++j) {
+                if (lba != metadata[j].lba) { continue; }
+                rb_copy_bytes(expected, metadata[j].bytes, sizeof(metadata[j].bytes));
+                rb_copy_bytes(expected + 510, metadata[j].signature, 2);
+            }
+            if (!equal(sector, expected, 512)) { return RB_RS_WZ_DRAFT_OWNER; }
+        } else {
             if (file < STATE_A) {
                 rb_copy_bytes(d->record[file], sector, 512);
-            } else if (file == STATE_A && !equal(sector, empty_state, 512)) {
-                return RB_RS_WZ_PLAN_BAD;
-            }
+                if (file == 1 && (error = select_draft(d)) != 0) { return error; }
+            } else if (!equal(sector, empty_state, 512)) {
+                if (d->degraded || !d->count) { return RB_RS_WZ_PLAN_BAD; }
+                if (file == STATE_A) {
+                    held = 1;
+                    encode_plan(expected, d, RB_INSTALL_RECOVERY);
+                } else {
+                    d->phase = held && sector[16] == 4 ? RB_INSTALL_PREPARED : RB_INSTALL_PLANNED;
+                    encode_plan(expected, d, d->phase);
+                    if (held && d->phase == RB_INSTALL_PLANNED) { d->phase = RB_INSTALL_RECOVERY; }
+                }
+                if (!equal(sector, expected, 512)) { return RB_RS_WZ_PLAN_BAD; }
+            } else if (held) { return RB_RS_WZ_PLAN_BAD; }
+            rb_copy_bytes(expected, file < STATE_A ? blank : empty_state, 512);
             ++file;
-        } else if (!equal(sector, expected, 512)) { return RB_RS_WZ_DRAFT_OWNER; }
+        }
         if (rb_ata_copy_read(1, lba, physical)) { return RB_RS_FR_IO; }
         if (!equal(physical, expected, 512)) { return RB_RS_WZ_DRAFT_BACKUP; }
     }
-    plan->error_lba = RB_INSTALL_NO_LBA;
-    error = rb_setup_check_tables(plan);
-    if (!error) { error = select_draft(d); }
-    if (error) { return error; }
-    /* The last BIOS sector is RBSTATE.B. Never fall back to the empty A
-       when a torn write, stale draft or unexpected phase is present. */
-    d->planned = !equal(sector, empty_state, 512);
-    if (d->planned) {
-        plan->error_lba = file_lbas[STATE_B];
-        if (d->degraded || !d->count) { return RB_RS_WZ_PLAN_BAD; }
-        encode_plan(physical, d);
-        if (!equal(sector, physical, 512)) { return RB_RS_WZ_PLAN_BAD; }
-        plan->error_lba = RB_INSTALL_NO_LBA;
-    }
-    return 0;
+    /* Only the two exact histories containing a hold can have changed tables.
+       The preparation code additionally proves their ordered write prefix. */
+    if (!held && !equal((const rb_u8 *)plan->base.tables, (const rb_u8 *)rb_setup_original,
+                        sizeof(rb_setup_original))) { return RB_RS_IP_LAYOUT; }
+    return rb_setup_check_tables(plan, rb_setup_original);
+}
+
+static const char *observe(rb_setup_plan *plan, draft *d, int saving)
+{
+    const char *error = rb_setup_scan(plan, saving);
+    return error ? error : records(plan, d);
 }
 
 static const char *restore_order(rb_setup_plan *plan)
@@ -173,6 +189,13 @@ static const char *restore_order(rb_setup_plan *plan)
     const char *error;
     for (i = 0; i < live.count; ++i) {
         item = live.choice[i];
+        /* Only the first slot of a held plan may already have FAT bytes.
+           The preparation reader proves every one of them before display. */
+        if (!i && (live.phase == RB_INSTALL_RECOVERY || live.phase == RB_INSTALL_PREPARED)) {
+            plan->order[plan->count++] = choices[item].slot;
+            plan->targets[choices[item].slot].os = choices[item].os;
+            continue;
+        }
         error = rb_setup_assign(plan, choices[item].slot, choices[item].os);
         if (error) { return error; }
     }
@@ -181,12 +204,12 @@ static const char *restore_order(rb_setup_plan *plan)
 
 /* After the initial layout scan, two fixed reads distinguish a fresh pair
    from a possible plan. Only the complete observation may expose a plan. */
-const char *rb_draft_resume(rb_setup_plan *plan, int *planned)
+const char *rb_draft_resume(rb_setup_plan *plan, rb_u16 *phase)
 {
     rb_u8 sector[512];
     rb_u16 i;
     const char *error;
-    *planned = 0;
+    *phase = 0;
     pending = NONE;
     for (i = STATE_A; i <= STATE_B; ++i) {
         plan->error_lba = file_lbas[i];
@@ -194,8 +217,9 @@ const char *rb_draft_resume(rb_setup_plan *plan, int *planned)
         if (!equal(sector, empty_state, 512)) {
             error = observe(plan, &live, 0);
             if (error) { return error; }
-            if (!live.planned) { return RB_RS_IP_CHANGED; }
-            *planned = 1;
+            if (!live.phase) { return RB_RS_IP_CHANGED; }
+            *phase = live.phase;
+            shown = live;
             return restore_order(plan);
         }
     }
@@ -210,7 +234,7 @@ const char *rb_draft_load(rb_setup_plan *plan, const char **message)
     if (plan->count) { return RB_RS_WZ_DRAFT_BUSY; }
     error = observe(plan, &live, 0);
     if (error) { return error; }
-    if (live.planned) { return RB_RS_WZ_PLAN_LOCKED; }
+    if (live.phase) { return RB_RS_WZ_PLAN_LOCKED; }
     *message = live.degraded ? RB_RS_WZ_DRAFT_DAMAGED :
         (live.count ? RB_RS_WZ_DRAFT_LOADED : RB_RS_WZ_DRAFT_EMPTY);
     return restore_order(plan);
@@ -237,7 +261,7 @@ const char *rb_draft_prepare(rb_setup_plan *plan, rb_draft_review *r)
     pending = NONE;
     error = observe(plan, &shown, 1);
     if (error) { return error; }
-    if (shown.planned) { return RB_RS_WZ_PLAN_LOCKED; }
+    if (shown.phase) { return RB_RS_WZ_PLAN_LOCKED; }
     if (shown.degraded) { return RB_RS_WZ_DRAFT_BAD; }
     error = build(plan, shown.generation, proposed);
     if (error) { return error; }
@@ -267,7 +291,7 @@ const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *r)
     r->previous = 1;
     r->generation = 2;
     r->lba = file_lbas[STATE_B];
-    encode_plan(proposed, &shown);
+    encode_plan(proposed, &shown, RB_INSTALL_PLANNED);
     pending = SAVE_PLAN;
     return 0;
 }
@@ -283,11 +307,11 @@ static const char *revalidate(rb_setup_plan *plan, int planning)
     const char *error = observe(plan, &live, 1);
     if (!error) { error = build(plan, planning ? shown.generation : shown.generation + 1, actual); }
     if (error) { return error; }
-    if (live.planned || !equal(actual, planning ? shown.record[shown.source] : proposed, 512)
+    if (live.phase || !equal(actual, planning ? shown.record[shown.source] : proposed, 512)
             || !equal((const rb_u8 *)live.record,
             (const rb_u8 *)shown.record, sizeof(shown.record))) { return RB_RS_IP_CHANGED; }
     if (planning) {
-        encode_plan(actual, &live);
+        encode_plan(actual, &live, RB_INSTALL_PLANNED);
         if (!equal(actual, proposed, 512)) { return RB_RS_IP_CHANGED; }
     }
     return 0;
@@ -315,13 +339,50 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress)
     if (rb_ata_install_write(planning ? WRITE_STATE_B : file, proposed)) { return RB_RS_WZ_DRAFT_IO; }
     error = observe(plan, &live, 1);
     if (planning) {
-        if (error || !live.planned || !equal((const rb_u8 *)live.record,
+        if (error || live.phase != RB_INSTALL_PLANNED || !equal((const rb_u8 *)live.record,
                 (const rb_u8 *)shown.record, sizeof(shown.record))) { return RB_RS_WZ_DRAFT_IO; }
         return 0;
     }
-    if (error || live.planned || live.source != file || !equal(live.record[file], proposed, 512)
+    if (error || live.phase || live.source != file || !equal(live.record[file], proposed, 512)
             || !equal(live.record[shown.source], shown.record[shown.source], 512)) {
         return RB_RS_WZ_DRAFT_IO;
     }
     return 0;
+}
+
+/* Pin both configuration copies and the ordered selection across the review,
+   data scan and every individual write. The original L2 files on the other
+   master remain immutable, including throughout a resumed preparation. */
+const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase)
+{
+    rb_u8 actual[512];
+    const char *error = rb_setup_reprobe(plan);
+    if (!error) { error = records(plan, &live); }
+    if (!error) { error = build(plan, shown.generation, actual); }
+    if (error) { return error; }
+    if (!phase || live.phase != phase || !equal(actual, shown.record[shown.source], 512)
+            || !equal((const rb_u8 *)shown.record, (const rb_u8 *)live.record, sizeof(shown.record))) {
+        return RB_RS_IP_CHANGED;
+    }
+    return 0;
+}
+
+const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
+{
+    int hold = phase == RB_INSTALL_RECOVERY;
+    rb_u8 sector[512];
+    const char *error;
+    if (!hold && phase != RB_INSTALL_PREPARED) { return RB_RS_WZ_PLAN_BAD; }
+    error = rb_draft_verify(plan, hold ? RB_INSTALL_PLANNED : RB_INSTALL_RECOVERY);
+    if (error) { return error; }
+    if (!rb_ide_can_flush()) { return RB_RS_FW_FLUSH; }
+    plan->error_lba = file_lbas[hold ? STATE_A : STATE_B];
+    if (!hold) { encode_plan(proposed, &shown, RB_INSTALL_PLANNED); }
+    if (rb_ata_copy_read(0, plan->error_lba, sector)
+            || !equal(sector, hold ? empty_state : proposed, 512)) { return RB_RS_IP_CHANGED; }
+    encode_plan(proposed, &shown, phase);
+    if (rb_ata_install_write(hold ? WRITE_STATE_A : WRITE_STATE_B, proposed)
+            || rb_ata_copy_read(0, plan->error_lba, sector)
+            || !equal(sector, proposed, 512)) { return RB_RS_WZ_DRAFT_IO; }
+    return rb_draft_verify(plan, phase);
 }

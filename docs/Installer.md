@@ -7,11 +7,13 @@ Mit **einer ISO** lassen sich bis zu drei Systeme für die mitgelieferte
 an, die Auswahl als Entwurf auf L2 zu speichern. **L** lädt den Entwurf
 nach einem Kaltstart wieder in die Auswahl. **P** legt den gespeicherten
 Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
+**F** bereitet nach weiterer Bestätigung nur das erste Ziel vor.
 
-**Für den ersten Test beide VDIs und die ISO aus diesem Paket verwenden.**
-Die VDIs aus #137 und #139 haben andere Kennungen und noch keine
-Zustandsdateien. Ein Wechsel der ISO allein genügt daher nicht.
-Nach dem Speichern dieselbe neue Ziel-VDI weiterverwenden.
+**Das Plattenpaar aus #140 passt weiterhin.** Bei ausgeschalteter VM
+genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf oder Plan
+bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
+verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
+noch keine Zustandsdateien. Die Testplatten getrennt von echten Daten halten.
 
 Der [VirtualBox-Durchlauf in zehn Bildern](Installer-VirtualBox.md) beginnt
 mit Windows 95 OSR2 auf P2. Im folgenden Beispiel steht MS-DOS auf P1 am
@@ -23,7 +25,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    kein Diskettenlaufwerk. Nur die unten genannten Testmedien anschließen.
    Die Zielplatte enthält drei unformatierte Systempartitionen.
 2. Für die erste Vorschau genügt die neue Zielplatte. Für **B**, **S**,
-   **L**, **P** und die Anzeige des festen Plans sind beide VDIs nötig. Das optische
+   **L**, **P**, **F** und die Plananzeige sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
    | IDE-Anschluss | Vorschau mit **R** | Vollprüfung und Entwürfe |
@@ -104,14 +106,55 @@ neu starten und mit **L** den lesbaren Stand prüfen.
 
 Der festgelegte Plan ist schreibgeschützt. Für eine andere Testauswahl
 bietet sich eine frische Ziel-VDI aus demselben Paket an. Die bisherige
-Ziel-VDI bleibt separat erhalten. Es gibt noch keine Formatierung und
-keine Übergabe an ein Originalmedium.
+Ziel-VDI bleibt separat erhalten. **P** allein formatiert keine Partition.
 
 Bei unklarem Schreibstatus mit denselben Medien neu starten. Ein vollständig
 gespeicherter Plan erscheint automatisch. Sind beide Zustandsdateien noch
 im Ausgangszustand, bleibt der Entwurf mit **L** abrufbar. Ein teilweise
 geschriebener oder widersprüchlicher Zustand sperrt die Bearbeitung.
 Die CD wiederholt keinen Schreibzugriff automatisch.
+
+## Erstes Ziel vorbereiten
+
+1. **F** öffnet die Vorschau direkt nach dem Festlegen oder nach einem
+   Neustart von der CD. Entscheidend ist die erste Zeile der gespeicherten
+   Reihenfolge. Im [Windows-Beispiel](Installer-VirtualBox.md) ist das P2.
+2. In der Vorschau stehen System, Partition, FAT-Bereich, die betroffenen
+   Zustandsdateien auf L2 und alle noch nötigen Änderungen der
+   Partitionstabellen. **Esc** führt ohne Schreibzugriff zur Übersicht.
+3. Die acht gelben Stellen der Platten-ID eingeben und mit **Enter**
+   bestätigen. Die CD prüft die gesamte erste Zielpartition auf beiden
+   Platten neu. **Esc** bricht ab, solange die Taste angezeigt wird.
+   Der Prüflauf kann mehrere Minuten dauern.
+4. Nach erfolgreicher Prüfung schreibt die CD zuerst einen Sperrvermerk
+   auf L2. Dann erzeugt sie ein leeres FAT-Dateisystem und verbirgt L1
+   und L3. L2 bleibt verborgen. Nur das erste Ziel ist sichtbar und aktiv.
+   Die CD prüft jeden geschriebenen Sektor und speichert erst am Schluss
+   den Zustand `prepared`.
+5. **Esc** beendet den Assistenten. Nach dem Ausschalten und erneutem Start
+   mit denselben Platten prüft die CD den Zustand und zeigt
+   **Vorbereitet und isoliert**. Alle weiteren Ziele bleiben geplant.
+
+| Erstes Ziel | Dateisystem | Geschriebene FAT-Sektoren | Geänderte Tabellen |
+| --- | --- | ---: | --- |
+| P1 | FAT16 | 3 | L1 und L3 |
+| P2 oder P3 | FAT32 | 8 | L1, L3 und MBR |
+
+Hinzu kommen zwei Zustandssektoren auf L2. Der MBR bleibt bei P1 unverändert.
+Die Sicherungsplatte wird nur gelesen. **Hier endet der Test.** Es ist noch
+kein Betriebssystem installiert. Ein Originalmedium wird noch nicht benötigt.
+
+### Nach einem Abbruch
+
+Mit denselben beiden Platten von der neuen CD starten. Ein vollständiger
+Sperrvermerk und eine lückenlose Folge passender Sektoren führen zur
+Anzeige **Vorbereitung unterbrochen**. **F** zeigt die Fortsetzung an.
+Erst die erneute Bestätigung und vollständige Prüfung erlauben die
+verbleibenden Schreibzugriffe. Bereits geschriebene Sektoren werden
+übersprungen. Eine beschädigte Zustandsdatei, fremde Daten oder eine
+unerwartete Reihenfolge sperren den Vorgang. In diesem Fall die Testplatte
+für die Diagnose behalten und für einen neuen Versuch eine frische Kopie
+verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
 
 ## Was geprüft wird
 
@@ -152,9 +195,11 @@ Vollprüfung. Ein echtes externes Backup bleibt erforderlich.
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
 The preview is read-only. **S** saves a draft and **P** commits a plan.
-Each requires separate confirmation. The new ISO and both new VDIs belong
-together. The earlier #137 and #139 disks have different identities and
-lack the state files. A committed plan requires both disks on every CD boot.
+**F** prepares the first target. Each write operation requires separate
+confirmation. Both VDIs from #140 remain compatible. With the VM off, replace
+only the ISO to keep an existing draft or plan. The earlier #137 and #139
+disks have different identities and lack the state files. A committed plan
+requires both disks on every CD boot. Keep the test pair separate from real data.
 
 The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
@@ -245,6 +290,43 @@ initial state pair. The latter still allows **L** to load the draft.
 An incomplete or inconsistent state blocks editing. The wizard never
 retries a write automatically or resumes an OS setup.
 
+## Prepare the first target
+
+1. **F** opens a review on the plan summary immediately after **P** or
+   after a cold CD boot. The first entry in the saved sequence determines
+   the target, including P2 in the [Windows example](Installer-VirtualBox.md).
+2. The review shows the OS, partition and FAT range, the state sectors on
+   L2 and the remaining partition-table byte changes. **Esc** returns to
+   the summary without writing.
+3. Type the eight yellow disk ID digits and press **Enter**. A fresh check
+   covers the entire first partition on both disks. Allow several minutes.
+   **Esc** cancels while the key is shown.
+4. The CD records a recovery hold on L2, creates an empty filesystem, hides
+   L1 and L3 and leaves L2 hidden. Only the first target is active and
+   visible. The CD verifies every write before recording `prepared`.
+5. Exit with **Esc** and power off. On a cold boot with the same disks
+   either language CD verifies the metadata and tables and identifies
+   the first entry as **Prepared and isolated**. All others stay planned.
+
+| First target | Filesystem | FAT sectors written | Table writes |
+| --- | --- | ---: | --- |
+| P1 | FAT16 | 3 | L1 and L3 |
+| P2 or P3 | FAT32 | 8 | L1, L3 and MBR |
+
+Two additional writes update the state on L2. The P1 case leaves the MBR
+unchanged. The comparison disk is read-only throughout. **The test ends
+here.** No operating system is installed. No original media are needed.
+
+### After an interruption
+
+Boot the new CD with both disks. A complete recovery hold and an unbroken
+sequence of matching sectors produce **Preparation interrupted**. **F**
+reviews the remaining changes. Continuation requires fresh confirmation
+and another complete check. Previously verified sectors are skipped.
+A torn record, foreign data or an unexpected write order blocks the
+operation. Retain the affected disk for diagnosis and use a fresh copy for
+another test. The CD never repairs or rolls back a sector automatically.
+
 ## Full check with the backup disk
 
 From **Plan checked**, **B** starts the optional read-only comparison. A short
@@ -277,8 +359,8 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Formatting, later installation phases, media handoff
-and resuming the original setups remain open in
+authorize a boot. Preparing further targets, media handoff and resuming
+the original setups remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
@@ -286,7 +368,13 @@ both packaged ISOs in QEMU. The tests check VGA text, partition-table
 differences, memory guards, read addresses and device counters. They verify
 zero writes on preview and refusal, and the exact write, flush and cold
 reload on draft and plan saves. The routine test includes a full P1 check
-and commitment. `python3 tools/test_installer.py --plan-faults` adds write
+and commitment, FAT16 and FAT32 preparation, and cold starts at every
+write boundary on all three primaries.
+`python3 tools/test_installer_prepare.py --targets 3 --resume --faults`
+also prepares P3, continues an interrupted P2 and injects failures at the
+first shared EBR. The optional `--host-tools` check uses `fsck.fat` and
+mtools on disposable partition copies.
+`python3 tools/test_installer.py --plan-faults` adds write
 and flush failures during plan commitment. The option `--full-pair 2 1 3`
 adds a read-only check in walkthrough order (about 10.7 GB across both VDIs).
 The **BIOS ABI and Rescue** workflow publishes the **retroboot-installer**

@@ -1,0 +1,232 @@
+"""First-target writes and cold recovery on the two packaged installer CDs."""
+import argparse
+from contextlib import contextmanager
+from dataclasses import replace
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from build_hdd import ROOT, SECTOR, write_fixture
+from config_records import encode
+from install_reference import DISK_ID
+from installer_draft import SERIALS, UUIDS, fixture
+from package_mbr_recovery import set_fixture_identity
+from rescue_text import load_catalog
+from setup_toolchain import sha256
+from state_records import encode as encode_state
+from test_dos_countdown import compare
+from test_fat_format_plan import LANGUAGES, builds
+from test_fat_format_write import FAT16, FAT32, check_filesystem, formatted_fat16, formatted_fat32
+from test_install_plan import END, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3, START, SYSTEMS, TABLES
+from test_installer import BACKUP, CD, DISK, KIT, METADATA, STATE_A, STATE_B, boot, package
+
+# Golden order and addresses independent of the generated ATA whitelist.
+P3 = replace(FAT32, slot=3, start=6297480, length=4176900, root=6305670,
+             first_unowned=6305678, order=(6297481, 6297482, 6297487, 6297488,
+                                           6297512, 6301591, 6297486, 6297480))
+REFS = {1: FAT16, 2: FAT32, 3: P3}
+ORDERS = {1: [(1, 1)], 2: [(2, 2), (1, 1), (3, 3)], 3: [(3, 2), (2, 3), (1, 1)]}
+
+
+def history(slot):
+    """The expected complete disk at every boundary, including the two state writes."""
+    size, base, binding, files = fixture()
+    order = ORDERS[slot]
+    entries = [dict(install_id=(2 << 32) | (i << 16) | system, slot=i, start=START[i],
+                    sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11) for i, system in order]
+    profiles = [dict(e, id=i, name=SYSTEMS[s-1]) for e, (i, s) in zip(entries, order, strict=True)]
+
+    def state(gen, phase):
+        records = [dict(e, phase=phase if n == 0 else 1) for n, e in enumerate(entries)]
+        return encode_state(**binding, installations=records, generation=gen)
+
+    base[files[1] * SECTOR] = encode(**binding, profiles=profiles, generation=2)
+    base[STATE_B * SECTOR] = state(2, 1)
+    # A non-selected data sector is outside the operation even on a one-OS plan.
+    if slot == 1:
+        base[END[2] * SECTOR] = b'unchanged P2 data'
+    writes = {STATE_A: state(3, 7)}
+    fat = formatted_fat16(FAT16, DISK_ID) if slot == 1 else formatted_fat32(REFS[slot], DISK_ID)
+    writes.update({lba: sector for lba, sector in fat.items() if any(sector)})
+    changes = {1: [], 2: HIDE_P1 + SHOW_P2, 3: HIDE_P1 + SHOW_P3}[slot]
+    for _, lba, offset, old, new in HIDE_SHARED + changes:
+        table = bytearray(writes.get(lba, base[lba * SECTOR]))
+        if table[offset] != old:
+            raise ValueError('Unexpected reference table')
+        table[offset] = new
+        writes[lba] = bytes(table)
+    writes[STATE_B] = state(4, 2)
+    return size, base, list(writes.items())
+
+
+def sample(path, slot, completed=0, extra=()):
+    size, blocks, writes = history(slot)
+    for lba, data in [*writes[:completed], *extra]:
+        blocks[lba * SECTOR] = data
+    write_fixture(path, size, blocks)
+
+
+def prompt(page, ui, slot, completed=0):
+    held = completed > 0
+    page(None, 'PREP HOLD' if held else 'PLAN FOUND', ui['WZ_PREP_HOLD' if held else 'WZ_PLAN_FOUND'])
+    rows = page('f', 'PREP CONFIRM', ui['WZ_PREP_RESUME' if held else 'WZ_PREP_TITLE'],
+                ui['WZ_PREP_CONFIRM'], ui['WZ_ISOLATE'], 'RBSTATE.B', '0x00AFC3F5', '2 -> 4')
+    done = max(0, completed - 1)
+    if (rows[4][47:].split() != [f'P{slot}', *SYSTEMS[ORDERS[slot][0][1] - 1].split(), f'FAT{REFS[slot].bits}']
+            or rows[7][36:].strip() != f'0x{START[slot]:08X} - 0x{START[slot]+METADATA[slot]-1:08X}'
+            or rows[8][36:].split() != [str(done), '/', '5' if slot == 1 else '11']
+            or rows[9][8:40].split() != ([] if held else ['RBSTATE.A', '0x00AFC3F1', '1', '->', '3'])):
+        raise ValueError('Wrong target, state or progress in the confirmation')
+    if not held:
+        changes = {1: [], 2: HIDE_P1 + SHOW_P2, 3: HIDE_P1 + SHOW_P3}[slot]
+        expected = [f'{name} 0x{lba:08X} 0x{pos:04X} 0x{old:02X} -> 0x{new:02X}'
+                    for name, lba, pos, old, new in changes + HIDE_SHARED]
+        if [' '.join(row.split()) for row in rows[13:19] if row.strip()] != expected:
+            raise ValueError('Unexpected table change on the format page')
+    for digit in '52424931':
+        page(digit, 'DRAFT DIGIT')
+    page(None, 'PREP READY', ui['WZ_PREP_READY'])
+
+
+def prepared(page, ui, slot, timeout=45):
+    rows = page(None, 'PREPARED', ui['WZ_PREP_DONE'], ui['WZ_PREP_FIRST'], ui['WZ_PREP_STOP'],
+                ui['WZ_PREP_EXIT'], ui['READ_ONLY'], timeout=timeout)
+    for n, (target, system) in enumerate(ORDERS[slot]):
+        if rows[10 + 2*n][:40].split() != [str(n + 1), f'P{target}', *SYSTEMS[system - 1].split()]:
+            raise ValueError('Prepared target, OS or remaining order changed')
+
+
+def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, resume=False, faults=False):
+    raw, expected, vdi = work / 'preparation.raw', work / 'expected.raw', work / 'preparation.vdi'
+    backup = shipped / BACKUP
+    original = sha256(backup)
+
+    @contextmanager
+    def case(name, lang='en', path=raw, copy=backup, **kwargs):
+        with boot(qemu, bios, work, shipped / LANGUAGES[lang] / CD, path, binaries[lang][1],
+                  lang + ' prepare ' + name, None, backup=copy, **kwargs) as page:
+            yield page, load_catalog(lang)
+
+    # Recreate every complete write boundary. A cold start must never retry,
+    # including after a complete FAT and table view with the hold still active.
+    for slot in REFS:
+        total = len(history(slot)[2])
+        for cut in range(1, total + 1):
+            sample(raw, slot, cut)
+            with case(f'P{slot} after {cut}/{total}', 'de' if cut % 2 else 'en') as (page, ui):
+                if cut == total:
+                    prepared(page, ui, slot)
+                elif cut in (1, total - 2, total - 1):
+                    prompt(page, ui, slot, cut)
+                    page('esc', 'PREP HOLD', ui['WZ_PREP_KEYS'])
+                else:
+                    page(None, 'PREP HOLD', ui['WZ_PREP_KEYS'])
+
+    _, base, writes = history(2)
+    # A phase, VBR signature or active flag alone is insufficient.
+    hold, first, second = writes[:3]
+    bad_fat = first[1][:490] + bytes(22)
+    wrong = history(3)[2][0]
+    for name, cut, extra, reason in (
+            ('foreign hold', 0, [wrong], 'WZ_PLAN_BAD'),
+            ('torn hold', 0, [(STATE_A, hold[1][:84] + base[STATE_A * SECTOR][84:])], 'WZ_PLAN_BAD'),
+            ('torn FAT', 1, [(first[0], bad_fat)], 'WZ_PREFIX'),
+            ('FAT hole', 1, [second], 'WZ_PREFIX'),
+            ('unowned root', 2, [(START[2] + METADATA[2] - 1, b'!')], 'WZ_USED'),
+            ('L3 before L1', 9, [writes[10]], 'WZ_PREFIX'),
+            ('MBR before shares', 9, [writes[11]], 'WZ_PREFIX'),
+            ('early prepared', 2, [writes[-1]], 'WZ_PREFIX'),
+            ('prepared without hold', 0, [writes[-1]], 'WZ_PLAN_BAD'),
+            ('prepared lost FAT', 13, [(first[0], bytes(SECTOR))], 'WZ_PREFIX'),
+            ('prepared changed root', 13, [(REFS[2].root, b'!')], 'WZ_USED'),
+            ('prepared lost isolation', 13, [(0, base[0])], 'WZ_PREFIX')):
+        sample(raw, 2, cut, extra)
+        with case(name) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+
+    sample(raw, 2, 10)
+    with case('swapped backup', serials=(SERIALS[0], 'OTHER-BACKUP')) as (page, ui):
+        page(None, 'BLOCKED', ui['FR_COPY_BAD'])
+    with case('backup already modified', copy=raw, path=shipped / DISK) as (page, ui):
+        page(None, 'SLOTS')
+        page('l', 'BLOCKED', ui['FR_DIFFERENT'])
+    for action in ('cancel', 'data', 'changed state', 'cut'):
+        sample(raw, 2, extra=[(END[2], b'!')] if action == 'data' else [])
+        with case(action, 'de', cut=action == 'cut') as (page, ui):
+            prompt(page, ui, 2)
+            if action == 'cancel':
+                page('esc', 'PLAN FOUND', ui['WZ_PLAN_EXIT'])
+            elif action == 'data':
+                page('ret', 'BLOCKED', ui['WZ_USED'], f'0x{END[2]:08X}')
+            elif action == 'changed state':
+                with raw.open('r+b', buffering=0) as f:
+                    f.seek(STATE_A * SECTOR)
+                    f.write(hold[1])
+                    os.fsync(f.fileno())
+                page('ret', 'BLOCKED', ui['IP_CHANGED'])
+            else:
+                page('ret', 'SPAN', ui['WZ_CANCEL'])
+    with case('restart after scan interruption') as (page, ui):
+        page(None, 'PLAN FOUND', ui['WZ_PLAN_FOUND'])
+
+    for slot, completed in [(i, 0) for i in targets] + ([(2, 10)] if resume else []):
+        sample(raw, slot, completed)
+        subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
+        set_fixture_identity(vdi, UUIDS[0], raw.stat().st_size // SECTOR, heads=255)
+        order = tuple(lba for lba, _ in history(slot)[2])
+        with case(f'P{slot} from {completed}', 'de', vdi, writes=order[completed:],
+                  minimum_reads=REFS[slot].length) as (page, ui):
+            prompt(page, ui, slot, completed)
+            page('ret', 'PREP CHECK')
+            page(None, 'SPAN', ui['WZ_PREP_CHECK'])
+            page(None, 'RECHECK', ui['WZ_PREP_WRITE'], timeout=900)
+            prepared(page, ui, slot, timeout=120)
+        sample(expected, slot, len(order))
+        compare(vdi, expected)
+        with case(f'P{slot} cold across languages', 'en', vdi) as (page, ui):
+            prepared(page, ui, slot)
+        compare(vdi, expected)
+        if host_tools:
+            check_filesystem(work, vdi, REFS[slot])
+
+    if faults:
+        # Simulate write or flush failure on the first shared EBR after FAT16.
+        for fault in ('write', 'flush'):
+            sample(raw, 1, 4)
+            with case(fault, writes=(TABLES[1],), fault=fault) as (page, ui):
+                prompt(page, ui, 1, 4)
+                page('ret', 'BLOCKED', ui['WZ_PREP_IO'], timeout=900)
+            with case(fault + ' restart') as (page, ui):
+                prompt(page, ui, 1, 4 if fault == 'write' else 5)
+                page('esc', 'PREP HOLD')
+    if sha256(backup) != original:
+        raise ValueError('Comparison disk modified')
+
+
+def run(options):
+    binaries = builds('installer')
+    out = ROOT / 'build/installer'
+    out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        work = Path(tmp)
+        kit, shipped, raw, _ = package(work, binaries)
+        if options.kit and sha256(kit) != sha256(options.kit):
+            raise ValueError('Installer package differs from the submitted kit')
+        campaign(options.qemu, options.bios, work, shipped, binaries, options.targets,
+                 options.host_tools, options.resume, options.faults)
+        compare(shipped / DISK, raw)
+        compare(shipped / BACKUP, raw)
+        print(f'{KIT} {sha256(kit)} first-target checks passed', flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qemu', default='qemu-system-i386')
+    parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
+    parser.add_argument('--kit', type=Path, help='Compare the tested package with this published ZIP')
+    parser.add_argument('--targets', nargs='*', type=int, choices=tuple(REFS), default=[1, 2])
+    parser.add_argument('--host-tools', action='store_true')
+    parser.add_argument('--resume', action='store_true', help='Continue after the first shared EBR')
+    parser.add_argument('--faults', action='store_true', help='Inject ATA write and cache flush errors')
+    run(parser.parse_args())

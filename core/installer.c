@@ -1,5 +1,5 @@
-/* VGA plan editor. Separate confirmations for a draft and a fixed plan. */
-#include "installer_draft.h"
+/* Separate confirmations for the editable draft, fixed plan and first target. */
+#include "installer_prepare.h"
 #include "fat_image.h"
 #include "ide_pair.h"
 #include "mbr_console.h"
@@ -10,7 +10,6 @@ enum { NORMAL = 0x17, BRIGHT = 0x1f, CYAN = 0x1b, GOLD = 0x1e,
 enum { SLOTS, REVIEW, CHECK };
 
 static rb_setup_plan plan;
-static rb_install_tables before, after;
 static int enrolled;
 static int attempted;
 
@@ -80,7 +79,7 @@ static void page(rb_u16 current, const char *keys)
 
 static void identity(void)
 {
-    const rb_install_snapshot *s = &plan.targets[0].disk;
+    const rb_install_snapshot *s = &plan.base;
     text(4, 4, "BIOS 0x80", CYAN);
     text(4, 15, s->disk.mode ? "EDD" : "CHS", BRIGHT);
     text(4, 21, "ID", CYAN);
@@ -106,8 +105,8 @@ static void inventory(rb_u16 edit, const char *message)
         row = 8 + 2 * i;
         text(row, 3, edit == i ? ">" : " ", GOLD);
         slot(row, 5, i, edit == i ? GOLD : BRIGHT);
-        text(row, 13, t->disk.fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
-        number(row, 23, (t->disk.end - t->disk.start + 1) / 2048UL, 0, NORMAL);
+        text(row, 13, t->fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
+        number(row, 23, (t->end - t->start + 1) / 2048UL, 0, NORMAL);
         if (t->occupied != RB_INSTALL_NO_LBA) {
             text(row, 33, RB_RS_WZ_LOCKED, GOLD);
             text(row, 56, "LBA", NORMAL);
@@ -141,6 +140,7 @@ static void inventory(rb_u16 edit, const char *message)
 
 static void changes(rb_u16 step)
 {
+    rb_install_tables before, after;
     rb_u16 t, b, row = 13;
     rb_setup_view(&plan, step - 1, before);
     rb_setup_view(&plan, step, after);
@@ -164,6 +164,17 @@ static void changes(rb_u16 step)
     if (row == 13) { text(13, 5, RB_RS_WZ_SAME, NORMAL); }
 }
 
+static void partition_range(const rb_setup_target *t)
+{
+    text(6, 4, RB_RS_WZ_PART, NORMAL);
+    text(7, 4, RB_RS_WZ_METADATA, NORMAL);
+    number(6, 36, t->start, 8, BRIGHT);
+    number(7, 36, t->start, 8, BRIGHT);
+    text(6, 47, "-", CYAN); text(7, 47, "-", CYAN);
+    number(6, 49, t->end, 8, BRIGHT);
+    number(7, 49, rb_fat_metadata_last(&t->fat), 8, BRIGHT);
+}
+
 static void review(rb_u16 step)
 {
     int restore = step > plan.count;
@@ -175,18 +186,12 @@ static void review(rb_u16 step)
     number(4, 8, plan.count + 1, 0, CYAN);
     text(4, 13, restore ? RB_RS_WZ_RESTORE : rb_install_systems[t->os], BRIGHT);
     slot(4, 52, index, GOLD);
-    text(4, 58, t->disk.fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
+    text(4, 58, t->fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
     if (restore) {
         text(6, 4, RB_RS_WZ_SHARES, BRIGHT);
         text(7, 4, RB_RS_WZ_LAST, NORMAL);
     } else {
-        text(6, 4, RB_RS_WZ_PART, NORMAL);
-        text(7, 4, RB_RS_WZ_METADATA, NORMAL);
-        number(6, 36, t->disk.start, 8, BRIGHT);
-        number(7, 36, t->disk.start, 8, BRIGHT);
-        text(6, 47, "-", CYAN); text(7, 47, "-", CYAN);
-        number(6, 49, t->disk.end, 8, BRIGHT);
-        number(7, 49, rb_fat_metadata_last(&t->disk.fat), 8, BRIGHT);
+        partition_range(t);
         text(9, 4, RB_RS_WZ_ISOLATE, GOLD);
     }
     changes(step);
@@ -206,25 +211,35 @@ static void sequence(void)
     }
 }
 
-static int progress(rb_u16 step, rb_u32 done, rb_u32 total)
+static int show_progress(rb_u16 step, rb_u32 done, rb_u32 total, int preparing)
 {
     rb_u16 row = 10 + step * 2, percent = (rb_u16)(done * 100 / total);
     if (!done) {
         bar(7, 4, 72, NORMAL);
-        text(7, 4, RB_RS_WZ_CHECKING, BRIGHT);
+        text(7, 4, preparing ? RB_RS_WZ_PREP_CHECK : RB_RS_WZ_CHECKING, BRIGHT);
         marker("RB INSTALLER SPAN");
     }
     bar(row, 37, 30, NORMAL);
     bar(row, 37, (rb_u16)(done * 30 / total), BAR);
     number(row, percent < 10 ? 71 : (percent < 100 ? 70 : 69), percent, 0, done == total ? GREEN : CYAN);
     text(row, 72, "%", NORMAL);
-    if (done == total && step + 1 == plan.count) {
+    if (done == total && (preparing || step + 1 == plan.count)) {
         key_bar("");
         bar(7, 4, 72, NORMAL);
-        text(7, 4, RB_RS_WZ_RECHECK, BRIGHT);
+        text(7, 4, preparing ? RB_RS_WZ_PREP_WRITE : RB_RS_WZ_RECHECK, BRIGHT);
         marker("RB INSTALLER RECHECK");
     }
     return (rb_key_poll() & 255) != 27;
+}
+
+static int progress(rb_u16 step, rb_u32 done, rb_u32 total)
+{
+    return show_progress(step, done, total, 0);
+}
+
+static int prepare_progress(rb_u16 step, rb_u32 done, rb_u32 total)
+{
+    return show_progress(step, done, total, 1);
 }
 
 static rb_u16 result(const char *error, int full)
@@ -258,14 +273,20 @@ static rb_u16 result(const char *error, int full)
     return key;
 }
 
-static int confirm_save(int planning)
+enum { DRAFT, PLAN, PREPARE };
+
+static int confirm_save(int action)
 {
     rb_u32 value = 0;
     rb_u16 key, used = 0;
     const char *error = 0;
-    const char *event = planning ? "RB INSTALLER PLAN CONFIRM" : "RB INSTALLER DRAFT CONFIRM";
-    const char *hint = planning ? RB_RS_WZ_PLAN_CONFIRM : RB_RS_WZ_DRAFT_CONFIRM;
-    const char *keys = planning ? RB_RS_WZ_PLAN_READY : RB_RS_WZ_DRAFT_READY;
+    static const char *const prompts[] = {"RB INSTALLER DRAFT CONFIRM", "RB INSTALLER PLAN CONFIRM",
+                                         "RB INSTALLER PREP CONFIRM"};
+    static const char *const hints[] = {RB_RS_WZ_DRAFT_CONFIRM, RB_RS_WZ_PLAN_CONFIRM, RB_RS_WZ_PREP_CONFIRM};
+    static const char *const keys[] = {RB_RS_WZ_DRAFT_READY, RB_RS_WZ_PLAN_READY, RB_RS_WZ_PREP_READY};
+    static const char *const events[] = {"RB INSTALLER DRAFT READY", "RB INSTALLER PLAN READY",
+                                        "RB INSTALLER PREP READY"};
+    const char *event = prompts[action];
 
     text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
     number(22, 16, rb_install_disk_id, 8, GOLD);
@@ -276,10 +297,10 @@ static int confirm_save(int planning)
     for (;;) {
         int ready = used == 8 && value == rb_install_disk_id && !error;
         bar(20, 4, 72, NORMAL);
-        text(20, 4, error ? error : hint, error ? GOLD : BRIGHT);
-        key_bar(ready ? keys : RB_RS_WZ_DRAFT_CANCEL);
+        text(20, 4, error ? error : hints[action], error ? GOLD : BRIGHT);
+        key_bar(ready ? keys[action] : RB_RS_WZ_DRAFT_CANCEL);
         marker(event);
-        if (ready) { marker(planning ? "RB INSTALLER PLAN READY" : "RB INSTALLER DRAFT READY"); }
+        if (ready) { marker(events[action]); }
 
         key = rb_console_key();
         if (key == 27) { return 0; }
@@ -311,18 +332,87 @@ static int confirm_save(int planning)
     }
 }
 
-static rb_u16 planned_page(int resumed)
+static int review_first(const rb_preparation *r)
 {
-    page(CHECK, RB_RS_WZ_PLAN_EXIT);
-    identity();
-    text(7, 4, resumed ? RB_RS_WZ_PLAN_FOUND : RB_RS_WZ_PLAN_SAVED, GREEN);
-    sequence();
-    text(10, 40, RB_RS_WZ_PLAN_FIRST, CYAN);
-    text(18, 4, RB_RS_WZ_PLAN_LIMIT, NORMAL);
-    text(20, 4, RB_RS_WZ_PLAN_VERIFY, GOLD);
-    marker(resumed ? "RB INSTALLER PLAN FOUND" : "RB INSTALLER PLAN SAVED");
-    while (rb_console_key() != 27) {}
-    return 27;
+    rb_u16 index = plan.order[0];
+    const rb_setup_target *t = &plan.targets[index];
+    int held = r->phase == RB_INSTALL_RECOVERY;
+    page(CHECK, "");
+    mode(RB_RS_WZ_DRAFT_TITLEBAR);
+    text(4, 4, held ? RB_RS_WZ_PREP_RESUME : RB_RS_WZ_PREP_TITLE, GOLD);
+    slot(4, 47, index, BRIGHT);
+    text(4, 51, rb_install_systems[t->os], BRIGHT);
+    text(4, 70, t->fat.bits == 16 ? "FAT16" : "FAT32", GOLD);
+    text(5, 4, RB_RS_WZ_ISOLATE, CYAN);
+    partition_range(t);
+    text(8, 4, RB_RS_WZ_PREP_COUNT, NORMAL);
+    number(8, 36, r->done, 0, BRIGHT); text(8, 39, "/", CYAN); number(8, 41, r->total, 0, BRIGHT);
+    text(9, 4, "L2", CYAN);
+    if (!held) {
+        text(9, 8, "RBSTATE.A", BRIGHT); number(9, 19, rb_draft_state_lba(0), 8, NORMAL);
+        text(9, 30, "1 -> 3", GOLD);
+    }
+    text(9, 40, "RBSTATE.B", BRIGHT); number(9, 51, rb_draft_state_lba(1), 8, NORMAL);
+    text(9, 62, "2 -> 4", GOLD);
+    changes(1);
+    return confirm_save(PREPARE);
+}
+
+static rb_u16 planned_page(int resumed, rb_u16 phase)
+{
+    rb_preparation r;
+    rb_u16 key;
+    const char *error;
+    r.phase = phase;
+    if (phase != RB_INSTALL_PLANNED) {
+        error = rb_prepare_inspect(&plan, &r);
+        if (error) { return result(error, 0); }
+    }
+    for (;;) {
+        if (r.phase == RB_INSTALL_PREPARED) {
+            page(CHECK, RB_RS_WZ_PREP_EXIT);
+            identity();
+            sequence();
+            text(7, 4, RB_RS_WZ_PREP_DONE, GREEN);
+            text(10, 40, RB_RS_WZ_PREP_FIRST, CYAN);
+            text(18, 4, RB_RS_WZ_ISOLATE, NORMAL);
+            text(20, 4, RB_RS_WZ_PREP_STOP, GOLD);
+            marker("RB INSTALLER PREPARED");
+            while (rb_console_key() != 27) {}
+            return 27;
+        }
+        page(CHECK, phase == RB_INSTALL_RECOVERY ? RB_RS_WZ_PREP_KEYS : RB_RS_WZ_PLAN_EXIT);
+        identity();
+        sequence();
+        text(10, 40, RB_RS_WZ_PLAN_FIRST, CYAN);
+        text(18, 4, RB_RS_WZ_PLAN_LIMIT, NORMAL);
+        text(20, 4, RB_RS_WZ_PLAN_VERIFY, GOLD);
+        if (phase == RB_INSTALL_RECOVERY) {
+            text(7, 4, RB_RS_WZ_PREP_HOLD, GOLD);
+            marker("RB INSTALLER PREP HOLD");
+        } else {
+            text(7, 4, resumed ? RB_RS_WZ_PLAN_FOUND : RB_RS_WZ_PLAN_SAVED, GREEN);
+            marker(resumed ? "RB INSTALLER PLAN FOUND" : "RB INSTALLER PLAN SAVED");
+        }
+        do { key = rb_console_key(); } while (key != 27 && key != 'F');
+        if (key == 27) { return key; }
+        attempted = 0;
+        page(CHECK, "");
+        text(9, 4, RB_RS_WZ_DRAFT_SCAN, BRIGHT);
+        error = rb_prepare_inspect(&plan, &r);
+        if (error) { return result(error, 0); }
+        if (!review_first(&r)) { continue; }
+        page(CHECK, RB_RS_WZ_CANCEL);
+        mode(RB_RS_WZ_PREP_MODE);
+        identity();
+        sequence();
+        text(7, 4, RB_RS_WZ_IDENTIFY, BRIGHT);
+        marker("RB INSTALLER PREP CHECK");
+        attempted = 1;
+        error = rb_prepare_first(&plan, &r, prepare_progress);
+        if (error) { return result(error, 0); }
+        r.phase = RB_INSTALL_PREPARED;
+    }
 }
 
 static int review_save(const rb_draft_review *r, int planning)
@@ -341,7 +431,7 @@ static int review_save(const rb_draft_review *r, int planning)
     text(16, 28, "->", CYAN);
     number(16, 32, r->generation, 0, GOLD);
     text(18, 4, planning ? RB_RS_WZ_PLAN_LIMIT : RB_RS_WZ_DRAFT_LIMIT, NORMAL);
-    if (confirm_save(planning)) { return 1; }
+    if (confirm_save(planning ? PLAN : DRAFT)) { return 1; }
     rb_draft_cancel();
     return 0;
 }
@@ -389,22 +479,22 @@ static rb_u16 save_draft(void)
     marker("RB INSTALLER PLAN CHECK");
     attempted = 1;
     error = rb_draft_commit(&plan, progress);
-    return error ? result(error, 1) : planned_page(0);
+    return error ? result(error, 1) : planned_page(0, RB_INSTALL_PLANNED);
 }
 
 static rb_u16 rescan(int verify)
 {
     const char *error;
     rb_u16 key;
-    int planned = 0;
+    rb_u16 phase = 0;
     attempted = 0;
     page(verify ? CHECK : SLOTS, "");
     text(9, 4, RB_RS_WZ_SCAN, BRIGHT);
     error = rb_setup_scan(&plan, verify);
     if (!error && !verify) {
-        if (enrolled) { error = rb_draft_resume(&plan, &planned); }
+        if (enrolled) { error = rb_draft_resume(&plan, &phase); }
         if (error) { return result(error, 1); }
-        return planned ? planned_page(1) : 0;
+        return phase ? planned_page(1, phase) : 0;
     }
     key = result(error, 0);
     if (key == 'S') { return save_draft(); }

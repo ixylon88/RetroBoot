@@ -42,8 +42,12 @@ after entry of the full disk ID and confirmation with **Enter**.
 **L** reloads the selection after a cold boot. After saving, **P** offers to
 [commit the plan](docs/Installer.md#commit-a-plan) after a separate confirmation
 and a fresh full check. The next CD boot displays the fixed sequence and
-its first target. No partition is formatted and no OS setup starts.
-This step requires both new VDIs from the same kit.
+its first target. **F** [reviews the first target](docs/Installer.md#prepare-the-first-target).
+After a separate disk ID confirmation, the wizard checks the whole target
+on both disks, creates an empty FAT16 or FAT32 volume and isolates it for
+setup. Only the first installation reaches `prepared`. An interrupted write
+sequence requires review on a fresh CD boot. No OS setup or HDD boot starts.
+The disk pair from #140 works with the new ISO.
 
 ## From the BIOS to the three-system menu
 

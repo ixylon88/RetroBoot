@@ -84,13 +84,13 @@ def package(work, plan, artifacts, ref):
     return bundle, delivered, raw, extents
 
 
-def formatted_fat16(ref):
+def formatted_fat16(ref, disk_id=0x52425431):
     # Golden BPB, two FAT reserved entries and empty fixed root. Build it
     # from the published reference geometry without calling the guest renderer.
     boot = bytearray(SECTOR)
     struct.pack_into('<3s8sHBHBHHBHHHII', boot, 0, b'\xeb\x3c\x90', b'RETROBT1',
                      512, 64, 1, 2, 512, 0, 0xf8, 193, 63, 255, ref.start, ref.length)
-    struct.pack_into('<BBBI11s8s', boot, 36, 0x80, 0, 0x29, 0x52425431 ^ ref.start,
+    struct.pack_into('<BBBI11s8s', boot, 36, 0x80, 0, 0x29, disk_id ^ ref.start,
                      b'NO NAME    ', b'FAT16   ')
     boot[62:66], boot[510:] = b'\xcd\x18\xeb\xfe', b'\x55\xaa'
     fat = b'\xf8\xff\xff\xff'.ljust(SECTOR, b'\0')

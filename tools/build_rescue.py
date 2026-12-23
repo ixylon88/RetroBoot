@@ -228,7 +228,7 @@ def build(kind='rescue',language='en'):
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('installer-check','core/installer_check.c'),
-            ('installer-draft','core/installer_draft.c'),
+            ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
             ('installer-layout','core/install_layout.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
@@ -251,6 +251,8 @@ def build(kind='rescue',language='en'):
         if name in ('journal-recovery-ui', 'profile-recovery-ui'):
             size_flags.append('-oe=0')
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
+        if name.startswith('installer-'):
+            size_flags = ['-os']
         if name == 'installer-layout':
             target_flags = ['-dRB_INSTALLER_DRAFT=1']
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
@@ -381,7 +383,7 @@ def build(kind='rescue',language='en'):
         if name == 'installer':
             extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',
-                'ide-pair', 'fat-copy-identity', 'installer-draft', 'installer-draft-io', 'floppy')]
+                'ide-pair', 'fat-copy-identity', 'installer-draft', 'installer-prepare', 'installer-draft-io', 'floppy')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]
@@ -416,7 +418,7 @@ def build(kind='rescue',language='en'):
         if destination/'backup-target.obj' in extra:
             extra.append(destination/'fingerprint.obj')
         linked=[obj,*objects[:-1],*extra,objects[-1]]
-        if name in ('backup-disk','mbr-restore','journal-recovery','profile-recovery'):
+        if name in ('backup-disk','mbr-restore','journal-recovery','profile-recovery','installer'):
             linked.remove(destination / 'inspect.obj')  # interactive diagnosis belongs to the rescue UI
         run(wlink,'@core/stage2.wlink','name',binary,'option','map='+str(mapfile),'file',','.join(map(str,linked)))
         data=seal_payload(binary.read_bytes());binary.write_bytes(data);header=inspect_payload(data)

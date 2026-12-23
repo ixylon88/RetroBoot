@@ -52,7 +52,7 @@ def package(work, builds_by_lang):
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. Confirmed drafts and plans on L2 only.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. First target preparation requires separate confirmation.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -77,7 +77,7 @@ def inventory(occupied=None):
 
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
-         backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False):
+         backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -93,7 +93,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
         config = work / 'draft-fault.conf'
         event = 'write_aio' if fault == 'write' else 'flush_to_disk'
         config.write_text(f'[inject-error]\nevent = "{event}"\niotype = "{fault}"\nerrno = "5"\nonce = "on"\n'
-                          + (f'sector = "{writes[0]}"\n' if fault == 'write' else ''))
+                          + (f'sector = "{writes[-1]}"\n' if fault == 'write' else ''))
     args = [exe, '-L', bios.parent, '-bios', bios, '-machine', 'pc-i440fx-8.2,accel=tcg',
             '-cpu', '486', '-m', '16', '-nodefaults', '-vga', 'std', '-display', 'none',
             '-boot', 'order=d,strict=on', '-serial', 'none', '-monitor', 'none', '-nic', 'none',
@@ -144,6 +144,8 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             if any(s['wr_bytes'] for n, s in stats.items() if n != 'target' or not writes):
                 raise ValueError(name + ': unexpected write')
             counts = tuple(stats.get(n, {}).get('rd_bytes', 0) // SECTOR for n in ('target', 'backup'))
+            if min(counts) < minimum_reads:
+                raise ValueError(f'{name}: incomplete scan on target or backup: {counts}')
             if totals is not None and counts != totals:
                 raise ValueError(f'{name}: physical sectors read {counts}, expected {totals}')
             q.call('quit')
