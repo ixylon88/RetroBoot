@@ -54,13 +54,14 @@ static void encode(rb_u8 *record, rb_u32 gen, const rb_u16 *items, rb_u16 count)
     seal(record);
 }
 
-/* The initial plan, recovery hold and prepared state have fixed generations.
+/* The plan, recovery hold, prepared state and handoff have fixed generations.
    Only entry zero can leave planned. No phase grants a boot or a VBR claim. */
 static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
 {
     rb_u16 i;
     rb_copy_bytes(record, empty_state, 512);
-    record[16] = phase == RB_INSTALL_PLANNED ? 2 : (phase == RB_INSTALL_RECOVERY ? 3 : 4);
+    record[16] = phase == RB_INSTALL_PLANNED ? 2 : phase == RB_INSTALL_RECOVERY ? 3 :
+                 phase == RB_INSTALL_PREPARED ? 4 : 5;
     record[36] = (rb_u8)d->count;
     for (i = 0; i < d->count; ++i) {
         rb_u8 *entry = record + 64 + 64 * i;
@@ -121,11 +122,11 @@ static const char *select_draft(draft *d)
 
 /* Compare the complete BPB, both FATs (including unused entries) and the
    entire root with the four-file template. Never follow a disk-provided LBA.
-   The backup has to retain all four initial records. */
+   An attached backup has to retain all four initial records. */
 static const char *records(rb_setup_plan *plan, draft *d)
 {
     rb_u8 sector[512], physical[512], expected[512];
-    rb_u16 i, j, file = 0, held = 0;
+    rb_u16 i, j, file = 0, a_phase = 0;
     rb_u32 lba;
     const char *error;
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
@@ -155,24 +156,33 @@ static const char *records(rb_setup_plan *plan, draft *d)
             } else if (!equal(sector, empty_state, 512)) {
                 if (d->degraded || !d->count) { return RB_RS_WZ_PLAN_BAD; }
                 if (file == STATE_A) {
-                    held = 1;
-                    encode_plan(expected, d, RB_INSTALL_RECOVERY);
+                    a_phase = generation(sector) == 5 ? RB_INSTALL_MEDIA_HANDOFF : RB_INSTALL_RECOVERY;
+                    encode_plan(expected, d, a_phase);
                 } else {
-                    d->phase = held && sector[16] == 4 ? RB_INSTALL_PREPARED : RB_INSTALL_PLANNED;
-                    encode_plan(expected, d, d->phase);
-                    if (held && d->phase == RB_INSTALL_PLANNED) { d->phase = RB_INSTALL_RECOVERY; }
+                    /* Only A1/B2, A3/B2, A3/B4 and A5/B4 are legal. Rebuild
+                       both sectors, including every later planned entry. */
+                    if (a_phase == RB_INSTALL_MEDIA_HANDOFF || (a_phase && generation(sector) == 4)) {
+                        encode_plan(expected, d, RB_INSTALL_PREPARED);
+                        d->phase = a_phase == RB_INSTALL_MEDIA_HANDOFF ? a_phase : RB_INSTALL_PREPARED;
+                    } else {
+                        encode_plan(expected, d, RB_INSTALL_PLANNED);
+                        d->phase = a_phase ? a_phase : RB_INSTALL_PLANNED;
+                    }
                 }
                 if (!equal(sector, expected, 512)) { return RB_RS_WZ_PLAN_BAD; }
-            } else if (held) { return RB_RS_WZ_PLAN_BAD; }
+            } else if (a_phase) { return RB_RS_WZ_PLAN_BAD; }
             rb_copy_bytes(expected, file < STATE_A ? blank : empty_state, 512);
             ++file;
         }
-        if (rb_ata_copy_read(1, lba, physical)) { return RB_RS_FR_IO; }
-        if (!equal(physical, expected, 512)) { return RB_RS_WZ_DRAFT_BACKUP; }
+        if (!plan->single) {
+            if (rb_ata_copy_read(1, lba, physical)) { return RB_RS_FR_IO; }
+            if (!equal(physical, expected, 512)) { return RB_RS_WZ_DRAFT_BACKUP; }
+        }
     }
-    /* Only the two exact histories containing a hold can have changed tables.
-       The preparation code additionally proves their ordered write prefix. */
-    if (!held && !equal((const rb_u8 *)plan->base.tables, (const rb_u8 *)rb_setup_original,
+    if (plan->single && d->phase != RB_INSTALL_PREPARED && d->phase != RB_INSTALL_MEDIA_HANDOFF) {
+        return RB_RS_WZ_PAIR_BIOS;
+    }
+    if (!a_phase && !equal((const rb_u8 *)plan->base.tables, (const rb_u8 *)rb_setup_original,
                         sizeof(rb_setup_original))) { return RB_RS_IP_LAYOUT; }
     return rb_setup_check_tables(plan, rb_setup_original);
 }
@@ -191,7 +201,7 @@ static const char *restore_order(rb_setup_plan *plan)
         item = live.choice[i];
         /* Only the first slot of a held plan may already have FAT bytes.
            The preparation reader proves every one of them before display. */
-        if (!i && (live.phase == RB_INSTALL_RECOVERY || live.phase == RB_INSTALL_PREPARED)) {
+        if (!i && live.phase && live.phase != RB_INSTALL_PLANNED) {
             plan->order[plan->count++] = choices[item].slot;
             plan->targets[choices[item].slot].os = choices[item].os;
             continue;
@@ -215,6 +225,9 @@ const char *rb_draft_resume(rb_setup_plan *plan, rb_u16 *phase)
         plan->error_lba = file_lbas[i];
         if (rb_disk_read(file_lbas[i], sector, 0)) { return RB_RS_FR_IO; }
         if (!equal(sector, empty_state, 512)) {
+            /* A nonempty A is only a hint to probe for a detached backup.
+               No single-disk operation is available until B4 is also proven. */
+            plan->single = i == STATE_A && rb_setup_single_disk();
             error = observe(plan, &live, 0);
             if (error) { return error; }
             if (!live.phase) { return RB_RS_IP_CHANGED; }
@@ -323,7 +336,7 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress)
     int planning = pending == SAVE_PLAN;
     rb_u16 file = 1 - shown.source;
     const char *error;
-    if (!pending) { return RB_RS_WZ_DRAFT_BAD; }
+    if (!pending || plan->single) { return RB_RS_WZ_DRAFT_BAD; }
     pending = NONE;
     if (planning && !progress) { return RB_RS_WZ_PLAN_BAD; }
     error = revalidate(plan, planning);
@@ -370,18 +383,23 @@ const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase)
 const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
 {
     int hold = phase == RB_INSTALL_RECOVERY;
+    int handoff = phase == RB_INSTALL_MEDIA_HANDOFF;
+    int write_a = hold || handoff;
     rb_u8 sector[512];
     const char *error;
-    if (!hold && phase != RB_INSTALL_PREPARED) { return RB_RS_WZ_PLAN_BAD; }
-    error = rb_draft_verify(plan, hold ? RB_INSTALL_PLANNED : RB_INSTALL_RECOVERY);
+    if (plan->single != handoff || (!hold && !handoff && phase != RB_INSTALL_PREPARED)) {
+        return RB_RS_WZ_PLAN_BAD;
+    }
+    error = rb_draft_verify(plan, handoff ? RB_INSTALL_PREPARED :
+                           (hold ? RB_INSTALL_PLANNED : RB_INSTALL_RECOVERY));
     if (error) { return error; }
     if (!rb_ide_can_flush()) { return RB_RS_FW_FLUSH; }
-    plan->error_lba = file_lbas[hold ? STATE_A : STATE_B];
-    if (!hold) { encode_plan(proposed, &shown, RB_INSTALL_PLANNED); }
+    plan->error_lba = file_lbas[write_a ? STATE_A : STATE_B];
+    if (!hold) { encode_plan(proposed, &shown, handoff ? RB_INSTALL_RECOVERY : RB_INSTALL_PLANNED); }
     if (rb_ata_copy_read(0, plan->error_lba, sector)
             || !equal(sector, hold ? empty_state : proposed, 512)) { return RB_RS_IP_CHANGED; }
     encode_plan(proposed, &shown, phase);
-    if (rb_ata_install_write(hold ? WRITE_STATE_A : WRITE_STATE_B, proposed)
+    if (rb_ata_install_write(write_a ? WRITE_STATE_A : WRITE_STATE_B, proposed)
             || rb_ata_copy_read(0, plan->error_lba, sector)
             || !equal(sector, proposed, 512)) { return RB_RS_WZ_DRAFT_IO; }
     return rb_draft_verify(plan, phase);

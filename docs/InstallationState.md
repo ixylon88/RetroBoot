@@ -21,7 +21,7 @@ one permitted predecessor and one permitted result.
 | --- | --- | --- | --- |
 | `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves |
 | `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves |
-| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold on the first entry |
+| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold, then generation 5 with the first entry in `media_handoff` |
 | `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, then generation 4 with the first entry `prepared` |
 
 Within this test pair, a changed draft reserves one synthetic installation
@@ -41,7 +41,9 @@ may change during the operation. The reference disk retains its four
 initial records.
 
 At startup the two state sectors are only a probe. Any difference from
-the initial records requires a fresh check of the pair and allocation.
+the initial records requires a fresh check of the records and allocation.
+Both enrolled disks are required through preparation. Only a complete
+prepared or handoff state permits a cold start with the backup detached.
 An exact planned state opens the read-only summary. A partial write,
 unexpected phase, damaged copy or mismatch blocks further writes, even
 when the older empty state is intact. An unchanged pair leaves the draft
@@ -52,7 +54,7 @@ or boot a target.
 
 **F** opens a [separate review](Installer.md#prepare-the-first-target).
 The CD reconstructs the original four table sectors from the reference
-image. The secondary IDE master must still contain those exact tables
+image. During preparation the secondary IDE master must contain those exact tables
 and the original L2. The target's own L2 retains both draft copies.
 Only these state pairs are accepted after plan commitment.
 
@@ -61,6 +63,7 @@ Only these state pairs are accepted after plan commitment.
 | Empty, 1 | All planned, 2 | Original tables and free selected metadata |
 | First entry on recovery hold, 3 | All planned, 2 | Exact leading sequence of writes for this target, possibly empty |
 | First entry on recovery hold, 3 | First entry prepared, 4 | Complete empty FAT metadata and final isolated tables |
+| First entry in media handoff, 5 | First entry prepared, 4 | The same complete FAT metadata and isolated tables |
 
 The generation-3 record uses `recovery_required` as a persistent boot
 block before the first FAT write. Its only eligible continuation is this
@@ -91,6 +94,30 @@ This procedure does not provide general rollback for a formatted disk
 or repair a torn sector. Unexpected bytes, missing prerequisites or a
 different write order block preparation. A failed flush leaves the actual
 disk state uncertain until it is inspected again.
+
+### Recording a media handoff
+
+The [handoff review](Installer.md#handoff-to-original-media) becomes available
+only after a cold boot on the enrolled primary master alone. INT 13h and the
+BIOS data area must each report one hard disk. The three other legacy IDE
+positions must be empty or identify as optical drives. A failed backup
+comparison cannot enable single-disk operation. The original CD enrollment,
+primary ATA model, serial, capacity and EDD layout remain mandatory.
+
+**H** requires the full A3/B4 history, both configuration copies, the L2
+allocation, all FAT metadata and the isolated view. After confirmation,
+the wizard scans the rest of the first partition for nonzero bytes, repeats
+the observation and replaces only the older A3 sector. It flushes and checks
+A5 through ATA and BIOS. B4 remains byte-identical. Later entries remain
+`planned` and every VBR CRC remains zero. The primary tables and FAT are
+outside the handoff write set.
+
+A cold inspection of A5/B4 is read-only. The displayed `C:` serial is the
+disk ID XOR the first partition's start LBA. The phase records intent only.
+It authorizes neither a Setup continuation nor an HDD boot. A torn record,
+out-of-order generation or changed metadata blocks the operation. This kit
+does not infer a successful external boot, deploy a loader or repair Setup
+writes. Original media never receive RetroBoot status files.
 
 ## Manual check
 

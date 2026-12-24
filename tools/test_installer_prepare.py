@@ -1,4 +1,4 @@
-"""First-target writes and cold recovery on the two packaged installer CDs."""
+"""First-target writes, cold recovery and external boot from the two installer CDs."""
 import argparse
 from contextlib import contextmanager
 from dataclasses import replace
@@ -8,7 +8,9 @@ import subprocess
 import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
-from config_records import encode
+from build_dos_guest import freedos, kernel_parts
+from build_rescue_iso import package as bootable_cd
+from config_records import encode, seal
 from install_reference import DISK_ID
 from installer_draft import SERIALS, UUIDS, fixture
 from package_mbr_recovery import set_fixture_identity
@@ -18,6 +20,7 @@ from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
 from test_fat_format_write import FAT16, FAT32, check_filesystem, formatted_fat16, formatted_fat32
+from test_install_media import boot as dos_boot, probe_floppy
 from test_install_plan import END, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3, START, SYSTEMS, TABLES
 from test_installer import BACKUP, CD, DISK, KIT, METADATA, STATE_A, STATE_B, boot, package
 
@@ -29,7 +32,7 @@ REFS = {1: FAT16, 2: FAT32, 3: P3}
 ORDERS = {1: [(1, 1)], 2: [(2, 2), (1, 1), (3, 3)], 3: [(3, 2), (2, 3), (1, 1)]}
 
 
-def history(slot):
+def history(slot, *, handoff=False):
     """The expected complete disk at every boundary, including the two state writes."""
     size, base, binding, files = fixture()
     order = ORDERS[slot]
@@ -57,11 +60,14 @@ def history(slot):
         table[offset] = new
         writes[lba] = bytes(table)
     writes[STATE_B] = state(4, 2)
-    return size, base, list(writes.items())
+    steps = list(writes.items())
+    if handoff:
+        steps.append((STATE_A, state(5, 3)))
+    return size, base, steps
 
 
-def sample(path, slot, completed=0, extra=()):
-    size, blocks, writes = history(slot)
+def sample(path, slot, completed=0, extra=(), *, handoff=False):
+    size, blocks, writes = history(slot, handoff=handoff)
     for lba, data in [*writes[:completed], *extra]:
         blocks[lba * SECTOR] = data
     write_fixture(path, size, blocks)
@@ -91,13 +97,129 @@ def prompt(page, ui, slot, completed=0):
 
 def prepared(page, ui, slot, timeout=45):
     rows = page(None, 'PREPARED', ui['WZ_PREP_DONE'], ui['WZ_PREP_FIRST'], ui['WZ_PREP_STOP'],
-                ui['WZ_PREP_EXIT'], ui['READ_ONLY'], timeout=timeout)
+                ui['WZ_MEDIA_RESTART'], ui['WZ_PREP_EXIT'], ui['READ_ONLY'], timeout=timeout)
     for n, (target, system) in enumerate(ORDERS[slot]):
         if rows[10 + 2*n][:40].split() != [str(n + 1), f'P{target}', *SYSTEMS[system - 1].split()]:
             raise ValueError('Prepared target, OS or remaining order changed')
 
 
-def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, resume=False, faults=False):
+def media_prompt(page, ui, slot, correct=False):
+    page(None, 'MEDIA OFFER', ui['WZ_PREP_DONE'], ui['WZ_MEDIA_KEYS'], ui['READ_ONLY'])
+    rows = page('h', 'MEDIA CONFIRM', ui['WZ_MEDIA_TITLE'], ui['WZ_MEDIA_LIMIT'],
+                ui['WZ_MEDIA_CONFIRM'], ui['WZ_ISOLATE'], ui['WZ_MEDIA_STOP'])
+    if (rows[4][47:].split() != [f'P{slot}', *SYSTEMS[ORDERS[slot][0][1] - 1].split(), f'FAT{REFS[slot].bits}']
+            or rows[9].split() != ['L2', 'RBSTATE.A', '0x00AFC3F1', '3', '->', '5']
+            or rows[6][36:].strip() != f'0x{START[slot]:08X} - 0x{END[slot]:08X}'):
+        raise ValueError('Wrong handoff or unexpected write set')
+    if correct:
+        page('0', 'DRAFT DIGIT')
+        page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_SHORT'])
+        page('backspace', 'DRAFT BACKSPACE')
+    for digit in '5242493':
+        page(digit, 'DRAFT DIGIT')
+    if correct:
+        page('0', 'DRAFT DIGIT', ui['WZ_DRAFT_WRONG'])
+        page('ret', 'DRAFT INVALID', ui['WZ_DRAFT_WRONG'])
+        page('backspace', 'DRAFT BACKSPACE')
+    page('1', 'DRAFT DIGIT')
+    page(None, 'MEDIA READY', ui['WZ_MEDIA_READY'])
+
+
+def pending(page, ui, slot, timeout=45):
+    rows = page(None, 'MEDIA HANDOFF', ui['WZ_MEDIA_PENDING'], ui['WZ_MEDIA_BOOT'], ui['WZ_MEDIA_FLOPPY'],
+                ui['WZ_MEDIA_STOP'], ui['WZ_MEDIA_VOL'], f'0x{DISK_ID ^ START[slot]:08X}',
+                ui['READ_ONLY'], ui['WZ_PREP_EXIT'], timeout=timeout)
+    if any(ui['WZ_MEDIA_KEYS'] in row for row in rows):
+        raise ValueError('A pending handoff must not offer a repeat')
+    for n, (target, system) in enumerate(ORDERS[slot]):
+        if rows[10 + 2*n][:40].split() != [str(n + 1), f'P{target}', *SYSTEMS[system - 1].split()]:
+            raise ValueError('Handoff changed the installation order')
+
+
+def media_cases(case, raw, backup, faults):
+    _, base, steps = history(2, handoff=True)
+    a5 = steps[-1]
+    wrong = bytearray(a5[1])
+    wrong[83 + 64] = 3  # Another entry advanced, with an otherwise valid checksum.
+    for name, cut, extra, reason in (
+            ('plan still needs backup', 0, [], 'FR_COPY_BAD'),
+            ('hold still needs backup', 12, [], 'WZ_PAIR_BIOS'),
+            ('missing A3', 13, [(STATE_A, base[STATE_A * SECTOR])], 'FR_COPY_BAD'),
+            ('A5 without B4', 12, [a5], 'WZ_PLAN_BAD'),
+            ('torn A5', 13, [(STATE_A, a5[1][:84] + steps[0][1][84:])], 'WZ_PLAN_BAD'),
+            ('foreign A5', 13, [history(3, handoff=True)[2][-1]], 'WZ_PLAN_BAD'),
+            ('two handoffs', 13, [(STATE_A, seal(wrong))], 'WZ_PLAN_BAD'),
+            ('missing FAT', 13, [(steps[1][0], bytes(SECTOR))], 'WZ_PREFIX'),
+            ('changed root', 13, [(REFS[2].root, b'!')], 'WZ_USED'),
+            ('pending without isolation', 14, [(0, base[0])], 'WZ_PREFIX'),
+            ('pending with changed root', 14, [(REFS[2].root, b'!')], 'WZ_USED')):
+        sample(raw, 2, cut, extra, handoff=True)
+        with case(name, copy=None) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+    sample(raw, 2, 13)
+    with case('backup still attached') as (page, ui):
+        prepared(page, ui, 2)
+        page('h', None)
+    for name, kwargs, reason in (
+            ('wrong primary', dict(serials=('OTHER-TARGET',)), 'FR_SOURCE_BAD'),
+            ('unexpected hard disk', dict(slave=backup), 'FR_COPY_BAD')):
+        with case(name, copy=None, **kwargs) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+    for action in ('cancel', 'data', 'changed state', 'abort scan', 'cut'):
+        sample(raw, 2, 13, [(END[2], b'!')] if action == 'data' else [])
+        with case('media ' + action, 'de', copy=None, cut=action == 'cut') as (page, ui):
+            media_prompt(page, ui, 2, correct=action == 'cancel')
+            if action == 'cancel':
+                page('esc', 'MEDIA OFFER', ui['WZ_MEDIA_KEYS'])
+            elif action == 'data':
+                page('ret', 'BLOCKED', ui['WZ_USED'], f'0x{END[2]:08X}')
+            elif action == 'changed state':
+                with raw.open('r+b', buffering=0) as f:
+                    f.seek(STATE_A * SECTOR)
+                    f.write(a5[1])
+                    os.fsync(f.fileno())
+                page('ret', 'BLOCKED', ui['IP_CHANGED'])
+            else:
+                page('ret', 'SPAN', ui['WZ_MEDIA_CHECK'])
+                if action == 'abort scan':
+                    page('esc', 'BLOCKED', ui['FR_CANCEL'])
+    with case('cold after interrupted handoff scan', copy=None) as (page, ui):
+        page(None, 'MEDIA OFFER', ui['WZ_MEDIA_KEYS'])
+    for slot in REFS:
+        sample(raw, slot, len(history(slot)[2]) + 1, handoff=True)
+        with case(f'P{slot} pending', copy=None) as (page, ui):
+            pending(page, ui, slot)
+            page('h', None)
+    with case('backup reattached after handoff') as (page, ui):
+        page(None, 'MEDIA HANDOFF', ui['WZ_MEDIA_PENDING'], ui['WZ_PREP_STOP'], ui['WZ_MEDIA_RESTART'])
+    if faults:
+        for fault in ('write', 'flush'):
+            sample(raw, 1, 7)
+            with case('media ' + fault, copy=None, writes=(STATE_A,), fault=fault) as (page, ui):
+                media_prompt(page, ui, 1)
+                page('ret', 'BLOCKED', ui['WZ_DRAFT_IO'], timeout=900)
+            with case('media restart after ' + fault, copy=None) as (page, ui):
+                if fault == 'write':
+                    page(None, 'MEDIA OFFER', ui['WZ_MEDIA_KEYS'])
+                else:
+                    pending(page, ui, 1)
+
+
+def external_boot(qemu, bios, work, disk, slot):
+    """A separate, read-only FreeDOS boot. No probe or DOS files in the installer kit."""
+    cache = ROOT / 'build/freedos-2046'
+    freedos(cache)
+    nasm, loader, kernel, _ = kernel_parts(work, cache)
+    floppy = probe_floppy(work, nasm, loader, kernel, 'en', volume_serial=DISK_ID ^ START[slot],
+                          installer_slot=slot)
+    medium = work / 'external.iso'
+    medium.write_bytes(bootable_cd(floppy))
+    dos_boot(qemu, bios, work, f'P{slot} FreeDOS', disk, None,
+             [load_catalog('en')['WZ_DOS_OK'], 'RB INSTALLER DRIVE PASS'], cd=medium, serial=SERIALS[0])
+
+
+def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, resume=False, faults=False,
+             handoff=False):
     raw, expected, vdi = work / 'preparation.raw', work / 'expected.raw', work / 'preparation.vdi'
     backup = shipped / BACKUP
     original = sha256(backup)
@@ -107,6 +229,9 @@ def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, res
         with boot(qemu, bios, work, shipped / LANGUAGES[lang] / CD, path, binaries[lang][1],
                   lang + ' prepare ' + name, None, backup=copy, **kwargs) as page:
             yield page, load_catalog(lang)
+
+    if handoff:
+        media_cases(case, raw, backup, faults)
 
     # Recreate every complete write boundary. A cold start must never retry,
     # including after a complete FAT and table view with the hold still active.
@@ -189,6 +314,21 @@ def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, res
         compare(vdi, expected)
         if host_tools:
             check_filesystem(work, vdi, REFS[slot])
+        if handoff and not completed:
+            with case(f'P{slot} handoff', 'en', vdi, copy=None, writes=(STATE_A,),
+                      minimum_reads=REFS[slot].length) as (page, ui):
+                media_prompt(page, ui, slot)
+                page('ret', 'MEDIA CHECK')
+                page(None, 'SPAN', ui['WZ_MEDIA_CHECK'])
+                page(None, 'RECHECK', ui['WZ_MEDIA_WRITE'], timeout=900)
+                pending(page, ui, slot, timeout=120)
+            sample(expected, slot, len(order) + 1, handoff=True)
+            compare(vdi, expected)
+            external_boot(qemu, bios, work, vdi, slot)
+            compare(vdi, expected)
+            with case(f'P{slot} cold return', 'de', vdi, copy=None) as (page, ui):
+                pending(page, ui, slot)
+            compare(vdi, expected)
 
     if faults:
         # Simulate write or flush failure on the first shared EBR after FAT16.
@@ -214,7 +354,7 @@ def run(options):
         if options.kit and sha256(kit) != sha256(options.kit):
             raise ValueError('Installer package differs from the submitted kit')
         campaign(options.qemu, options.bios, work, shipped, binaries, options.targets,
-                 options.host_tools, options.resume, options.faults)
+                 options.host_tools, options.resume, options.faults, options.handoff)
         compare(shipped / DISK, raw)
         compare(shipped / BACKUP, raw)
         print(f'{KIT} {sha256(kit)} first-target checks passed', flush=True)
@@ -227,6 +367,7 @@ if __name__ == '__main__':
     parser.add_argument('--kit', type=Path, help='Compare the tested package with this published ZIP')
     parser.add_argument('--targets', nargs='*', type=int, choices=tuple(REFS), default=[1, 2])
     parser.add_argument('--host-tools', action='store_true')
+    parser.add_argument('--handoff', action='store_true', help='Detach the backup and test the external DOS boot')
     parser.add_argument('--resume', action='store_true', help='Continue after the first shared EBR')
     parser.add_argument('--faults', action='store_true', help='Inject ATA write and cache flush errors')
     run(parser.parse_args())

@@ -227,7 +227,7 @@ def build(kind='rescue',language='en'):
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
-            ('installer-check','core/installer_check.c'),
+            ('installer-check','core/installer_check.c'),('installer-ide','core/ide_pair.c'),
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
             ('installer-layout','core/install_layout.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
@@ -253,7 +253,7 @@ def build(kind='rescue',language='en'):
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
         if name.startswith('installer-'):
             size_flags = ['-os']
-        if name == 'installer-layout':
+        if name in ('installer-layout', 'installer-ide'):
             target_flags = ['-dRB_INSTALLER_DRAFT=1']
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
             '-fo='+str(destination/(name+'.obj')),source)
@@ -383,7 +383,8 @@ def build(kind='rescue',language='en'):
         if name == 'installer':
             extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',
-                'ide-pair', 'fat-copy-identity', 'installer-draft', 'installer-prepare', 'installer-draft-io', 'floppy')]
+                'installer-ide', 'media-devices', 'fat-copy-identity', 'installer-draft',
+                'installer-prepare', 'installer-draft-io', 'floppy')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]

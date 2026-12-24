@@ -24,6 +24,7 @@ int rb_ide_load_pair(rb_u16 drive)
     return 1;
 }
 
+#ifndef RB_INSTALLER_DRAFT
 static void serial(const char *label, const rb_ata_identity *device)
 {
     rb_u16 i, n = sizeof(device->serial);
@@ -40,6 +41,9 @@ void rb_ide_print_pair(void)
 }
 
 const char *rb_ide_check_pair(rb_u32 capacity_low, rb_u32 capacity_high)
+#else
+const char *rb_ide_check_installer(rb_u32 capacity_low, rb_u32 capacity_high, int single)
+#endif
 {
     rb_ata_identity live;
     if (rb_floppy_read(2879, copy, &floppy) || !equal(enrolled, copy, 512)) { return RB_RS_FR_PROFILE; }
@@ -47,6 +51,9 @@ const char *rb_ide_check_pair(rb_u32 capacity_low, rb_u32 capacity_high)
             || !rb_ata_identify(&live) || !equal((const rb_u8 *)&live, (const rb_u8 *)&pair.device, sizeof(live))) {
         return RB_RS_FR_SOURCE_BAD;
     }
+#ifdef RB_INSTALLER_DRAFT
+    if (single) { return 0; }
+#endif
     if (!rb_ata_identify_recovery(&live, 0)
             || !equal((const rb_u8 *)&live, (const rb_u8 *)&pair.recovery, sizeof(live))) { return RB_RS_FR_COPY_BAD; }
     return 0;

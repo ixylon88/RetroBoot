@@ -20,7 +20,7 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress);
 void rb_draft_cancel(void);
 
 /* Shared with the first-target writer. The CD owns the original table image.
-   The two state changes always go to the older copy. */
+   State changes always go to the older copy. */
 extern rb_install_tables rb_setup_original;
 rb_u32 rb_draft_state_lba(int second);
 rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
