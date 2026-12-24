@@ -45,7 +45,7 @@ static const char *blank_gaps(rb_setup_plan *plan, rb_u16 first, rb_u16 count)
         }
         while (at < stop) {
             n = stop - at > 32 ? 32 : (rb_u16)(stop - at);
-            for (channel = 0; channel < 2; ++channel) {
+            for (channel = 0; channel < (plan->single ? 1 : 2); ++channel) {
                 result = rb_pair_zero_span(at, n, 0x80 + channel);
                 if (result) {
                     plan->error_lba = at;
@@ -79,8 +79,10 @@ const char *rb_prepare_inspect(rb_setup_plan *plan, rb_preparation *r)
     for (i = first; i < first + n; ++i) {
         plan->error_lba = lba = write_lbas[i];
         if (lba < t->start || lba > rb_fat_metadata_last(&t->fat)) { return RB_RS_IP_LAYOUT; }
-        if (rb_ata_copy_read(1, lba, live)) { return RB_RS_FR_IO; }
-        if (!equal(live, zero, 512)) { return RB_RS_WZ_COPY_USED; }
+        if (!plan->single) {
+            if (rb_ata_copy_read(1, lba, live)) { return RB_RS_FR_IO; }
+            if (!equal(live, zero, 512)) { return RB_RS_WZ_COPY_USED; }
+        }
         if (rb_ata_copy_read(0, lba, live) || rb_disk_read(lba, expected, 0)) { return RB_RS_FR_IO; }
         if (!equal(live, expected, 512)) { return RB_RS_IP_CHANGED; }
         render(expected, plan, lba);
@@ -105,7 +107,8 @@ const char *rb_prepare_inspect(rb_setup_plan *plan, rb_preparation *r)
     }
     plan->error_lba = RB_INSTALL_NO_LBA;
     if ((r->phase == RB_INSTALL_PLANNED && r->done)
-            || (r->phase == RB_INSTALL_PREPARED && r->done != r->total)) { return RB_RS_WZ_PREFIX; }
+            || ((r->phase == RB_INSTALL_PREPARED || r->phase == RB_INSTALL_MEDIA_HANDOFF)
+                && r->done != r->total)) { return RB_RS_WZ_PREFIX; }
     return rb_draft_verify(plan, r->phase);
 }
 
@@ -149,21 +152,40 @@ static const char *write_next(rb_setup_plan *plan, rb_u16 done)
     return 0;
 }
 
+/* The long check is shared. Approval and the two write paths stay separate. */
+static const char *verify_target(rb_setup_plan *plan, const rb_preparation *review, rb_setup_progress progress)
+{
+    const char *error = recheck(plan, review);
+    if (!error) {
+        /* All metadata was compared above. Check every remaining sector of
+           this installation on every attached disk, even after a restart. */
+        const rb_setup_target *t = &plan->targets[plan->order[0]];
+        error = rb_setup_check_span(plan, 0, rb_fat_metadata_last(&t->fat) + 1, progress);
+    }
+    return error ? error : recheck(plan, review);
+}
+
+const char *rb_prepare_handoff(rb_setup_plan *plan, const rb_preparation *review, rb_setup_progress progress)
+{
+    rb_preparation current = *review;
+    const char *error;
+    if (!plan->single || !progress || current.phase != RB_INSTALL_PREPARED) { return RB_RS_WZ_PLAN_BAD; }
+    error = verify_target(plan, review, progress);
+    if (error) { return error; }
+    current.phase = RB_INSTALL_MEDIA_HANDOFF;
+    error = rb_draft_advance(plan, current.phase);
+    return error ? error : recheck(plan, &current);
+}
+
 const char *rb_prepare_first(rb_setup_plan *plan, const rb_preparation *review, rb_setup_progress progress)
 {
     rb_preparation current = *review;
     const char *error;
-    if (!progress || (current.phase != RB_INSTALL_PLANNED && current.phase != RB_INSTALL_RECOVERY)) {
+    if (plan->single || !progress ||
+            (current.phase != RB_INSTALL_PLANNED && current.phase != RB_INSTALL_RECOVERY)) {
         return RB_RS_WZ_PLAN_BAD;
     }
-    error = recheck(plan, &current);
-    if (!error) {
-        /* All metadata was compared above. Check every remaining sector of
-           this installation on both disks, even after an interruption. */
-        const rb_setup_target *t = &plan->targets[plan->order[0]];
-        error = rb_setup_check_span(plan, 0, rb_fat_metadata_last(&t->fat) + 1, progress);
-    }
-    if (!error) { error = recheck(plan, &current); }
+    error = verify_target(plan, review, progress);
     if (error) { return error; }
     if (current.phase == RB_INSTALL_PLANNED) {
         error = rb_draft_advance(plan, RB_INSTALL_RECOVERY);

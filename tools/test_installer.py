@@ -77,7 +77,8 @@ def inventory(occupied=None):
 
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
-         backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0):
+         backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
+         slave=None):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -111,6 +112,9 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                             f'lcyls={c},lheads={h},lsecs={s},model={MODEL},serial={serials[channel]}']
     if rom:
         args += ['-option-rom', rom]
+    if slave:
+        args += ['-drive', f'file={slave},format=vdi,if=none,id=slave',
+                 '-device', 'ide-hd,drive=slave,bus=ide.0,unit=1']
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1) as proc:
         try:
             q, visits = Qmp(proc), Counter()
@@ -118,6 +122,8 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             def page(key, state, *expected, timeout=45):
                 if key:
                     q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
+                if state is None:
+                    return
                 visits[state] += 1
                 wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=timeout,
                             occurrence=visits[state], encoding='cp437')
@@ -140,11 +146,11 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             stats = {d['device']: d['stats'] for d in q.call('query-blockstats')}
             if writes:
                 check_io(writes, failed_write=fault == 'write', failed_flush=fault == 'flush')(
-                    trace.read_text(), {'rb': stats['target'], 'recovery': stats['backup']})
+                    trace.read_text(), {'rb': stats['target'], 'recovery': stats.get('backup', {})})
             if any(s['wr_bytes'] for n, s in stats.items() if n != 'target' or not writes):
                 raise ValueError(name + ': unexpected write')
             counts = tuple(stats.get(n, {}).get('rd_bytes', 0) // SECTOR for n in ('target', 'backup'))
-            if min(counts) < minimum_reads:
+            if (min(counts) if backup else counts[0]) < minimum_reads:
                 raise ValueError(f'{name}: incomplete scan on target or backup: {counts}')
             if totals is not None and counts != totals:
                 raise ValueError(f'{name}: physical sectors read {counts}, expected {totals}')

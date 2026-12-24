@@ -4,8 +4,6 @@
 #include "mbr_compare.h"
 #include "rescue_text.h"
 
-static rb_install_snapshot fresh;
-
 /* Prove only what the formatter would replace. A zero header alone misses
    existing FAT copies and directory entries. Data clusters remain unexamined. */
 static const char *inspect_metadata(const rb_install_snapshot *s, rb_u32 *occupied)
@@ -50,6 +48,7 @@ static int valid_order(const rb_setup_plan *plan)
 
 const char *rb_setup_scan(rb_setup_plan *plan, int verify)
 {
+    rb_install_snapshot fresh;
     rb_u16 i;
     rb_u32 occupied;
     const char *error;
@@ -95,6 +94,7 @@ const char *rb_setup_scan(rb_setup_plan *plan, int verify)
    a time. Never adopt an unreviewed live table or a changed FAT plan. */
 const char *rb_setup_reprobe(rb_setup_plan *plan)
 {
+    rb_install_snapshot fresh;
     const rb_setup_target *t;
     const char *error;
     if (!plan->count || !valid_order(plan)) { return RB_RS_IP_CHANGED; }

@@ -7,6 +7,26 @@
 
 rb_u16 __cdecl rb_setup_pair_ready(void);
 rb_u16 __cdecl rb_pair_zero_span(rb_u32 first, rb_u16 count, rb_u16 drive);
+rb_u16 __cdecl rb_media_check_devices(rb_u8 *detail);
+
+int rb_setup_single_disk(void)
+{
+    rb_u8 detail;
+    return !rb_media_check_devices(&detail);
+}
+
+/* Never infer isolation from a failed backup comparison. Recheck the BIOS
+   count, BDA and all other IDE positions on both sides of each observation. */
+static const char *devices(const rb_setup_plan *plan)
+{
+    const char *error;
+    if (plan->single && (!plan->base.disk.mode || !rb_setup_single_disk())) {
+        return RB_RS_WZ_MEDIA_DISKS;
+    }
+    error = rb_ide_check_installer(rb_install_capacity, 0, plan->single);
+    if (error || plan->single) { return error; }
+    return plan->base.disk.mode && rb_setup_pair_ready() ? 0 : RB_RS_WZ_PAIR_BIOS;
+}
 
 const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables original)
 {
@@ -17,9 +37,9 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
     rb_u16 i, channel;
 
     plan->error_lba = RB_INSTALL_NO_LBA;
-    error = rb_ide_check_pair(rb_install_capacity, 0);
+    if (plan->single && !original) { return RB_RS_WZ_PAIR_BIOS; }
+    error = devices(plan);
     if (error) { return error; }
-    if (!s->disk.mode || !rb_setup_pair_ready()) { return RB_RS_WZ_PAIR_BIOS; }
 
     /* The uninstalled reference has no bootstrap or private EBR code.
        Reject a foreign bootstrap even when both disks contain the same one.
@@ -35,7 +55,7 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
         } else {
             plan->error_lba = i == RB_INSTALL_TABLES ? 1 : rb_install_capacity - 1;
         }
-        for (channel = 0; channel < 2; ++channel) {
+        for (channel = 0; channel < (plan->single ? 1 : 2); ++channel) {
             if (channel && original && i < RB_INSTALL_TABLES) { expected = original[i]; }
             if (rb_ata_copy_read(channel, plan->error_lba, sector)) { return RB_RS_FR_IO; }
             if (!equal(expected, sector, 512)) {
@@ -45,7 +65,7 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
         }
     }
     plan->error_lba = RB_INSTALL_NO_LBA;
-    return rb_ide_check_pair(rb_install_capacity, 0);
+    return devices(plan);
 }
 
 const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, rb_setup_progress progress)
@@ -62,7 +82,7 @@ const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, 
         if (!(done & 2047UL) && !progress(step, done, total)) { return RB_RS_FR_CANCEL; }
         count = total - done > 32 ? 32 : (rb_u16)(total - done);
         first = done ? start + (done - 32) : s->end - count + 1;
-        for (drive = 0x80; drive <= 0x81; ++drive) {
+        for (drive = 0x80; drive <= (plan->single ? 0x80 : 0x81); ++drive) {
             result = rb_pair_zero_span(first, count, drive);
             if (result) {
                 plan->error_lba = first;

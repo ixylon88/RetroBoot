@@ -25,11 +25,15 @@ KIT = 'RetroBoot-Startmedium.zip'
 CONTROL, DOS, CD = 'install-media.img', 'medientest.img', 'medientest.iso'
 
 
-def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None, p3=False):
+def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None, p3=False, installer_slot=None):
     if p3 and volume_serial is None:
         raise ValueError('The P3 drive check requires its volume serial')
     ui = win98_setup_messages(lang) if p3 else load_catalog(lang)
     prefix = 'WS' if p3 else ('IM' if volume_serial is None else 'IT')
+    if installer_slot is not None:
+        if installer_slot not in START or p3 or volume_serial is None:
+            raise ValueError('The installer probe requires one slot and its volume serial')
+        prefix = 'WZ'
     lines = {name: ui[prefix + suffix] for name, suffix in
              (('title', '_DOS_TITLE'), ('observed', '_DOS_OK'), ('unexpected', '_DOS_BAD'))}
     (work / 'media_guest_text.inc').write_text(
@@ -37,7 +41,11 @@ def probe_floppy(work, nasm, boot, kernel, lang, *, volume_serial=None, p3=False
                 for label, value in lines.items()), encoding='ascii')
     probe = work / 'RBMEDIA.COM'
     flags = [] if volume_serial is None else [f'-DRB_TARGET_SERIAL={volume_serial}']
-    if p3:
+    if installer_slot:
+        flags.append('-DRB_INSTALLER_PROBE=1')
+    if installer_slot == 1:
+        flags.append('-DRB_TARGET_P1=1')
+    if p3 or installer_slot == 3:
         flags.append('-DRB_TARGET_P3=1')
     subprocess.run([nasm, *flags, '-Werror', '-f', 'bin', ROOT / 'tests/format/media_guest.asm',
                     '-o', probe], cwd=work, check=True)

@@ -8,10 +8,12 @@ an, die Auswahl als Entwurf auf L2 zu speichern. **L** lädt den Entwurf
 nach einem Kaltstart wieder in die Auswahl. **P** legt den gespeicherten
 Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
 **F** bereitet nach weiterer Bestätigung nur das erste Ziel vor.
+**H** merkt nach einem Kaltstart ohne Sicherungsplatte die Übergabe
+an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
-**Das Plattenpaar aus #140 passt weiterhin.** Bei ausgeschalteter VM
-genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf oder Plan
-bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
+**Die Plattenpaare aus #140 und #141 passen weiterhin.** Bei ausgeschalteter
+VM genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf, Plan
+oder vorbereitetes Ziel bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
 noch keine Zustandsdateien. Die Testplatten getrennt von echten Daten halten.
 
@@ -22,13 +24,13 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
 ## Start in VirtualBox
 
 1. Die BIOS-Test-VM ausschalten. EFI bleibt deaktiviert. Die VM benötigt
-   kein Diskettenlaufwerk. Nur die unten genannten Testmedien anschließen.
+   für den Assistenten kein Diskettenlaufwerk. Nur die Testmedien anschließen.
    Die Zielplatte enthält drei unformatierte Systempartitionen.
 2. Für die erste Vorschau genügt die neue Zielplatte. Für **B**, **S**,
-   **L**, **P**, **F** und die Plananzeige sind beide VDIs nötig. Das optische
+   **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R** | Vollprüfung und Entwürfe |
+   | IDE-Anschluss | Vorschau mit **R** oder Übergabe mit **H** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -141,10 +143,10 @@ Die CD wiederholt keinen Schreibzugriff automatisch.
 | P2 oder P3 | FAT32 | 8 | L1, L3 und MBR |
 
 Hinzu kommen zwei Zustandssektoren auf L2. Der MBR bleibt bei P1 unverändert.
-Die Sicherungsplatte wird nur gelesen. **Hier endet der Test.** Es ist noch
-kein Betriebssystem installiert. Ein Originalmedium wird noch nicht benötigt.
+Die Sicherungsplatte wird nur gelesen. Bis hierher ist kein Originalmedium
+erforderlich. Die VM kann ausgeschaltet bleiben.
 
-### Nach einem Abbruch
+### Nach einem Abbruch der Vorbereitung
 
 Mit denselben beiden Platten von der neuen CD starten. Ein vollständiger
 Sperrvermerk und eine lückenlose Folge passender Sektoren führen zur
@@ -155,6 +157,45 @@ verbleibenden Schreibzugriffe. Bereits geschriebene Sektoren werden
 unerwartete Reihenfolge sperren den Vorgang. In diesem Fall die Testplatte
 für die Diagnose behalten und für einen neuen Versuch eine frische Kopie
 verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
+
+## Übergabe an das Originalmedium
+
+1. Erst bei **Vorbereitet und isoliert** mit **Esc** beenden und die VM
+   vollständig ausschalten. `RetroBoot-Backup.vdi` von der VM abtrennen.
+   **Die Datei behalten.** Nur `RetroBoot-Setup.vdi` an IDE (0, 0) bleibt
+   als Festplatte angeschlossen. Das optische Laufwerk mit der RetroBoot-CD
+   von IDE (1, 1) an den frei gewordenen Anschluss (1, 0) verschieben.
+2. Noch einmal von der **RetroBoot-CD** starten. **H** erscheint nur für
+   das vollständig vorbereitete erste Ziel. Die Vorschau zeigt System,
+   Partition und den einzigen vorgesehenen Schreibzugriff auf L2.
+   **Esc** kehrt ohne Änderung zur Übersicht zurück.
+3. Für die Übergabe die acht gelben Stellen der Platten-ID eingeben und
+   mit **Enter** bestätigen. Während der Vollprüfung bricht **Esc** ab,
+   solange die Taste angezeigt wird. Bei Erfolg ersetzt der Assistent
+   nur `RBSTATE.A` bei LBA `0x00AFC3F1` (512 Bytes, Generation 3 auf 5).
+   Das erste Ziel erhält den Zustand `media_handoff`. Die weiteren Ziele
+   bleiben geplant. Es erfolgt kein automatischer Neustart.
+4. Bei **Übergabe vorgemerkt** die angezeigte Seriennummer von `C:`
+   notieren. **Esc** beendet den Assistenten. Die VM ausschalten.
+   Für einen reinen Assistententest genügt ein erneuter CD-Start mit
+   derselben einzelnen Platte. Die Anzeige bleibt schreibgeschützt.
+5. Für den externen Start die RetroBoot-CD im ausgeschalteten Zustand
+   durch das passende startfähige Originalmedium ersetzen. Die Sicherung
+   bleibt abgetrennt. Bei einer nicht startfähigen CD ist eine passende
+   Original-Startdiskette mit CD-Treiber nötig. Vom externen Medium starten.
+
+**Am DOS-Prompt oder am ersten Setup-Bild anhalten.** Wenn ein Prompt
+verfügbar ist, mit `VOL C:` die Seriennummer vergleichen und mit `DIR C:\`
+das leere Ziel prüfen. Beispielsweise entspricht `5272-42F5` auf P2 der
+Anzeige `0x527242F5`. Keine Partitionierung oder Formatierung bestätigen
+und Setup noch nicht fortsetzen. Vor einer tatsächlichen Installation
+stehen der Nachweis des Rettungsstarts und die Setup-Neustarts noch aus.
+
+Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
+RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
+eine vollständige Vormerkung bleibt sichtbar. Ein widersprüchlicher Stand
+sperrt den Vorgang. Die Vormerkung belegt weder einen externen Start
+noch eine erfolgreiche Installation.
 
 ## Was geprüft wird
 
@@ -195,21 +236,22 @@ Vollprüfung. Ein echtes externes Backup bleibt erforderlich.
 
 A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
 The preview is read-only. **S** saves a draft and **P** commits a plan.
-**F** prepares the first target. Each write operation requires separate
-confirmation. Both VDIs from #140 remain compatible. With the VM off, replace
-only the ISO to keep an existing draft or plan. The earlier #137 and #139
-disks have different identities and lack the state files. A committed plan
-requires both disks on every CD boot. Keep the test pair separate from real data.
+**F** prepares the first target. **H** records the handoff to original
+media after a cold boot with the backup detached. Each operation requires
+separate confirmation. The #140 and #141 pairs remain compatible. With the
+VM off, replacing only the ISO preserves the draft, plan or prepared target.
+The earlier #137 and #139 disks have different identities and lack the state
+files. Keep the test pair separate from real data.
 
 The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
 same partitions for each system.
 
 1. Power off the BIOS test VM, disable EFI and attach only the test media
-   listed below. Boot the optical drive first. No floppy drive, installed
-   OS or original media are needed.
+   listed below. Boot the optical drive first. The wizard needs no floppy
+   drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Quick preview with **R** | Full check and drafts |
+   | IDE position | Quick preview with **R** or handoff with **H** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -314,10 +356,10 @@ retries a write automatically or resumes an OS setup.
 | P2 or P3 | FAT32 | 8 | L1, L3 and MBR |
 
 Two additional writes update the state on L2. The P1 case leaves the MBR
-unchanged. The comparison disk is read-only throughout. **The test ends
-here.** No operating system is installed. No original media are needed.
+unchanged. The comparison disk is read-only throughout. This is a safe
+stopping point without any original media.
 
-### After an interruption
+### After interrupted preparation
 
 Boot the new CD with both disks. A complete recovery hold and an unbroken
 sequence of matching sectors produce **Preparation interrupted**. **F**
@@ -326,6 +368,39 @@ and another complete check. Previously verified sectors are skipped.
 A torn record, foreign data or an unexpected write order blocks the
 operation. Retain the affected disk for diagnosis and use a fresh copy for
 another test. The CD never repairs or rolls back a sector automatically.
+
+## Handoff to original media
+
+1. At **Prepared and isolated**, exit with **Esc** and power off completely.
+   Detach `RetroBoot-Backup.vdi` from the VM. **Keep the file.** Leave
+   `RetroBoot-Setup.vdi` at IDE (0, 0) as the only hard disk. Move the
+   optical drive with the RetroBoot CD from IDE (1, 1) to the free (1, 0).
+2. Boot the **RetroBoot CD** again. **H** is available only for the fully
+   prepared first target. Review the system, partition and proposed L2
+   write. **Esc** returns to the summary without a write.
+3. Enter the eight yellow disk ID digits and press **Enter**. **Esc**
+   cancels the full check while shown. On success the wizard replaces
+   only `RBSTATE.A` at LBA `0x00AFC3F1` (512 bytes, generation 3 to 5).
+   The first entry reaches `media_handoff`. Later entries stay planned.
+   There is no automatic restart.
+4. At **Handoff recorded**, note the volume serial for `C:`. Exit with
+   **Esc** and power off. A wizard-only test can end with another boot of
+   the RetroBoot CD and the same single disk. The result remains read-only.
+5. For an external boot, replace the RetroBoot CD with the matching original
+   boot medium while powered off. Leave the backup detached. A nonbootable
+   CD requires a matching original startup floppy with a CD driver. Boot
+   from the external medium.
+
+**Stop at the DOS prompt or first Setup screen.** At a prompt, compare
+the serial reported by `VOL C:` and check the empty root with `DIR C:\`.
+On P2, for example, `5272-42F5` corresponds to `0x527242F5`. Decline
+partitioning and formatting. The recovery boot and Setup restart paths
+still need verification before proceeding with a real installation.
+
+If a write is uncertain, reboot the RetroBoot CD with only the target.
+An intact prepared state offers **H** again. A complete handoff stays
+visible. Inconsistent records block the operation. The marker establishes
+neither an external boot nor an installation result.
 
 ## Full check with the backup disk
 
@@ -359,7 +434,7 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, media handoff and resuming
+authorize a boot. Preparing further targets, verifying recovery and resuming
 the original setups remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
@@ -369,10 +444,15 @@ differences, memory guards, read addresses and device counters. They verify
 zero writes on preview and refusal, and the exact write, flush and cold
 reload on draft and plan saves. The routine test includes a full P1 check
 and commitment, FAT16 and FAT32 preparation, and cold starts at every
-write boundary on all three primaries.
-`python3 tools/test_installer_prepare.py --targets 3 --resume --faults`
-also prepares P3, continues an interrupted P2 and injects failures at the
-first shared EBR. The optional `--host-tools` check uses `fsck.fat` and
+write boundary on all three primaries. On P1 and P2, **H** runs on the
+same VDI after **F**. A separate FreeDOS test CD checks which volume
+DOS mounted as `C:`, its serial and its empty root. The test compares
+the whole disk before and after the external boot and the return to the
+other language CD. No DOS files are in the installer ZIP.
+`python3 tools/test_installer_prepare.py --targets 3 --handoff --resume --faults`
+also prepares P3, tests its handoff, continues an interrupted P2 and
+injects failures at the first shared EBR and at handoff.
+The optional `--host-tools` check uses `fsck.fat` and
 mtools on disposable partition copies.
 `python3 tools/test_installer.py --plan-faults` adds write
 and flush failures during plan commitment. The option `--full-pair 2 1 3`

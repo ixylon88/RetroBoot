@@ -28,9 +28,11 @@ org 100h
     jc failed
     cmp word [sector+510], 0aa55h
     jne failed
+%ifndef RB_INSTALLER_PROBE
 %ifdef RB_TARGET_P3
     cmp dword [sector+440], 0    ; an enrolled post-OSR2 disk may have a cleared signature
     je .identity
+%endif
 %endif
     cmp dword [sector+440], 52424931h
     jne failed
@@ -48,7 +50,11 @@ org 100h
     add si, 16
     add di, 2
     loop .slot
-%ifdef RB_TARGET_P3
+%ifdef RB_TARGET_P1
+    cmp dword [sector+458], 3148677
+    jne failed
+    cmp dword [sector+454], 63
+%elifdef RB_TARGET_P3
     cmp dword [sector+490], 4176900
     jne failed
     cmp dword [sector+486], 6297480
@@ -61,7 +67,11 @@ org 100h
     ; alone cannot establish a drive letter. Category 48h addresses FAT32.
     mov ax, 440dh
     mov bx, 3
+%ifdef RB_TARGET_P1
+    mov cx, 0866h               ; FAT16 on the first primary
+%else
     mov cx, 4866h
+%endif
     mov dx, volume_id
     int 21h
     jc failed
@@ -106,7 +116,9 @@ line:
     jmp line
 .done:
     ret
-%ifdef RB_TARGET_P3
+%ifdef RB_TARGET_P1
+flags_and_types db 80h,06h,0,1bh,0,1bh,0,05h
+%elifdef RB_TARGET_P3
 flags_and_types db 0,16h,0,1bh,80h,0bh,0,05h
 %else
 flags_and_types db 0,16h,80h,0bh,0,1bh,0,05h
@@ -114,7 +126,10 @@ flags_and_types db 0,16h,80h,0bh,0,1bh,0,05h
 %ifdef RB_TARGET_SERIAL
 root_files db 'C:',92,'*.*',0
 volume_id times 32 db 0
-%ifdef RB_TARGET_P3
+%ifdef RB_INSTALLER_PROBE
+passed db 'RB INSTALLER DRIVE PASS',13,10,0
+blocked db 'RB INSTALLER DRIVE BLOCKED',13,10,0
+%elifdef RB_TARGET_P3
 passed db 'RB WIN98 P3 DRIVE PASS',13,10,0
 blocked db 'RB WIN98 P3 DRIVE BLOCKED',13,10,0
 %else

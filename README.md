@@ -46,8 +46,14 @@ its first target. **F** [reviews the first target](docs/Installer.md#prepare-the
 After a separate disk ID confirmation, the wizard checks the whole target
 on both disks, creates an empty FAT16 or FAT32 volume and isolates it for
 setup. Only the first installation reaches `prepared`. An interrupted write
-sequence requires review on a fresh CD boot. No OS setup or HDD boot starts.
-The disk pair from #140 works with the new ISO.
+sequence requires review on a fresh CD boot.
+
+After power-off, detach the backup and boot the RetroBoot CD again.
+**H** [reviews the handoff to original media](docs/Installer.md#handoff-to-original-media).
+It checks the isolated target, records `media_handoff` on L2 and displays
+the expected volume serial for `C:`. The external boot is manual. Testing
+stops at the DOS prompt or first Setup screen. The disk pairs from #140
+and #141 work with the new ISO.
 
 ## From the BIOS to the three-system menu
 
