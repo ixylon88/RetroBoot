@@ -8,14 +8,16 @@ org 0x7C00
     %error Invalid rescue payload size
 %endif
 %define FIRST_END (33 + (RB_RESCUE_BYTES + 511) / 512)
-%ifdef RB_BACKUP_BYTES
-    %if RB_BACKUP_BYTES < 33 || RB_BACKUP_BYTES > RB_HDD_FILE_MAX
-        %error Invalid backup payload size
+%ifdef RB_SECOND_BYTES
+    %if RB_SECOND_BYTES < 33 || RB_SECOND_BYTES > RB_HDD_FILE_MAX
+        %error Invalid second payload size
     %endif
 %endif
     jmp short normalize
     nop
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_INSTALLER_CD
+    db 'RBTARG03'
+%elifdef RB_SECOND_BYTES
     db 'RBBKUP01'                ; one witness shared by both boot choices
 %elifdef RB_SHARED_MENU_INSTALL
     db 'RBSMENU1'
@@ -89,7 +91,11 @@ entry:
     cmp ax, RB_LOAD_SEG + RB_SEGMENT_BYTES / 16
     jb failed
 .memory:
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
+%ifdef RB_INSTALLER_CD
+    ; Check the complete independent rescue program before offering setup.
+    mov bp, first_program
+%else
     mov si, menu
     call print_line
 .choose:
@@ -97,12 +103,13 @@ entry:
     push ds
     int 0x16
     pop ds
-    mov bp, history_program
+    mov bp, first_program
     cmp al, '1'
     je .selected
-    mov bp, backup_program
+    mov bp, second_program
     cmp al, '2'
     jne .choose
+%endif
 .selected:
     mov ax, [bp]
     mov [lba], ax
@@ -154,7 +161,7 @@ entry:
 .read:
     add bx, 512
     inc word [lba]
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
     mov ax, [lba]
     cmp ax, [bp+2]
 %else
@@ -163,7 +170,7 @@ entry:
     jb .sector
     cld
     xor si, si
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
     mov cx, [bp+4]
 %else
     mov cx, RB_RESCUE_BYTES
@@ -182,18 +189,48 @@ entry:
     jnz .bit
     loop .byte
     not edx
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
     cmp edx, [bp+6]
 %else
     cmp edx, RB_RESCUE_CRC
 %endif
     jne failed
+%ifdef RB_INSTALLER_CD
+    cmp bp, first_program
+    jne .launch
+    mov ax, 3
+    push ds
+    int 0x10
+    pop ds
+    cld
+    mov si, menu
+    call print_line
+    mov si, ready
+.signal:
+    lodsb
+    out 0xE9, al
+    cmp al, 10
+    jne .signal
+.choose:
+    xor ah, ah
+    push ds
+    int 0x16
+    pop ds
+    cld
+    cmp ax, 0x4200               ; F8 starts the already verified rescue image
+    je .launch
+    cmp al, 13
+    jne .choose
+    mov bp, second_program       ; Enter replaces it with the verified wizard
+    jmp .selected
+.launch:
+%endif
     mov dl, [drive]
     jmp RB_LOAD_SEG:32
 failed:
     cld
     mov si, message
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
     call print_line
 .halt:
     cli
@@ -219,14 +256,19 @@ print_line:
     popad
     jmp .print
 .halt:
-%ifdef RB_BACKUP_BYTES
+%ifdef RB_SECOND_BYTES
     ret
     ; First LBA, exclusive end, exact length, whole-file CRC32.
-history_program dw 33, FIRST_END, RB_RESCUE_BYTES
+first_program dw 33, FIRST_END, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
-backup_program dw FIRST_END, FIRST_END + (RB_BACKUP_BYTES + 511) / 512, RB_BACKUP_BYTES
-    dd RB_BACKUP_CRC
-menu db RB_BACKUP_MENU, 13, 10, 0
+second_program dw FIRST_END, FIRST_END + (RB_SECOND_BYTES + 511) / 512, RB_SECOND_BYTES
+    dd RB_SECOND_CRC
+%ifdef RB_INSTALLER_CD
+ready db 'RB CD READY', 10
+menu db 13, 10, '  RetroBoot', 13, 10, 13, 10, '  ', RB_BOOT_MENU, 13, 10, 0
+%else
+menu db RB_BOOT_MENU, 13, 10, 0
+%endif
 %else
     cli
     hlt

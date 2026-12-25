@@ -11,11 +11,15 @@ The preview stays in memory. It never formats a partition or starts an OS setup.
 
 ## 1 · Systeme wählen · Choose systems
 
-Nach dem Start von der CD liest RetroBoot die Partitionstabellen und prüft
-die für FAT-Metadaten vorgesehenen Bereiche.
+Auf der aktuellen CD öffnet **Enter** den hier gezeigten Assistenten.
+**F8** startet die unabhängige Rettungsdiagnose. Das neue Startmenü geht
+den Aufnahmen voraus. Erst im Assistenten liest RetroBoot die
+Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
 
-*After booting from CD, RetroBoot reads the partition tables and checks
-the sectors reserved for FAT metadata.*
+*On the current CD, **Enter** opens the wizard shown here. **F8** starts
+the independent rescue diagnostic. The new menu precedes these screenshots.
+The wizard reads the partition tables and checks the sectors reserved for
+FAT metadata.*
 
 ![Der Assistent prüft die Partitionstabellen und FAT-Bereiche im Modus „Nur lesen“.](images/installer/01-scan.png)
 

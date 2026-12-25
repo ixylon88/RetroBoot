@@ -10,6 +10,7 @@ the cause and the specific disk before offering a repair.
 | Situation | Entry point | What the result establishes |
 | --- | --- | --- |
 | The journaled menu still opens | [F8, then Enter](JournalDiagnosis.md) | Reads both transaction records and compares the live MBR with their snapshots. F8 returns to the recovery instructions. |
+| The installer target cannot boot or a handoff is pending | [F8 at the installer CD menu](Installer.md#independent-rescue-boot) | Starts Rescue from the CD even without a usable HDD loader. Enter checks the first disk's partition tables. The handoff stays unchanged. |
 | The HDD cannot start | [Independent floppy or ISO](RescueCD.md#t17-independent-rescue-boot) | The external diagnostic runs even with the HDD disconnected. F4 checks a saved file. Enter examines the system disk. |
 | A FAT mirror, the menu file or a configuration copy looks damaged | [T16](T16.md) | Compares the two FAT paths and selects a valid configuration by generation. Different valid records at the same generation produce a conflict. |
 

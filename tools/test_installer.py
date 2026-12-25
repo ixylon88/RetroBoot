@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
-from build_rescue_iso import package as bootable_cd
+from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
 from installer_draft import SERIALS, UUIDS, fixture
 from rescue_text import load_catalog
@@ -23,6 +23,7 @@ from test_install_media import write_kit
 from test_install_plan import END, START, SYSTEMS, TABLES, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3
 from test_menu import Qmp, screen_rows, wait_marker
 from test_rescue import check_memory, trace_reads
+from test_t17 import boot as rescue_boot
 
 KIT, DISK, CD = 'RetroBoot-Installer.zip', 'RetroBoot-Setup.vdi', 'RetroBoot.iso'
 BACKUP = 'RetroBoot-Backup.vdi'
@@ -52,7 +53,7 @@ def package(work, builds_by_lang):
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot setup. First target preparation requires separate confirmation.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot. Enter opens setup. F8 starts read-only rescue.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -118,6 +119,12 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1) as proc:
         try:
             q, visits = Qmp(proc), Counter()
+            wait_marker(proc, log, 'RB CD READY\n', encoding='cp437')
+            for drive in q.call('query-blockstats'):
+                if drive.get('device') in ('target', 'backup'):
+                    if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
+                        raise ValueError(name + ': disk accessed before CD selection')
+            q.call('send-key', {'keys': [{'type': 'qcode', 'data': 'ret'}], 'hold-time': 20})
 
             def page(key, state, *expected, timeout=45):
                 if key:
@@ -167,6 +174,87 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
     if reads is not None and trace_reads(events) != reads:
         raise ValueError(name + ': unexpected disk read order')
     print(f'{name}: {sum(counts)} sectors read, guest write commands: {len(writes)}', flush=True)
+
+
+def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue, *,
+                spec=None, reads=None, failure=None):
+    """Exercise the shipped CD selector, then the ordinary T17 checks on a writable test HDD."""
+    def select(q, proc, log, vga):
+        if failure != 'rescue':
+            wait_marker(proc, log, 'RB CD READY\n', encoding='cp437')
+            q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
+            if load_catalog(lang)['WZ_BOOT_MENU'] not in screen_rows(vga.read_bytes())[3]:
+                raise ValueError('Missing CD boot menu')
+            for key in ('0', '1', 'h', 'ret' if failure else 'f8'):
+                q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
+        if failure:
+            data = wait_marker(proc, log, 'RB RESCUE LOAD ERROR\n', encoding='cp437')
+            if (('RB CD READY' in data) != (failure == 'installer')
+                    or 'RB RESCUE READY' in data or 'RB INSTALLER' in data):
+                raise ValueError('CD did not stop at the expected load error')
+            return False
+        wait_marker(proc, log, 'RB RESCUE READY', encoding='cp437')
+        ram = work / 'rescue.ram'
+        q.call('pmemsave', {'val': 0x10000, 'size': 65536, 'filename': str(ram)})
+        check_memory(ram.read_bytes(), rescue['binary'], rescue['memory'], zero_bss=False)
+        return True
+
+    (work / 'events.txt').write_text('ide_sector_read\nide_sector_write\nblk_co_preadv\nblk_co_pwritev\n')
+    rescue_boot(exe, bios, work, lang, 'cd', medium, disk, mbr, capacity,
+                spec if spec is not None else dict(entries=7, ebrs=3),
+                reads if reads is not None else [*TABLES, 0], select=select)
+    print(f'{lang} CD {name} | {"load stopped" if failure else "F8, F4, Esc, Enter"} | zero writes', flush=True)
+
+
+def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue):
+    medium = shipped / LANGUAGES[lang] / CD
+    with raw.open('rb') as f:
+        mbr = f.read(SECTOR)
+    capacity = raw.stat().st_size // SECTOR
+    disk = work / 'rescue.raw'
+
+    def case(name, target=disk, sector=mbr, cd=medium, **kwargs):
+        rescue_case(exe, bios, work, lang, cd, name, target, sector, capacity, rescue, **kwargs)
+
+    case('no HDD', None, spec=dict(status=1), reads=[])
+    case('setup VDI', shipped / DISK)
+    # Only the tables exist on this sparse disk. No manager, FAT, state or loader.
+    with raw.open('rb') as f:
+        tables = {}
+        for lba in TABLES:
+            f.seek(lba * SECTOR)
+            tables[lba * SECTOR] = f.read(SECTOR)
+    replaced = b'\xcc' * 440 + mbr[440:]
+    write_fixture(disk, capacity * SECTOR, {**tables, 0: replaced})
+    case('replaced bootstrap', sector=replaced)
+    write_fixture(disk, capacity * SECTOR, {**tables, TABLES[1] * SECTOR: bytes(SECTOR)})
+    case('erased EBR', spec=dict(layout=2, error_lba=TABLES[1]), reads=[0, TABLES[1], 0])
+    write_fixture(disk, capacity * SECTOR, {})
+    case('erased MBR', sector=bytes(SECTOR), spec=dict(layout=2, signature=0), reads=[0, 0])
+
+    image = paired_floppy((installer[0] / 'installer.img').read_bytes(), SERIALS, capacity)
+    original = medium.read_bytes()
+    start = inspect_iso(original, image)['image_lba'] * BLOCK
+    damaged = work / 'damaged.iso'
+    # Enrollment belongs to the wizard alone. Remove its profile on a copy.
+    data = bytearray(original)
+    end = start + len(image)
+    data[end - SECTOR:end] = bytes(SECTOR)
+    damaged.write_bytes(data)
+    case('missing CD profile', shipped / DISK, cd=damaged)
+    # Flip the last byte of each embedded program independently.
+    first = start + 33 * SECTOR
+    second = first + ((len(rescue['binary']) + SECTOR - 1) // SECTOR) * SECTOR
+    for program, offset, binary in (('installer', second, installer[1]['binary']),
+                                    ('rescue', first, rescue['binary'])):
+        if original[offset:offset + len(binary)] != binary:
+            raise ValueError('Embedded CD program differs from the verified build')
+        data = bytearray(original)
+        data[offset + len(binary) - 1] ^= 1
+        damaged.write_bytes(data)
+        case('damaged ' + program, cd=damaged, reads=[], failure=program)
+        if program == 'installer':
+            case('rescue without wizard', shipped / DISK, cd=damaged)
 
 
 def assign(page, slot, system):
@@ -677,6 +765,7 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
 
 def run(exe, bios, full=(), plan_faults=False):
     builds_by_lang = builds('installer')
+    rescue = builds('retroboot-rescue')
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -684,6 +773,7 @@ def run(exe, bios, full=(), plan_faults=False):
         kit, shipped, raw, extents = package(work, builds_by_lang)
         original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
         for lang in LANGUAGES:
+            rescue_campaign(exe, bios, work, shipped, raw, lang, builds_by_lang[lang], rescue[lang][1])
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
         draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults)

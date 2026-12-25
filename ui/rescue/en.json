@@ -266,6 +266,7 @@
   "IP_SECTORS": "Affected table sectors:",
   "IP_REPEAT": "R  Read the plan from disk again    Esc  Back to selection",
   "IP_CHANGED": "The disk or partition tables have changed since the preview.",
+  "WZ_BOOT_MENU": "Enter  Installation wizard  F8  Rescue (read only)",
   "WZ_TITLE": "Installation wizard",
   "WZ_SLOTS": "1   Choose systems",
   "WZ_REVIEW": "2   Preview",

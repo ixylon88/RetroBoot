@@ -33,6 +33,12 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 ## Plan an installation from one BIOS CD
 
+The CD waits for **Enter** to open the wizard or **F8** to start
+[read-only Rescue](docs/Installer.md#independent-rescue-boot). The boot
+sector loads and checks Rescue before offering either choice. **F8** works
+with no hard disk, a damaged MBR or an unreadable wizard. In Rescue,
+**Enter** checks the first disk's partition tables.
+
 The [installation wizard](docs/Installer.md#installation-wizard) previews up to
 three systems on the supplied 8 GB test VDI. **R** rechecks the partition
 tables and FAT metadata. With the [second test VDI](docs/Installer.md#full-check-with-the-backup-disk)
@@ -53,7 +59,7 @@ After power-off, detach the backup and boot the RetroBoot CD again.
 It checks the isolated target, records `media_handoff` on L2 and displays
 the expected volume serial for `C:`. The external boot is manual. Testing
 stops at the DOS prompt or first Setup screen. The disk pairs from #140
-and #141 work with the new ISO.
+through #142 work with the new ISO.
 
 ## From the BIOS to the three-system menu
 
