@@ -11,9 +11,13 @@ Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
 **H** merkt nach einem Kaltstart ohne Sicherungsplatte die Übergabe
 an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
-**Die Plattenpaare aus #140 und #141 passen weiterhin.** Bei ausgeschalteter
+**Enter** öffnet im Startmenü der CD den Assistenten. **F8** startet
+[RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
+Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
+
+**Die Plattenpaare aus #140 bis #142 passen weiterhin.** Bei ausgeschalteter
 VM genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf, Plan
-oder vorbereitetes Ziel bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
+oder eine vorgemerkte Übergabe bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
 noch keine Zustandsdateien. Die Testplatten getrennt von echten Daten halten.
 
@@ -36,7 +40,8 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
    | Sekundärer Slave (1, 1) | frei | `Deutsch/RetroBoot.iso` |
 
-3. Auf der frischen Zielplatte erscheint **Systeme wählen**. Die erste Taste wählt
+3. Im CD-Menü **Enter** drücken. Auf der frischen Zielplatte erscheint
+   **Systeme wählen**. Die erste Taste wählt
    die Zielpartition, die zweite das System. Die Reihenfolge der ersten
    Zuweisung bestimmt den Ablauf.
 
@@ -158,6 +163,32 @@ unerwartete Reihenfolge sperren den Vorgang. In diesem Fall die Testplatte
 für die Diagnose behalten und für einen neuen Versuch eine frische Kopie
 verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
 
+## Unabhängiger Rettungsstart
+
+Vor dem ersten fremden Setup den Rettungsstart in der vorgesehenen VM
+prüfen. Die CD lädt das Rettungsprogramm und prüft dessen CRC32 vor der
+Auswahl. Erst der folgende Kaltstart mit **F8** zeigt, dass es in dieser
+VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
+
+1. Von `Deutsch/RetroBoot.iso` starten. **F8** erst im CD-Menü drücken.
+   **RetroBoot Rescue** zeigt **Nur lesen** und **Noch kein Festplattenzugriff**.
+   Das funktioniert auch in einer BIOS-Test-VM ohne Festplatten. Das BIOS
+   stellt das Startabbild der CD als Diskette A: bereit.
+2. Optional mit **F4** die CD prüfen. **Keine Datei RBBACKUP.RBB gefunden**
+   ist hier zu erwarten. Die CD enthält keine individuelle Sicherung.
+   **Esc** führt zur Diagnose zurück.
+3. **Enter** liest in der Diagnose die Partitionstabellen der ersten
+   Festplatte (`0x80`). Ohne Platte erscheint **Das BIOS meldet keine
+   Festplatte**. Ein plausibles Layout belegt weder einen funktionierenden
+   Festplattenstart noch eine abgeschlossene Installation.
+4. Die VM ausschalten. Zum Assistenten erneut von der CD starten und
+   **Enter** wählen. Eine vorgemerkte Übergabe bleibt unverändert.
+
+Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
+Laden der Rettung sperrt bereits die Auswahl. Scheitert erst der Assistent
+nach **Enter**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
+
 ## Übergabe an das Originalmedium
 
 1. Erst bei **Vorbereitet und isoliert** mit **Esc** beenden und die VM
@@ -165,7 +196,7 @@ verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
    **Die Datei behalten.** Nur `RetroBoot-Setup.vdi` an IDE (0, 0) bleibt
    als Festplatte angeschlossen. Das optische Laufwerk mit der RetroBoot-CD
    von IDE (1, 1) an den frei gewordenen Anschluss (1, 0) verschieben.
-2. Noch einmal von der **RetroBoot-CD** starten. **H** erscheint nur für
+2. Noch einmal von der **RetroBoot-CD** starten und **Enter** wählen. **H** erscheint nur für
    das vollständig vorbereitete erste Ziel. Die Vorschau zeigt System,
    Partition und den einzigen vorgesehenen Schreibzugriff auf L2.
    **Esc** kehrt ohne Änderung zur Übersicht zurück.
@@ -177,8 +208,8 @@ verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
    bleiben geplant. Es erfolgt kein automatischer Neustart.
 4. Bei **Übergabe vorgemerkt** die angezeigte Seriennummer von `C:`
    notieren. **Esc** beendet den Assistenten. Die VM ausschalten.
-   Für einen reinen Assistententest genügt ein erneuter CD-Start mit
-   derselben einzelnen Platte. Die Anzeige bleibt schreibgeschützt.
+   Mit derselben einzelnen Platte den [Rettungsstart](#unabhängiger-rettungsstart)
+   prüfen. Beim nächsten Start des Assistenten bleibt die Anzeige schreibgeschützt.
 5. Für den externen Start die RetroBoot-CD im ausgeschalteten Zustand
    durch das passende startfähige Originalmedium ersetzen. Die Sicherung
    bleibt abgetrennt. Bei einer nicht startfähigen CD ist eine passende
@@ -188,8 +219,7 @@ verwenden. Es gibt keine automatische Reparatur oder Rücknahme.
 verfügbar ist, mit `VOL C:` die Seriennummer vergleichen und mit `DIR C:\`
 das leere Ziel prüfen. Beispielsweise entspricht `5272-42F5` auf P2 der
 Anzeige `0x527242F5`. Keine Partitionierung oder Formatierung bestätigen
-und Setup noch nicht fortsetzen. Vor einer tatsächlichen Installation
-stehen der Nachweis des Rettungsstarts und die Setup-Neustarts noch aus.
+und Setup noch nicht fortsetzen. Die Behandlung der Setup-Neustarts steht noch aus.
 
 Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
 RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
@@ -238,8 +268,10 @@ A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
 The preview is read-only. **S** saves a draft and **P** commits a plan.
 **F** prepares the first target. **H** records the handoff to original
 media after a cold boot with the backup detached. Each operation requires
-separate confirmation. The #140 and #141 pairs remain compatible. With the
-VM off, replacing only the ISO preserves the draft, plan or prepared target.
+separate confirmation. At the CD menu **Enter** opens the wizard and **F8**
+starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
+**0** starts neither program. The disk pairs from #140 through #142 remain
+compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
 files. Keep the test pair separate from real data.
 
@@ -257,7 +289,8 @@ same partitions for each system.
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
    | Secondary slave (1, 1) | Free | `English/RetroBoot.iso` |
 
-2. Choose a primary with **1**–**3**, then choose **1** for MS-DOS 6.22,
+2. Press **Enter** at the CD menu. Choose a primary with **1**–**3**,
+   then choose **1** for MS-DOS 6.22,
    **2** for Windows 95 OSR2 or **3** for Windows 98 SE. The
    [German screenshot](images/RetroBoot-Setup.png) shows the result of
    **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
@@ -369,13 +402,39 @@ A torn record, foreign data or an unexpected write order blocks the
 operation. Retain the affected disk for diagnosis and use a fresh copy for
 another test. The CD never repairs or rolls back a sector automatically.
 
+## Independent rescue boot
+
+Check the rescue path in the intended VM before starting an external Setup.
+The CD loads the rescue program and verifies its CRC32 before displaying the
+menu. A cold boot with **F8** establishes that the program runs on this VM.
+The test leaves no flag on the hard disk.
+
+1. Boot `English/RetroBoot.iso`. Press **F8** at the CD menu. **RetroBoot
+   Rescue** shows **Read only** and **No hard-disk access yet**. This also
+   works in a BIOS VM without hard disks. The BIOS presents the CD boot
+   image as floppy A:.
+2. The optional **F4** file check reports **No RBBACKUP.RBB file found**.
+   The installer CD contains no disk-specific backup. **Esc** returns
+   to the diagnostic screen.
+3. In Rescue, **Enter** reads the partition tables on the first hard disk
+   (`0x80`). Without a disk the expected result is **No hard disk reported
+   by the BIOS**. A plausible layout establishes neither HDD bootability
+   nor installation success.
+4. Power off. For the wizard, boot the CD again and choose **Enter**.
+   A recorded handoff remains unchanged.
+
+On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
+prevents the menu from appearing. If the wizard fails to load after
+**Enter**, **F8** remains available on the next CD boot. The diagnostic
+cannot repair sectors or start an OS.
+
 ## Handoff to original media
 
 1. At **Prepared and isolated**, exit with **Esc** and power off completely.
    Detach `RetroBoot-Backup.vdi` from the VM. **Keep the file.** Leave
    `RetroBoot-Setup.vdi` at IDE (0, 0) as the only hard disk. Move the
    optical drive with the RetroBoot CD from IDE (1, 1) to the free (1, 0).
-2. Boot the **RetroBoot CD** again. **H** is available only for the fully
+2. Boot the **RetroBoot CD** again and press **Enter**. **H** is available only for the fully
    prepared first target. Review the system, partition and proposed L2
    write. **Esc** returns to the summary without a write.
 3. Enter the eight yellow disk ID digits and press **Enter**. **Esc**
@@ -384,8 +443,8 @@ another test. The CD never repairs or rolls back a sector automatically.
    The first entry reaches `media_handoff`. Later entries stay planned.
    There is no automatic restart.
 4. At **Handoff recorded**, note the volume serial for `C:`. Exit with
-   **Esc** and power off. A wizard-only test can end with another boot of
-   the RetroBoot CD and the same single disk. The result remains read-only.
+   **Esc** and power off. Verify the [rescue boot](#independent-rescue-boot)
+   with the same single disk. The next wizard boot remains read-only.
 5. For an external boot, replace the RetroBoot CD with the matching original
    boot medium while powered off. Leave the backup detached. A nonbootable
    CD requires a matching original startup floppy with a CD driver. Boot
@@ -394,8 +453,7 @@ another test. The CD never repairs or rolls back a sector automatically.
 **Stop at the DOS prompt or first Setup screen.** At a prompt, compare
 the serial reported by `VOL C:` and check the empty root with `DIR C:\`.
 On P2, for example, `5272-42F5` corresponds to `0x527242F5`. Decline
-partitioning and formatting. The recovery boot and Setup restart paths
-still need verification before proceeding with a real installation.
+partitioning and formatting. Setup restart handling remains open.
 
 If a write is uncertain, reboot the RetroBoot CD with only the target.
 An intact prepared state offers **H** again. A complete handoff stays
@@ -434,7 +492,7 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, verifying recovery and resuming
+authorize a boot. Preparing further targets, restoring boot code and resuming
 the original setups remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
@@ -445,7 +503,13 @@ zero writes on preview and refusal, and the exact write, flush and cold
 reload on draft and plan saves. The routine test includes a full P1 check
 and commitment, FAT16 and FAT32 preparation, and cold starts at every
 write boundary on all three primaries. On P1 and P2, **H** runs on the
-same VDI after **F**. A separate FreeDOS test CD checks which volume
+same VDI after **F**. A cold boot into **F8** checks the isolated disk
+and a full comparison verifies that it stayed unchanged. Additional boots
+cover a missing HDD, a replaced bootstrap with only partition tables left,
+an erased MBR or EBR, a missing CD profile and separate corruption of
+each program on disposable ISO copies. The tests verify zero HDD reads
+through **F4** and **Esc**, the exact sectors read on **Enter** and zero
+guest writes throughout Rescue. A separate FreeDOS test CD checks which volume
 DOS mounted as `C:`, its serial and its empty root. The test compares
 the whole disk before and after the external boot and the return to the
 other language CD. No DOS files are in the installer ZIP.

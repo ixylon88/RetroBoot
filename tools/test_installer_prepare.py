@@ -22,7 +22,7 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_fat_format_write import FAT16, FAT32, check_filesystem, formatted_fat16, formatted_fat32
 from test_install_media import boot as dos_boot, probe_floppy
 from test_install_plan import END, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3, START, SYSTEMS, TABLES
-from test_installer import BACKUP, CD, DISK, KIT, METADATA, STATE_A, STATE_B, boot, package
+from test_installer import BACKUP, CD, DISK, KIT, METADATA, STATE_A, STATE_B, boot, package, rescue_case
 
 # Golden order and addresses independent of the generated ATA whitelist.
 P3 = replace(FAT32, slot=3, start=6297480, length=4176900, root=6305670,
@@ -231,6 +231,7 @@ def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, res
             yield page, load_catalog(lang)
 
     if handoff:
+        rescue = builds('retroboot-rescue')
         media_cases(case, raw, backup, faults)
 
     # Recreate every complete write boundary. A cold start must never retry,
@@ -323,6 +324,12 @@ def campaign(qemu, bios, work, shipped, binaries, targets, host_tools=False, res
                 page(None, 'RECHECK', ui['WZ_MEDIA_WRITE'], timeout=900)
                 pending(page, ui, slot, timeout=120)
             sample(expected, slot, len(order) + 1, handoff=True)
+            compare(vdi, expected)
+            with expected.open('rb') as f:
+                mbr = f.read(SECTOR)
+            lang = 'de' if slot == 1 else 'en'
+            rescue_case(qemu, bios, work, lang, shipped / LANGUAGES[lang] / CD, f'P{slot} after H',
+                        vdi, mbr, expected.stat().st_size // SECTOR, rescue[lang][1])
             compare(vdi, expected)
             external_boot(qemu, bios, work, vdi, slot)
             compare(vdi, expected)

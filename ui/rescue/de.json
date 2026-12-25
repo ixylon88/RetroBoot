@@ -266,6 +266,7 @@
   "IP_SECTORS": "Betroffene Tabellensektoren:",
   "IP_REPEAT": "R  Plan erneut von Platte prüfen    Esc  Zur Auswahl",
   "IP_CHANGED": "Datenträger oder Tabellensektoren seit der Vorschau geändert.",
+  "WZ_BOOT_MENU": "Enter  Assistent starten    F8  Rettung (nur lesen)",
   "WZ_TITLE": "Installationsassistent",
   "WZ_SLOTS": "1   Systeme wählen",
   "WZ_REVIEW": "2   Vorschau",

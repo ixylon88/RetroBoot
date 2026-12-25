@@ -36,7 +36,7 @@ def published_media(lang):
     return result
 
 
-def boot(qemu, bios, work, lang, kind, medium, disk, mbr, capacity, spec, reads):
+def boot(qemu, bios, work, lang, kind, medium, disk, mbr, capacity, spec, reads, *, select=None):
     strings = load_catalog(lang)
     trace, debug, vga = (work / name for name in ('block.trace', 'debug.log', 'vga.bin'))
     for path in (trace, debug):
@@ -55,14 +55,21 @@ def boot(qemu, bios, work, lang, kind, medium, disk, mbr, capacity, spec, reads)
     if disk:
         # Pin both geometries to prevent the emulator from reading LBA 0 to guess them.
         cyls = max(1, min(16383, capacity // (16 * 63)))
-        args += ['-drive', f'file={str(disk).replace(",", ",,")},format=raw,if=none,id=target',
+        fmt = 'vdi' if disk.suffix == '.vdi' else 'raw'
+        args += ['-drive', f'file={str(disk).replace(",", ",,")},format={fmt},if=none,id=target',
                  '-device', f'ide-hd,drive=target,bus=ide.0,unit=0,cyls={cyls},heads=16,secs=63,'
                             f'lcyls={cyls},lheads=16,lsecs=63']
 
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1) as proc:
         try:
             q = Qmp(proc)
-            wait_marker(proc, debug, 'RB RESCUE READY')
+            # A selector can also verify an intentional loader stop. Keep the
+            # same device, read-order and zero-write checks for those boots.
+            if select is None:
+                wait_marker(proc, debug, 'RB RESCUE READY', encoding='cp437')
+                started = True
+            else:
+                started = select(q, proc, debug, vga)
             devices = {d['device']: d['inserted'] for d in q.call('query-block') if 'inserted' in d}
             expected = {'external', 'target'} if disk else {'external'}
             if set(devices) != expected or not devices['external']['ro'] or (disk and devices['target']['ro']):
@@ -71,10 +78,10 @@ def boot(qemu, bios, work, lang, kind, medium, disk, mbr, capacity, spec, reads)
             # Esc returns to the main page before Enter starts the first HDD probe.
             actions = [(None, 0), ('f4', 2), ('esc', 0), ('ret', 1)]
             boot_reads = 0
-            for serial, (key, view) in enumerate(actions):
+            for serial, (key, view) in enumerate(actions if started else []):
                 if key:
                     q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 30})
-                    wait_marker(proc, debug, f'RB RESCUE KEY {serial:04X} view={view:04X}')
+                    wait_marker(proc, debug, f'RB RESCUE KEY {serial:04X} view={view:04X}', encoding='cp437')
                 q.call('stop')
                 q.call('pmemsave', {'val': 0xB8000, 'size': 4000, 'filename': str(vga)})
                 # The floppy controller bypasses QEMU's per-device byte counters.

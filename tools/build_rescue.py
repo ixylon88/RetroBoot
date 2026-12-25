@@ -12,7 +12,7 @@ try:
     from .installer_draft import write_reference as write_draft_reference
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
-    from .prepare_mbr_target import allocate_profile
+    from .prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
     from .build_inputs import source_hashes, check_build_inputs
     from .mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
     from .build_abi_probe import inspect_map, prepare_output
@@ -37,7 +37,7 @@ except ImportError:
     from installer_draft import write_reference as write_draft_reference
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
-    from prepare_mbr_target import allocate_profile
+    from prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
     from build_inputs import source_hashes, check_build_inputs
     from mbr_restart_fixtures import carrier_images, witness_floppy, original_media, RESERVATION_CARRIER, RESERVATION_WITNESS
     from build_abi_probe import inspect_map, prepare_output
@@ -104,9 +104,12 @@ def fat12_set(fat,cluster,value):
     pair=(pair&0x000F)|(value<<4) if cluster&1 else (pair&0xF000)|value
     struct.pack_into('<H',fat,at,pair)
 
-def make_image(boot,payload,*,control=None):
+def check_seal(payload):
     inspect_payload(payload)
     if struct.unpack_from('<I',payload,12)[0]!=zlib.crc32(payload[32:]):raise ValueError('Unsealed rescue payload')
+
+def make_image(boot,payload,*,control=None):
+    check_seal(payload)
     total = 2880 - len(control[1]) if control else 2880
     if (len(boot)!=512 or boot[510:]!=b'\x55\xaa' or boot[11:36]
             !=struct.pack('<HBHBHHBHHHII',512,1,1,2,224,total,0xF0,9,18,2,0,0)):
@@ -129,30 +132,38 @@ def make_image(boot,payload,*,control=None):
     return bytes(image)
 
 
-def build_backup_diskette(destination, language, nasm, run):
-    """Place the two independently sealed programs on the same enrolled FAT12 diskette."""
-    history = (destination / 'mbr-target.bin').read_bytes()
-    backup = (destination / 'backup-disk.bin').read_bytes()
-    boot = destination / 'mbr-backup-boot.bin'
-    menu = load_catalog(language)['PAIR_MENU'].encode('cp437')
-    run(nasm, '-Werror', '-f', 'bin', '-I', './', f'-DRB_RESCUE_BYTES={len(history)}',
-        f'-DRB_RESCUE_CRC={zlib.crc32(history)}', f'-DRB_BACKUP_BYTES={len(backup)}',
-        f'-DRB_BACKUP_CRC={zlib.crc32(backup)}', '-DRB_BACKUP_MENU=' + ','.join(map(str, menu)),
+def build_program_pair(destination, language, nasm, run, *, installer):
+    """Keep two independently sealed programs on one paired FAT12 medium."""
+    if installer:
+        name, primary, secondary = 'installer', 'retroboot-rescue', 'installer'
+        filename, key, flags = b'RBSETUP BIN', 'WZ_BOOT_MENU', ['-DRB_INSTALLER_CD=1']
+    else:
+        name, primary, secondary = 'mbr-backup', 'mbr-target', 'backup-disk'
+        filename, key, flags = b'RBBACKUPBIN', 'PAIR_MENU', []
+    program = (destination / (primary + '.bin')).read_bytes()
+    extra = (destination / (secondary + '.bin')).read_bytes()
+    check_seal(extra)
+    boot = destination / (name + '-boot.bin')
+    menu = load_catalog(language)[key].encode('cp437')
+    run(nasm, '-Werror', '-f', 'bin', '-I', './', f'-DRB_RESCUE_BYTES={len(program)}',
+        f'-DRB_RESCUE_CRC={zlib.crc32(program)}', f'-DRB_SECOND_BYTES={len(extra)}',
+        f'-DRB_SECOND_CRC={zlib.crc32(extra)}', '-DRB_BOOT_MENU=' + ','.join(map(str, menu)), *flags,
         'boot/rescue.asm', '-o', boot)
-    image = bytearray((destination / 'mbr-target.img').read_bytes())
-    image[:512] = boot.read_bytes()
-    first = 2 + (len(history) + 511) // 512
-    end = first + (len(backup) + 511) // 512
+    image = bytearray(allocate_profile(make_image(boot.read_bytes(), program), fat12_set))
+    first = 2 + (len(program) + 511) // 512
+    end = first + (len(extra) + 511) // 512
+    if end > WITNESS_CLUSTER:
+        raise ValueError('Program overlaps the FAT12 witness')
     fat = image[512:10 * 512]
     for cluster in range(first, end):
         fat12_set(fat, cluster, 0xfff if cluster + 1 == end else cluster + 1)
     image[512:10 * 512] = image[10 * 512:19 * 512] = fat
     entry = 19 * 512 + 4 * 32  # the preceding entries hold the profile and its witness
-    image[entry:entry + 12] = b'RBBACKUPBIN\x20'
-    struct.pack_into('<HI', image, entry + 26, first, len(backup))
+    image[entry:entry + 12] = filename + b'\x20'
+    struct.pack_into('<HI', image, entry + 26, first, len(extra))
     start = (PAYLOAD_LBA + first - 2) * 512
-    image[start:start + len(backup)] = backup
-    diskette = destination / 'mbr-backup.img'
+    image[start:start + len(extra)] = extra
+    diskette = destination / (name + '.img')
     diskette.write_bytes(image)
     return boot, diskette
 
@@ -288,7 +299,7 @@ def build(kind='rescue',language='en'):
     def remember(path):artifacts[path.name]=dict(bytes=path.stat().st_size,sha256=sha256(path))
     run(nasm,'-Werror','-f','obj','-DRB_BACKUP_DISK=1','-DRB_RESTORE_JOURNAL=1','bios/ata.asm','-o',destination/'journal-ata.obj')
     def floppy(name,payload):
-        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view','installer') else []
+        flags = ['-DRB_ATA_RECOVERY_PROFILE=1'] if name in ('mbr-target','backup-disk','mbr-restore','journal-recovery','profile-recovery','fat-plan','fat16-format','fat32-format','install-view','install-target-view') else []
         control = control_template(name)
         if name == 'installed-mbr':
             flags = ['-DRB_MBR_RESCUE_CONTROL=1']
@@ -431,8 +442,10 @@ def build(kind='rescue',language='en'):
                 or not header['bss_begin']<=symbols['_rb_rescue_bss']<=header['bss_end']-32):raise ValueError('Rescue map/header mismatch')
         memory[name]=dict(header=header,segments=inspect_map(mapfile,header),symbols=symbols,
             headroom_bytes=check_headroom(header))
-        remember(binary);floppy(name,data)
-    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img','installer.img'):
+        remember(binary)
+        if name != 'installer':
+            floppy(name,data)
+    for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img'):
         template = destination / name
         template.write_bytes(allocate_profile(template.read_bytes(), fat12_set))
         remember(template)
@@ -447,8 +460,9 @@ def build(kind='rescue',language='en'):
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))
     remember(stage1)
-    for path in build_backup_diskette(destination, language, nasm, run):
-        remember(path)
+    for installer in (False, True):
+        for path in build_program_pair(destination, language, nasm, run, installer=installer):
+            remember(path)
     for filename, data in original_media().items():
         media = destination / filename
         media.write_bytes(data)
