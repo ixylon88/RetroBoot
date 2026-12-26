@@ -72,13 +72,13 @@ def fixture(work, plan, *, markers=None):
     return raw, image, sectors
 
 
-def builds(stem='fat-plan'):
+def builds(stem='fat-plan', *, embedded=False):
     found = {}
     for lang in LANGUAGES:
         directory = ROOT / 'build' / output_name('rescue', lang)
         manifest = json.loads((directory / 'manifest.json').read_bytes())
         check_build_inputs(manifest, ROOT)
-        for name in (stem + '.img', stem + '.bin'):
+        for name in ([stem + '.bin'] if embedded else [stem + '.img', stem + '.bin']):
             if sha256(directory / name) != manifest['artifacts'][name]['sha256']:
                 raise ValueError(f'{lang}: stale {name}')
         found[lang] = directory, dict(binary=(directory / (stem + '.bin')).read_bytes(),

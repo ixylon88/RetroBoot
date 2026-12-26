@@ -6,9 +6,18 @@
 #ifdef RB_THREE_MENU
 #include "three_text.h"
 #endif
-#ifdef RB_INSTALLED_FAT16
+#ifdef RB_SETUP_RESTART
+/* The restart application handles all three slots with the same diagnostics. */
+#define VOLUME_ERROR RB_RS_WZ_RESTART_VOLUME
+#define FILES_ERROR RB_RS_WZ_RESTART_FILES
+#elif defined(RB_INSTALLED_FAT16)
 #include "dual_view.h"
 #include "dual_text.h"
+#define VOLUME_ERROR RB_RS_DU_VOLUME
+#define FILES_ERROR RB_RS_DU_FILES
+#else
+#define VOLUME_ERROR RB_RS_IB_VOLUME
+#define FILES_ERROR RB_RS_IB_FILES
 #endif
 
 static const char names[3][12] = {"IO      SYS", "MSDOS   SYS", "COMMAND COM"};
@@ -164,7 +173,7 @@ static int system_files(rb_u32 root, rb_installed_reference *ref)
             if (!next_cluster(n, &next)) { return 0; }
             if ((next >= 0x0ffffff8UL) != (remaining == 1)) { return 0; }
             if (remaining > 1 && !advance(&cycle, next)) { return 0; }
-#ifdef RB_INSTALLED_FAT16
+#if defined(RB_INSTALLED_FAT16) || defined(RB_SETUP_RESTART)
             if (!fingerprint_io(ref, n, &bytes_left)) { return 0; }
 #else
             if (i == 0 && !fingerprint_io(ref, n, &bytes_left)) { return 0; }
@@ -244,7 +253,20 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
             || word(vbr + 24) != s->geometry[2] || word(vbr + 26) != s->geometry[1]
             || word(vbr + 40) != 0 || word(vbr + 48) != 1 || word(vbr + 50) != 6
             || vbr[66] != 0x29 || dword(vbr + 67) != (rb_install_disk_id ^ s->start)
-            || !loader_present(vbr)) { return RB_RS_IB_VOLUME; }
+            || !loader_present(vbr)) { return VOLUME_ERROR; }
+#ifdef RB_SETUP_RESTART
+    if (vbr[21] != 0xf8 || vbr[64] != 0x80 || dword(vbr + 44) != 2) {
+        return RB_RS_WZ_RESTART_VOLUME;
+    }
+    if (read(s->fat.fat1, fs.fat[0], s) || read(s->fat.fat2, fs.fat[1], s)) { return RB_RS_FP_IO; }
+    for (i = 0; i < 2; ++i) {
+        if ((dword(fs.fat[i]) & 0x0fffffffUL) != 0x0ffffff8UL
+                || (dword(fs.fat[i] + 4) & 0x03ffffffUL) != 0x03ffffffUL) {
+            return RB_RS_WZ_RESTART_FILES;
+        }
+    }
+    fs.cached = 0;
+#endif
 #ifdef RB_THREE_MENU
     if (installed_p3) {
         /* Mask the FAT32 status byte in the fingerprint, retaining the exact
@@ -258,6 +280,9 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
     for (i = 1; i < sizeof(offsets); ++i) {
         rb_u32 lba = s->start + offsets[i];
         if (read(lba, fs.sector, s)) { return RB_RS_FP_IO; }
+#ifdef RB_SETUP_RESTART
+        if (offsets[i] == 6 && !equal(vbr, fs.sector, 512)) { return RB_RS_WZ_RESTART_VOLUME; }
+#endif
         if (offsets[i] == 1 || offsets[i] == 7) {
             if (dword(fs.sector) != 0x41615252UL || dword(fs.sector + 484) != 0x61417272UL
                     || dword(fs.sector + 508) != 0xaa550000UL) {
@@ -269,7 +294,7 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
                     for (n = 0; n < 512; ++n) { if (fs.sector[n]) { return RB_RS_TM_VOLUME; } }
                 } else
 #endif
-                { return RB_RS_IB_VOLUME; }
+                { return VOLUME_ERROR; }
             }
             /* Windows updates the free-cluster count and next-free hint during normal use. */
             clear(fs.sector + 488, 8);
@@ -283,7 +308,7 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
 #ifdef RB_THREE_MENU
         if (installed_p3) { return RB_RS_TM_FILES; }
 #endif
-        return RB_RS_IB_FILES;
+        return FILES_ERROR;
     }
     s->error_lba = RB_INSTALL_NO_LBA;
     return 0;
@@ -317,7 +342,13 @@ const char *rb_installed_fat16(rb_install_snapshot *s, rb_handoff_buffer *boot,
     if (rb_probe_volume(&probe, &p, staged_read, vbr, s->disk.capacity_low, s->disk.capacity_high)
             || probe.fat_bits != 16 || probe.fats != 2 || probe.total_sectors != p.sectors
             || word(vbr + 24) != s->geometry[2] || word(vbr + 26) != s->geometry[1]
-            || word(vbr + 17) % 16 || !loader_present(vbr)) { return RB_RS_DU_VOLUME; }
+            || word(vbr + 17) % 16 || !loader_present(vbr)) { return VOLUME_ERROR; }
+#ifdef RB_SETUP_RESTART
+    if (probe.clusters != s->fat.clusters || probe.fat_sectors != s->fat.sectors_per_fat
+            || probe.data_lba != s->fat.data || vbr[13] != s->fat.spc || word(vbr + 14) != s->fat.reserved
+            || vbr[21] != 0xf8 || vbr[36] != 0x80 || vbr[38] != 0x29
+            || dword(vbr + 39) != (rb_install_disk_id ^ s->start)) { return VOLUME_ERROR; }
+#endif
     s->fat.bits = 16;
     s->fat.spc = vbr[13];
     s->fat.clusters = probe.clusters;
@@ -327,9 +358,9 @@ const char *rb_installed_fat16(rb_install_snapshot *s, rb_handoff_buffer *boot,
     s->fat.data = probe.data_lba;
     if (read(s->fat.fat1, fs.fat[0], s) || read(s->fat.fat2, fs.fat[1], s)) { return RB_RS_FP_IO; }
     if (!equal(fs.fat[0], fs.fat[1], 4) || word(fs.fat[0]) != 0xfff8U
-            || (word(fs.fat[0] + 2) & 0x3fffU) != 0x3fffU) { return RB_RS_DU_FILES; }
+            || (word(fs.fat[0] + 2) & 0x3fffU) != 0x3fffU) { return FILES_ERROR; }
     fs.cached = 0;
     rb_fingerprint_sector(ref->digest, p.start, vbr);
-    return system_files(0, ref) ? 0 : RB_RS_DU_FILES;
+    return system_files(0, ref) ? 0 : FILES_ERROR;
 }
 #endif

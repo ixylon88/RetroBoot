@@ -62,6 +62,9 @@ extern _rb_install_plan_run
 %elifdef RB_RESCUE_INSTALLER
 extern _rb_installer_run
 %define RB_RESCUE_HISTORY_ENTRY _rb_installer_run
+%elifdef RB_SETUP_RESTART
+extern _rb_restart_run
+%define RB_RESCUE_HISTORY_ENTRY _rb_restart_run
 %elifdef RB_RESCUE_FAT32_FORMAT
 extern _rb_fat32_format_run
 %define RB_RESCUE_HISTORY_ENTRY _rb_fat32_format_run
@@ -329,6 +332,9 @@ restart_blocked db 'RB INSTALL PLAN BLOCKED', 13, 10, 0
 %elifdef RB_RESCUE_INSTALLER
 restart_pass db 'RB INSTALLER END', 13, 10, 0
 restart_blocked db 'RB INSTALLER BLOCKED', 13, 10, 0
+%elifdef RB_SETUP_RESTART
+restart_pass db 'RB INSTALLER END', 13, 10, 0
+restart_blocked db 'RB INSTALLER RESTART STOP', 13, 10, 0
 %elifdef RB_RESCUE_FAT32_FORMAT
 restart_pass db 'RB FAT32 END', 13, 10, 0
 restart_blocked db 'RB FAT32 BLOCKED', 13, 10, 0

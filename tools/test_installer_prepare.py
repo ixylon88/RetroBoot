@@ -32,10 +32,11 @@ REFS = {1: FAT16, 2: FAT32, 3: P3}
 ORDERS = {1: [(1, 1)], 2: [(2, 2), (1, 1), (3, 3)], 3: [(3, 2), (2, 3), (1, 1)]}
 
 
-def history(slot, *, handoff=False):
-    """The expected complete disk at every boundary, including the two state writes."""
+def history(slot, *, handoff=False, restart=False, order=None):
+    """The expected complete disk at each preparation, handoff and restart boundary."""
     size, base, binding, files = fixture()
-    order = ORDERS[slot]
+    if order is None:
+        order = ORDERS[slot]
     entries = [dict(install_id=(2 << 32) | (i << 16) | system, slot=i, start=START[i],
                     sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11) for i, system in order]
     profiles = [dict(e, id=i, name=SYSTEMS[s-1]) for e, (i, s) in zip(entries, order, strict=True)]
@@ -61,8 +62,10 @@ def history(slot, *, handoff=False):
         writes[lba] = bytes(table)
     writes[STATE_B] = state(4, 2)
     steps = list(writes.items())
-    if handoff:
+    if handoff or restart:
         steps.append((STATE_A, state(5, 3)))
+    if restart:
+        steps.append((STATE_B, state(6, 4)))
     return size, base, steps
 
 

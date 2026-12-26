@@ -140,6 +140,7 @@ installer-test: iso-deps
 	$(PYTHON) tools/build_rescue.py --language en
 	$(PYTHON) tools/build_rescue.py --language de
 	$(PYTHON) tools/test_installer.py
+	$(PYTHON) tools/test_installer_restart.py --kit build/installer/RetroBoot-Installer.zip --freedos
 	$(PYTHON) tools/test_installer_prepare.py --kit build/installer/RetroBoot-Installer.zip --handoff
 
 .PHONY: install-view-test

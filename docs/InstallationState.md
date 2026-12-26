@@ -22,7 +22,7 @@ one permitted predecessor and one permitted result.
 | `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves |
 | `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves |
 | `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold, then generation 5 with the first entry in `media_handoff` |
-| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, then generation 4 with the first entry `prepared` |
+| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, generation 4 with the first entry `prepared`, then generation 6 with that entry in `setup_in_progress` |
 
 Within this test pair, a changed draft reserves one synthetic installation
 ID per entry. The upper 32 bits hold the draft generation, the next 16 bits
@@ -43,7 +43,7 @@ initial records.
 At startup the two state sectors are only a probe. Any difference from
 the initial records requires a fresh check of the records and allocation.
 Both enrolled disks are required through preparation. Only a complete
-prepared or handoff state permits a cold start with the backup detached.
+prepared, handoff or Setup state permits inspection with the backup detached.
 An exact planned state opens the read-only summary. A partial write,
 unexpected phase, damaged copy or mismatch blocks further writes, even
 when the older empty state is intact. An unchanged pair leaves the draft
@@ -118,6 +118,43 @@ It authorizes neither a Setup continuation nor an HDD boot. A torn record,
 out-of-order generation or changed metadata blocks the operation. This kit
 does not infer a successful external boot, deploy a loader or repair Setup
 writes. Original media never receive RetroBoot status files.
+
+### Confirming a Setup restart
+
+The [F5 program](Installer.md#controlled-setup-restart) on the same CD
+accepts two complete histories. Both require the single enrolled disk,
+the original draft and L2 layout, and the isolated view of the first
+planned primary. The normal wizard cannot advance either history.
+
+| Before confirmation | RetroBoot write | Required before transfer |
+| --- | --- | --- |
+| A5/B4, `media_handoff` | Replace B4 with B6 at `0x00AFC3F5`, flush and read back | A5/B6, `setup_in_progress` |
+| A5/B6, `setup_in_progress` | None | A5/B6, `setup_in_progress` |
+
+Both records must equal the canonical encodings, including later `planned`
+entries and zero VBR CRCs. The F5 ATA writer accepts only the state B
+index. A failed write, failed flush or failed post-write inspection stops
+the transfer. A fresh CD boot checks the observed pair again. Partial
+records, B6 without A5, and unexpected changes to a later entry block
+the operation. There is no automatic retry or rollback.
+
+Only the MBR bootstrap at bytes 0–439 may have changed since isolation.
+The disk ID, reserved bytes, partition entries, signatures and all three
+EBRs must match. The complete observed MBR is pinned during review. It is
+never executed or rewritten. Each target sector used by the FAT reader
+must agree through BIOS and ATA. The reader checks the prepared geometry,
+serial, loader, FAT headers, visited links in both FATs and the three
+system files. The FAT32 path also checks the backup boot sector and FSInfo
+signatures. The sector fingerprints detect changes during this review.
+They cannot authenticate boot code, prove an OS edition or certify all
+files on the disk.
+
+The checks run before the ID prompt, after confirmation and again after
+the first state update. The handoff passes the checked VBR, the actual
+partition entry and BIOS drive `0x80`. Control then belongs to the guest.
+No boot permission survives a reset. B6 records a confirmed restart
+attempt, even if power is lost before the guest starts. It neither records
+success nor advances the next entry or enables a normal menu boot.
 
 ## Manual check
 

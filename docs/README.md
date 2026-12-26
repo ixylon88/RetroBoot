@@ -32,6 +32,7 @@
 | [Partition visibility](Visibility.md) | F7 current/intended primary types and active flags; read-only preview |
 | [Installationsassistent](Installer.md) | Bis zu drei Systeme einplanen, das erste Ziel vorbereiten und [die Übergabe an das Originalmedium vormerken](Installer.md#übergabe-an-das-originalmedium). |
 | [Rettungsstart von der Installations-CD](Installer.md#unabhängiger-rettungsstart) | **F8** startet die Diagnose auch ohne Festplatte oder mit beschädigtem MBR. |
+| [Kontrollierter Setup-Neustart](Installer.md#kontrollierter-setup-neustart) | **F5** prüft das erste isolierte Ziel. Jeder Start über den Partitionsbootsektor benötigt eine eigene Bestätigung. |
 | [Installationsassistent in VirtualBox](Installer-VirtualBox.md) | Zehn Bildschirmfotos von der ersten Prüfung bis zum Beenden, mit Windows 95 OSR2 auf P2 an erster Stelle |
 | [Installationsplanung](InstallationPlan.md) | Betriebssystem und Zielplatz wählen, temporäre Sicht auf primäre und logische Volumes prüfen |
 | [Setup-Partitionssicht](InstallationView.md) | Geprüfte P2-Sicht anwenden und nach einem Kaltstart aus der Sicherung zurücknehmen |
