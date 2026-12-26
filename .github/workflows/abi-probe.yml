@@ -151,6 +151,8 @@ jobs:
         run: make iso-deps
       - name: Plan multiple systems from one BIOS CD in both languages
         run: python3 tools/test_installer.py
+      - name: Check confirmed Setup restarts on the published installer CD
+        run: python3 tools/test_installer_restart.py --kit build/installer/RetroBoot-Installer.zip --freedos
       - name: Check preparation, cold recovery, handoff and an independent FreeDOS boot
         run: python3 tools/test_installer_prepare.py --kit build/installer/RetroBoot-Installer.zip --host-tools --handoff
       - name: Upload the tested installer CDs and reference disk

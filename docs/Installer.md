@@ -11,11 +11,12 @@ Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
 **H** merkt nach einem Kaltstart ohne Sicherungsplatte die Übergabe
 an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
-**Enter** öffnet im Startmenü der CD den Assistenten. **F8** startet
+**Enter** öffnet im Startmenü der CD den Assistenten. **F5** prüft einen
+[Setup-Neustart](#kontrollierter-setup-neustart). **F8** startet
 [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
-**Die Plattenpaare aus #140 bis #142 passen weiterhin.** Bei ausgeschalteter
+**Die Plattenpaare aus #140 bis #143 passen weiterhin.** Bei ausgeschalteter
 VM genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf, Plan
 oder eine vorgemerkte Übergabe bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
@@ -34,7 +35,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R** oder Übergabe mit **H** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder Neustart mit **F5** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -185,8 +186,8 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
    **Enter** wählen. Eine vorgemerkte Übergabe bleibt unverändert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
-Laden der Rettung sperrt bereits die Auswahl. Scheitert erst der Assistent
-nach **Enter**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
+nach **Enter** oder **F5**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -219,13 +220,48 @@ Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 verfügbar ist, mit `VOL C:` die Seriennummer vergleichen und mit `DIR C:\`
 das leere Ziel prüfen. Beispielsweise entspricht `5272-42F5` auf P2 der
 Anzeige `0x527242F5`. Keine Partitionierung oder Formatierung bestätigen
-und Setup noch nicht fortsetzen. Die Behandlung der Setup-Neustarts steht noch aus.
+und Setup noch nicht fortsetzen. Das ist weiterhin die Grenze des manuellen Tests.
 
 Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
 RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
 eine vollständige Vormerkung bleibt sichtbar. Ein widersprüchlicher Stand
 sperrt den Vorgang. Die Vormerkung belegt weder einen externen Start
 noch eine erfolgreiche Installation.
+
+## Kontrollierter Setup-Neustart
+
+**F5** ist für einen angeforderten Start von der Festplatte während
+eines laufenden Setups vorgesehen. Der automatisierte Test verwendet
+dafür vorbereitete Testkopien. Das leere Ziel direkt nach **H** bleibt
+gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
+
+1. Nur die Zielplatte an IDE (0, 0) angeschlossen lassen. Von der
+   RetroBoot-CD an IDE (1, 0) starten. Im Startmenü **F5** wählen.
+   Die Sicherung bleibt abgetrennt. Es gibt keinen Zeitablauf.
+2. System und Partition in der ersten Zeile des Plans, FAT-Typ und
+   Startsektor prüfen. **Esc** bricht vor der Bestätigung ohne Änderung ab.
+   Nur wenn Setup den Neustart verlangt, die acht gelben Stellen der
+   Platten-ID eingeben und **Enter** drücken.
+3. RetroBoot prüft die Platte erneut. Beim ersten bestätigten Start ersetzt
+   es nur `RBSTATE.B` auf L2 bei LBA `0x00AFC3F5` (512 Bytes, Generation
+   4 auf 6) und prüft das Ergebnis. Der erste Eintrag erhält den Zustand
+   `setup_in_progress`. Alle weiteren Einträge bleiben geplant.
+4. RetroBoot startet direkt über den geprüften Partitionsbootsektor.
+   Ab hier kann das gestartete System selbst schreiben. Für jeden weiteren
+   angeforderten Neustart sind **F5**, Platten-ID und **Enter** erneut nötig.
+   RetroBoot schreibt dabei keinen weiteren Sektor.
+
+Setup darf den Startcode des MBR ersetzt haben. RetroBoot führt diesen
+Code weder aus noch repariert es ihn. Die Platten-ID, die isolierte
+Partitionssicht, die Seriennummer und der Aufbau des vorbereiteten Volumes
+müssen erhalten sein. Die Prüfung umfasst den Startsektor, die relevanten
+FAT-Einträge und die Dateien `IO.SYS`, `MSDOS.SYS` und `COMMAND.COM`.
+Sie bestätigt weder die Herkunft der Dateien noch den Abschluss von Setup.
+
+Bei unklarem Schreibstatus ausschalten und den Stand mit **F5** erneut
+prüfen. Bei einer Sperre die Platte unverändert lassen. **F8** steht beim
+nächsten CD-Start für die Diagnose zur Verfügung. Es gibt keine automatische
+Wiederholung, Freigabe oder Vorbereitung des nächsten Ziels.
 
 ## Was geprüft wird
 
@@ -268,9 +304,10 @@ A single BIOS CD plans up to three systems on the supplied 8 GB test disk.
 The preview is read-only. **S** saves a draft and **P** commits a plan.
 **F** prepares the first target. **H** records the handoff to original
 media after a cold boot with the backup detached. Each operation requires
-separate confirmation. At the CD menu **Enter** opens the wizard and **F8**
+separate confirmation. At the CD menu **Enter** opens the wizard,
+**F5** checks a [Setup restart](#controlled-setup-restart) and **F8**
 starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
-**0** starts neither program. The disk pairs from #140 through #142 remain
+**0** starts nothing. The disk pairs from #140 through #143 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
 files. Keep the test pair separate from real data.
@@ -283,7 +320,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Quick preview with **R** or handoff with **H** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or restart with **F5** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -424,8 +461,8 @@ The test leaves no flag on the hard disk.
    A recorded handoff remains unchanged.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
-prevents the menu from appearing. If the wizard fails to load after
-**Enter**, **F8** remains available on the next CD boot. The diagnostic
+prevents the menu from appearing. If loading fails after **Enter**
+or **F5**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -453,12 +490,45 @@ cannot repair sectors or start an OS.
 **Stop at the DOS prompt or first Setup screen.** At a prompt, compare
 the serial reported by `VOL C:` and check the empty root with `DIR C:\`.
 On P2, for example, `5272-42F5` corresponds to `0x527242F5`. Decline
-partitioning and formatting. Setup restart handling remains open.
+partitioning and formatting. This remains the limit of manual testing.
 
 If a write is uncertain, reboot the RetroBoot CD with only the target.
 An intact prepared state offers **H** again. A complete handoff stays
 visible. Inconsistent records block the operation. The marker establishes
 neither an external boot nor an installation result.
+
+## Controlled Setup restart
+
+**F5** handles a hard disk boot requested by an external Setup. Automated
+tests use disposable disks with system files already in place. The empty
+target immediately after **H** remains blocked. The CD cannot detect a
+restart request on its own.
+
+1. Leave the target at IDE (0, 0) as the only hard disk. Boot the
+   RetroBoot CD at IDE (1, 0) and press **F5** at the menu. Leave the
+   backup detached. There is no timeout.
+2. Check the first system and partition in the displayed order, the FAT
+   type and the boot sector address. **Esc** cancels without a write.
+   Only when Setup requests a restart, enter the eight yellow disk ID
+   digits and press **Enter**.
+3. RetroBoot checks the disk again. The first confirmed attempt replaces
+   only `RBSTATE.B` on L2 at LBA `0x00AFC3F5` (512 bytes, generation 4
+   to 6) and checks the result. The first entry reaches `setup_in_progress`.
+   All later entries remain planned.
+4. RetroBoot transfers control directly to the checked partition boot
+   sector. The guest can now write to disk. Each further requested restart
+   requires **F5**, the disk ID and **Enter** again. RetroBoot makes no
+   further writes.
+
+Setup may have replaced the MBR bootstrap. RetroBoot neither runs nor
+repairs it. The disk ID, isolated partition view, volume serial and
+prepared volume layout must remain intact. Checks cover the boot sector,
+the relevant FAT links and the files `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM`.
+They cannot authenticate these files or establish Setup completion.
+
+After an uncertain write, power off and check again with **F5**. If
+blocked, preserve the disk. **F8** remains available for diagnosis on
+the next CD boot. No retry, approval or next target preparation is automatic.
 
 ## Full check with the backup disk
 
@@ -492,8 +562,8 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, restoring boot code and resuming
-the original setups remain open in
+authorize a boot. Preparing further targets, restoring boot code and
+validating the original Setup sequences remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
@@ -513,6 +583,14 @@ guest writes throughout Rescue. A separate FreeDOS test CD checks which volume
 DOS mounted as `C:`, its serial and its empty root. The test compares
 the whole disk before and after the external boot and the return to the
 other language CD. No DOS files are in the installer ZIP.
+
+`python3 tools/test_installer_restart.py --freedos` checks the **F5** path
+on all three primaries. A test boot sector checks the actual handoff and
+the disk is compared after cancellation, first confirmation and a repeat
+boot. The FreeDOS case starts a real FAT32 guest on P2. Additional checks
+cover inconsistent records, changed files, invalid chains and write or
+flush errors.
+
 `python3 tools/test_installer_prepare.py --targets 3 --handoff --resume --faults`
 also prepares P3, tests its handoff, continues an interrupted P2 and
 injects failures at the first shared EBR and at handoff.

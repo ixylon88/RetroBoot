@@ -132,37 +132,43 @@ def make_image(boot,payload,*,control=None):
     return bytes(image)
 
 
-def build_program_pair(destination, language, nasm, run, *, installer):
-    """Keep two independently sealed programs on one paired FAT12 medium."""
+def build_programs(destination, language, nasm, run, *, installer):
+    """Keep independently sealed programs contiguous on one paired FAT12 medium."""
     if installer:
-        name, primary, secondary = 'installer', 'retroboot-rescue', 'installer'
-        filename, key, flags = b'RBSETUP BIN', 'WZ_BOOT_MENU', ['-DRB_INSTALLER_CD=1']
+        name, primary, key = 'installer', 'retroboot-rescue', 'WZ_BOOT_MENU'
+        extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART')]
     else:
-        name, primary, secondary = 'mbr-backup', 'mbr-target', 'backup-disk'
-        filename, key, flags = b'RBBACKUPBIN', 'PAIR_MENU', []
+        name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
+        extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
     program = (destination / (primary + '.bin')).read_bytes()
-    extra = (destination / (secondary + '.bin')).read_bytes()
-    check_seal(extra)
+    flags = ['-DRB_INSTALLER_CD=1'] if installer else []
+    programs = []
+    for stem, filename, tag in extras:
+        extra = (destination / (stem + '.bin')).read_bytes()
+        check_seal(extra)
+        flags.extend([f'-DRB_{tag}_BYTES={len(extra)}', f'-DRB_{tag}_CRC={zlib.crc32(extra)}'])
+        programs.append((filename, extra))
     boot = destination / (name + '-boot.bin')
     menu = load_catalog(language)[key].encode('cp437')
     run(nasm, '-Werror', '-f', 'bin', '-I', './', f'-DRB_RESCUE_BYTES={len(program)}',
-        f'-DRB_RESCUE_CRC={zlib.crc32(program)}', f'-DRB_SECOND_BYTES={len(extra)}',
-        f'-DRB_SECOND_CRC={zlib.crc32(extra)}', '-DRB_BOOT_MENU=' + ','.join(map(str, menu)), *flags,
+        f'-DRB_RESCUE_CRC={zlib.crc32(program)}', '-DRB_BOOT_MENU=' + ','.join(map(str, menu)), *flags,
         'boot/rescue.asm', '-o', boot)
     image = bytearray(allocate_profile(make_image(boot.read_bytes(), program), fat12_set))
     first = 2 + (len(program) + 511) // 512
-    end = first + (len(extra) + 511) // 512
-    if end > WITNESS_CLUSTER:
-        raise ValueError('Program overlaps the FAT12 witness')
     fat = image[512:10 * 512]
-    for cluster in range(first, end):
-        fat12_set(fat, cluster, 0xfff if cluster + 1 == end else cluster + 1)
+    for index, (filename, extra) in enumerate(programs, 4):
+        end = first + (len(extra) + 511) // 512
+        if end > WITNESS_CLUSTER:
+            raise ValueError('Program overlaps the FAT12 witness')
+        for cluster in range(first, end):
+            fat12_set(fat, cluster, 0xfff if cluster + 1 == end else cluster + 1)
+        entry = 19 * 512 + index * 32  # entries 2 and 3 hold the profile and witness
+        image[entry:entry + 12] = filename + b'\x20'
+        struct.pack_into('<HI', image, entry + 26, first, len(extra))
+        start = (PAYLOAD_LBA + first - 2) * 512
+        image[start:start + len(extra)] = extra
+        first = end
     image[512:10 * 512] = image[10 * 512:19 * 512] = fat
-    entry = 19 * 512 + 4 * 32  # the preceding entries hold the profile and its witness
-    image[entry:entry + 12] = filename + b'\x20'
-    struct.pack_into('<HI', image, entry + 26, first, len(extra))
-    start = (PAYLOAD_LBA + first - 2) * 512
-    image[start:start + len(extra)] = extra
     diskette = destination / (name + '.img')
     diskette.write_bytes(image)
     return boot, diskette
@@ -241,6 +247,9 @@ def build(kind='rescue',language='en'):
             ('installer-check','core/installer_check.c'),('installer-ide','core/ide_pair.c'),
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
             ('installer-layout','core/install_layout.c'),
+            ('restart-ui','core/installer_restart.c'),('restart-check','core/installer_check.c'),
+            ('restart-draft','core/installer_draft.c'),('restart-fat16','core/installed_fat.c'),
+            ('restart-fat32','core/installed_fat.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
             ('install-target-view-ui','core/install_view.c'),('install-fat32','core/install_fat32.c'),
             ('fat-image','core/fat_image.c'),
@@ -266,6 +275,11 @@ def build(kind='rescue',language='en'):
             size_flags = ['-os']
         if name in ('installer-layout', 'installer-ide'):
             target_flags = ['-dRB_INSTALLER_DRAFT=1']
+        if name.startswith('restart-'):
+            size_flags = ['-os']
+            target_flags = ['-dRB_SETUP_RESTART=1']
+            if name == 'restart-fat16':
+                target_flags.append('-dRB_INSTALLED_FAT16=1')
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
             '-fo='+str(destination/(name+'.obj')),source)
     for name,source in (('ui','bios/ui.asm'),('disk','bios/disk.asm'),('probe','bios/rescue.asm'),('abi','runtime/abi.asm'),('arith','runtime/arith.asm'),('end','runtime/end.asm')):
@@ -278,6 +292,8 @@ def build(kind='rescue',language='en'):
         'bios/ata.asm','-o',destination/'install-view-io.obj')
     run(nasm,'-Werror','-f','obj','-I'+str(destination)+'/', '-DRB_FORMAT_COPY=1','-DRB_INSTALL_VIEW=1',
         '-DRB_INSTALLER_DRAFT=1','bios/ata.asm','-o',destination/'installer-draft-io.obj')
+    run(nasm,'-Werror','-f','obj','-I'+str(destination)+'/', '-DRB_FORMAT_COPY=1','-DRB_INSTALL_VIEW=1',
+        '-DRB_INSTALLER_DRAFT=1','-DRB_SETUP_RESTART=1','bios/ata.asm','-o',destination/'restart-io.obj')
     run(wcc,'-q','-3','-ms','-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-dRB_FORMAT_COPY=1',
         '-fo='+str(destination/'fat-copy-identity.obj'),'core/mbr_ata.c')
     run(nasm,'-Werror','-f','obj','-I','./','bios/floppy.asm','-o',destination/'floppy.obj')
@@ -324,6 +340,7 @@ def build(kind='rescue',language='en'):
             ('installed-boot',['-DRB_RESCUE_INSTALLED_BOOT=1']),('installed-mbr',['-DRB_RESCUE_INSTALLED_MBR=1']),
             ('install-plan',['-DRB_RESCUE_INSTALL_PLAN=1']),('install-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
             ('installer',['-DRB_RESCUE_INSTALLER=1']),
+            ('setup-restart',['-DRB_SETUP_RESTART=1']),
             ('install-media',['-DRB_RESCUE_INSTALL_MEDIA=1']),('install-target',['-DRB_RESCUE_INSTALL_MEDIA=1']),
             ('install-target-view',['-DRB_RESCUE_INSTALL_VIEW=1']),
             ('fat16-format',['-DRB_RESCUE_FAT16_FORMAT=1']),('fat32-format',['-DRB_RESCUE_FAT32_FORMAT=1']),
@@ -396,6 +413,11 @@ def build(kind='rescue',language='en'):
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',
                 'installer-ide', 'media-devices', 'fat-copy-identity', 'installer-draft',
                 'installer-prepare', 'installer-draft-io', 'floppy')]
+        if name == 'setup-restart':
+            extra = [destination / (n + '.obj') for n in ('restart-ui', 'installer-plan', 'installer-layout',
+                'fat-plan-core', 'fat-image', 'geometry', 'restart-check', 'installer-zero',
+                'installer-ide', 'media-devices', 'fat-copy-identity', 'restart-draft', 'restart-io',
+                'floppy', 'restart-fat16', 'restart-fat32', 'saved-volume', 'fingerprint', 'vbr-handoff')]
         if name in ('install-view', 'install-target-view'):
             extra = [destination / (n + '.obj') for n in (name + '-ui', 'install-layout', 'fat-plan-core',
                 'geometry', 'ide-pair', 'fat-copy-identity', 'install-view-io', 'floppy')]
@@ -430,7 +452,7 @@ def build(kind='rescue',language='en'):
         if destination/'backup-target.obj' in extra:
             extra.append(destination/'fingerprint.obj')
         linked=[obj,*objects[:-1],*extra,objects[-1]]
-        if name in ('backup-disk','mbr-restore','journal-recovery','profile-recovery','installer'):
+        if name in ('backup-disk','mbr-restore','journal-recovery','profile-recovery','installer','setup-restart'):
             linked.remove(destination / 'inspect.obj')  # interactive diagnosis belongs to the rescue UI
         run(wlink,'@core/stage2.wlink','name',binary,'option','map='+str(mapfile),'file',','.join(map(str,linked)))
         data=seal_payload(binary.read_bytes());binary.write_bytes(data);header=inspect_payload(data)
@@ -443,7 +465,7 @@ def build(kind='rescue',language='en'):
         memory[name]=dict(header=header,segments=inspect_map(mapfile,header),symbols=symbols,
             headroom_bytes=check_headroom(header))
         remember(binary)
-        if name != 'installer':
+        if name not in ('installer', 'setup-restart'):
             floppy(name,data)
     for name in ('mbr-target.img','backup-disk.img','mbr-restore.img','journal-recovery.img','profile-recovery.img','fat-plan.img','fat16-format.img','fat32-format.img','install-view.img','install-target-view.img'):
         template = destination / name
@@ -461,7 +483,7 @@ def build(kind='rescue',language='en'):
                             segments=inspect_map(destination / (name + '.map'), header))
     remember(stage1)
     for installer in (False, True):
-        for path in build_program_pair(destination, language, nasm, run, installer=installer):
+        for path in build_programs(destination, language, nasm, run, installer=installer):
             remember(path)
     for filename, data in original_media().items():
         media = destination / filename

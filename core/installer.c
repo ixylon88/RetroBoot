@@ -2,95 +2,10 @@
 #include "installer_prepare.h"
 #include "fat_image.h"
 #include "ide_pair.h"
-#include "mbr_console.h"
-#include "rescue_text.h"
+#include "installer_screen.h"
 
-enum { NORMAL = 0x17, BRIGHT = 0x1f, CYAN = 0x1b, GOLD = 0x1e,
-       GREEN = 0x1a, BAR = 0x30, TAB = 0x70, HOT = 0x71 };
-enum { SLOTS, REVIEW, CHECK };
-
-static rb_setup_plan plan;
 static int enrolled;
 static int attempted;
-
-static void text(rb_u16 row, rb_u16 col, const char *s, rb_u16 color)
-{
-    rb_video_text(row * 80 + col, s, color);
-}
-
-static void bar(rb_u16 row, rb_u16 col, rb_u16 width, rb_u16 color)
-{
-    rb_video_fill(row * 80 + col, width, (color << 8) | ' ');
-}
-
-static void number(rb_u16 row, rb_u16 col, rb_u32 n, rb_u16 width, rb_u16 color)
-{
-    char buf[11];
-    rb_u16 i = 10, radix = width ? 16 : 10;
-    buf[i] = 0;
-    do {
-        buf[--i] = "0123456789ABCDEF"[n % radix];
-        n /= radix;
-    } while (n || 10 - i < width);
-    if (width) { buf[--i] = 'x'; buf[--i] = '0'; }
-    text(row, col, buf + i, color);
-}
-
-static void slot(rb_u16 row, rb_u16 col, rb_u16 index, rb_u16 color)
-{
-    text(row, col, "P", color);
-    number(row, col + 1, index + 1, 0, color);
-}
-
-static void mode(const char *label)
-{
-    bar(0, 63, 17, BAR);
-    text(0, 65, label, BAR);
-}
-
-static void marker(const char *s)
-{
-    while (*s) { rb_debug_putc(*s++); }
-    rb_debug_putc(10);
-}
-
-static void key_bar(const char *keys)
-{
-    bar(24, 0, 80, TAB);
-    text(24, 3, keys, HOT);
-}
-
-static void page(rb_u16 current, const char *keys)
-{
-    static const char *const titles[] = {RB_RS_WZ_SLOTS, RB_RS_WZ_REVIEW, RB_RS_WZ_CHECK};
-    rb_u16 i;
-    bar(0, 0, 2000, NORMAL);
-    bar(0, 0, 80, BAR);
-    bar(0, 0, 14, TAB);
-    text(0, 2, "RetroBoot", HOT);
-    text(0, 16, RB_RS_WZ_TITLE, BAR);
-    mode(RB_RS_READ_ONLY);
-    for (i = 0; i < 3; ++i) {
-        if (i == current) { bar(2, 3 + 25 * i, 24, TAB); }
-        text(2, 5 + 25 * i, titles[i], i == current ? HOT : CYAN);
-    }
-    key_bar(keys);
-}
-
-static void identity(void)
-{
-    const rb_install_snapshot *s = &plan.base;
-    text(4, 4, "BIOS 0x80", CYAN);
-    text(4, 15, s->disk.mode ? "EDD" : "CHS", BRIGHT);
-    text(4, 21, "ID", CYAN);
-    number(4, 24, rb_install_disk_id, 8, BRIGHT);
-    number(4, 37, s->disk.capacity_low, 0, BRIGHT);
-    text(4, 46, RB_RS_WZ_SECTORS, NORMAL);
-    text(4, 57, "CHS", CYAN);
-    number(4, s->geometry[0] < 1000 ? 62 : 61, s->geometry[0], 0, BRIGHT);
-    text(4, 65, "/", NORMAL); number(4, 66, s->geometry[1], 0, BRIGHT);
-    text(4, 69, "/", NORMAL); number(4, 70, s->geometry[2], 0, BRIGHT);
-}
 
 static void inventory(rb_u16 edit, const char *message)
 {
@@ -200,17 +115,6 @@ static void review(rb_u16 step)
     marker(restore ? "RB INSTALLER RESTORE" : "RB INSTALLER REVIEW");
 }
 
-static void sequence(void)
-{
-    rb_u16 step;
-    for (step = 0; step < plan.count; ++step) {
-        rb_u16 i = plan.order[step], row = 10 + step * 2;
-        number(row, 6, step + 1, 0, CYAN);
-        slot(row, 11, i, BRIGHT);
-        text(row, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
-    }
-}
-
 static int show_progress(rb_u16 step, rb_u32 done, rb_u32 total, int preparing)
 {
     rb_u16 row = 10 + step * 2, percent = (rb_u16)(done * 100 / total);
@@ -258,6 +162,7 @@ static rb_u16 result(const char *error, int full)
             text(16, 4, RB_RS_WZ_IDE_DISKS, CYAN);
             text(18, 4, RB_RS_WZ_IDE_CD, CYAN);
         }
+        if (plan.single) { text(20, 4, RB_RS_WZ_RESTART_HINT, CYAN); }
         marker("RB INSTALLER BLOCKED");
     } else {
         identity();
@@ -279,9 +184,6 @@ enum { DRAFT, PLAN, PREPARE, HANDOFF };
 
 static int confirm_save(int action)
 {
-    rb_u32 value = 0;
-    rb_u16 key, used = 0;
-    const char *error = 0;
     static const char *const prompts[] = {"RB INSTALLER DRAFT CONFIRM", "RB INSTALLER PLAN CONFIRM",
                                          "RB INSTALLER PREP CONFIRM", "RB INSTALLER MEDIA CONFIRM"};
     static const char *const hints[] = {RB_RS_WZ_DRAFT_CONFIRM, RB_RS_WZ_PLAN_CONFIRM,
@@ -290,50 +192,7 @@ static int confirm_save(int action)
                                        RB_RS_WZ_PREP_READY, RB_RS_WZ_MEDIA_READY};
     static const char *const events[] = {"RB INSTALLER DRAFT READY", "RB INSTALLER PLAN READY",
                                         "RB INSTALLER PREP READY", "RB INSTALLER MEDIA READY"};
-    const char *event = prompts[action];
-
-    text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
-    number(22, 16, rb_install_disk_id, 8, GOLD);
-    text(22, 16, "0x", NORMAL);
-    text(22, 34, RB_RS_WZ_DRAFT_INPUT, CYAN);
-    text(22, 44, "0x", NORMAL);
-    bar(22, 46, 8, TAB);
-    for (;;) {
-        int ready = used == 8 && value == rb_install_disk_id && !error;
-        bar(20, 4, 72, NORMAL);
-        text(20, 4, error ? error : hints[action], error ? GOLD : BRIGHT);
-        key_bar(ready ? keys[action] : RB_RS_WZ_DRAFT_CANCEL);
-        marker(event);
-        if (ready) { marker(events[action]); }
-
-        key = rb_console_key();
-        if (key == 27) { return 0; }
-        if (key == 13 && ready) { return 1; }
-
-        event = "RB INSTALLER DRAFT INVALID";
-        if (key == 8) {
-            if (used) {
-                --used;
-                value >>= 4;
-                bar(22, 46 + used, 1, TAB);
-            }
-            error = 0;
-            event = "RB INSTALLER DRAFT BACKSPACE";
-        } else if (key == 13) {
-            if (used < 8) { error = RB_RS_WZ_DRAFT_SHORT; }
-        } else if (used == 8) {
-            /* Never silently truncate a longer ID and accept its first eight digits. */
-            error = RB_RS_WZ_DRAFT_FULL;
-        } else if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'F')) {
-            value = (value << 4) | (key <= '9' ? key - '0' : key - 'A' + 10);
-            rb_video_fill(22 * 80 + 46 + used, 1, (HOT << 8) | key);
-            ++used;
-            error = used == 8 && value != rb_install_disk_id ? RB_RS_WZ_DRAFT_WRONG : 0;
-            event = "RB INSTALLER DRAFT DIGIT";
-        } else {
-            error = RB_RS_WZ_DRAFT_HEX;
-        }
-    }
+    return confirm_id(prompts[action], hints[action], keys[action], events[action]);
 }
 
 static int review_first(const rb_preparation *r)
@@ -402,6 +261,17 @@ static rb_u16 planned_page(int resumed, rb_u16 phase)
     rb_preparation r;
     rb_u16 key;
     const char *error;
+    if (phase == RB_INSTALL_SETUP) {
+        page(CHECK, RB_RS_WZ_PREP_EXIT);
+        identity();
+        text(7, 4, RB_RS_WZ_RESTART_PENDING, GOLD);
+        sequence();
+        text(18, 4, RB_RS_WZ_MEDIA_RESTART, NORMAL);
+        text(20, 4, RB_RS_WZ_RESTART_HINT, CYAN);
+        marker("RB INSTALLER RESTART PENDING");
+        while (rb_console_key() != 27) {}
+        return 27;
+    }
     r.phase = phase;
     if (phase != RB_INSTALL_PLANNED) {
         error = rb_prepare_inspect(&plan, &r);

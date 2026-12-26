@@ -37,19 +37,28 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
     rb_u16 i, channel;
 
     plan->error_lba = RB_INSTALL_NO_LBA;
+#ifdef RB_SETUP_RESTART
+    if (!plan->single || !original) { return RB_RS_WZ_MEDIA_DISKS; }
+#else
     if (plan->single && !original) { return RB_RS_WZ_PAIR_BIOS; }
+#endif
     error = devices(plan);
     if (error) { return error; }
 
-    /* The uninstalled reference has no bootstrap or private EBR code.
-       Reject a foreign bootstrap even when both disks contain the same one.
+    /* Reject boot code on the uninstalled reference even when both disks
+       contain the same bytes. Only F5 allows a replacement MBR bootstrap.
        LBA 1 and the last sector must also be clear of GPT headers. */
     for (i = 0; i < RB_INSTALL_TABLES + 2; ++i) {
         const rb_u8 *expected = empty;
         if (i < RB_INSTALL_TABLES) {
+            rb_u16 prefix = i ? 446 : 440;
             plan->error_lba = rb_install_table_lba(i);
             expected = s->tables[i];
-            if (!equal(expected, empty, i ? 446 : 440) || expected[444] || expected[445]) {
+#ifdef RB_SETUP_RESTART
+            /* Pin the complete sector below, without executing its code. */
+            if (!i) { prefix = 0; }
+#endif
+            if ((prefix && !equal(expected, empty, prefix)) || expected[444] || expected[445]) {
                 return RB_RS_WZ_FOREIGN;
             }
         } else {

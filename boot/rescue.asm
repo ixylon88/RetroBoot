@@ -12,6 +12,12 @@ org 0x7C00
     %if RB_SECOND_BYTES < 33 || RB_SECOND_BYTES > RB_HDD_FILE_MAX
         %error Invalid second payload size
     %endif
+    %define SECOND_END (FIRST_END + (RB_SECOND_BYTES + 511) / 512)
+%endif
+%ifdef RB_INSTALLER_CD
+    %if RB_RESTART_BYTES < 33 || RB_RESTART_BYTES > RB_HDD_FILE_MAX
+        %error Invalid Setup restart payload size
+    %endif
 %endif
     jmp short normalize
     nop
@@ -77,7 +83,9 @@ entry:
     mov sp, 0x7C00
     cld
     sti
+%ifndef RB_INSTALLER_CD
     mov [drive], dl
+%endif
     cmp dl, 0                  ; defined boot medium A:, target remains 80h
     jne failed
     push ds
@@ -130,12 +138,20 @@ entry:
     div cx
     mov cl, dl
     inc cl
+%ifdef RB_INSTALLER_CD
+    mov dh, al
+    and dh, 1
+    shr ax, 1
+    mov ch, al
+    xor dl, dl                  ; CD boot is always emulated floppy A:
+%else
     xor dx, dx
     mov si, 2
     div si
     mov ch, al
     mov dh, dl
     mov dl, [drive]
+%endif
     mov ax, 0x0201
     pushad
     push ds
@@ -150,7 +166,11 @@ entry:
     push ds
     push es
     xor ah, ah
+%ifdef RB_INSTALLER_CD
+    xor dl, dl
+%else
     mov dl, [drive]
+%endif
     int 0x13
     pop es
     pop ds
@@ -219,13 +239,18 @@ entry:
     cld
     cmp ax, 0x4200               ; F8 starts the already verified rescue image
     je .launch
+    mov bp, second_program
     cmp al, 13
+    je .selected
+    cmp ax, 0x3f00               ; F5 independently checks Setup restarts
     jne .choose
-    mov bp, second_program       ; Enter replaces it with the verified wizard
+    mov bp, restart_program
     jmp .selected
 .launch:
-%endif
+    xor dl, dl
+%else
     mov dl, [drive]
+%endif
     jmp RB_LOAD_SEG:32
 failed:
     cld
@@ -261,11 +286,13 @@ print_line:
     ; First LBA, exclusive end, exact length, whole-file CRC32.
 first_program dw 33, FIRST_END, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
-second_program dw FIRST_END, FIRST_END + (RB_SECOND_BYTES + 511) / 512, RB_SECOND_BYTES
+second_program dw FIRST_END, SECOND_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
 %ifdef RB_INSTALLER_CD
+restart_program dw SECOND_END, SECOND_END + (RB_RESTART_BYTES + 511) / 512, RB_RESTART_BYTES
+    dd RB_RESTART_CRC
 ready db 'RB CD READY', 10
-menu db 13, 10, '  RetroBoot', 13, 10, 13, 10, '  ', RB_BOOT_MENU, 13, 10, 0
+menu db 13, 10, ' RetroBoot', 13, 10, 13, 10, ' ', RB_BOOT_MENU, 13, 10, 0
 %else
 menu db RB_BOOT_MENU, 13, 10, 0
 %endif
@@ -274,7 +301,9 @@ menu db RB_BOOT_MENU, 13, 10, 0
     hlt
     jmp .halt
 %endif
+%ifndef RB_INSTALLER_CD
 drive db 0
+%endif
 retries db 0
 lba dw 33
 message db 'RB RESCUE LOAD ERROR', 13, 10, 0

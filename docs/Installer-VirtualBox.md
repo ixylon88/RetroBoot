@@ -12,11 +12,13 @@ The preview stays in memory. It never formats a partition or starts an OS setup.
 ## 1 · Systeme wählen · Choose systems
 
 Auf der aktuellen CD öffnet **Enter** den hier gezeigten Assistenten.
-**F8** startet die unabhängige Rettungsdiagnose. Das neue Startmenü geht
+**F5** prüft einen Setup-Neustart und **F8** startet die unabhängige
+Rettungsdiagnose. Das neue Startmenü geht
 den Aufnahmen voraus. Erst im Assistenten liest RetroBoot die
 Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
 
-*On the current CD, **Enter** opens the wizard shown here. **F8** starts
+*On the current CD, **Enter** opens the wizard shown here.
+**F5** checks a Setup restart and **F8** starts
 the independent rescue diagnostic. The new menu precedes these screenshots.
 The wizard reads the partition tables and checks the sectors reserved for
 FAT metadata.*

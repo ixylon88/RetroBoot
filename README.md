@@ -33,9 +33,10 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 ## Plan an installation from one BIOS CD
 
-The CD waits for **Enter** to open the wizard or **F8** to start
+The CD waits for **Enter** to open the wizard, **F5** to check a
+[Setup restart](docs/Installer.md#controlled-setup-restart) or **F8** to start
 [read-only Rescue](docs/Installer.md#independent-rescue-boot). The boot
-sector loads and checks Rescue before offering either choice. **F8** works
+sector loads and checks Rescue before showing the menu. **F8** works
 with no hard disk, a damaged MBR or an unreadable wizard. In Rescue,
 **Enter** checks the first disk's partition tables.
 
@@ -59,7 +60,14 @@ After power-off, detach the backup and boot the RetroBoot CD again.
 It checks the isolated target, records `media_handoff` on L2 and displays
 the expected volume serial for `C:`. The external boot is manual. Testing
 stops at the DOS prompt or first Setup screen. The disk pairs from #140
-through #142 work with the new ISO.
+through #143 work with the new ISO.
+
+The **F5** test path requires the first isolated target, a recorded handoff
+and a populated system volume. Each restart requires a fresh disk ID and
+**Enter**. The first confirmation records `setup_in_progress` on L2. Later
+restarts leave L2 unchanged. RetroBoot passes control to the checked
+partition boot sector without running or repairing the MBR. Installation
+verification and approval are separate steps.
 
 ## From the BIOS to the three-system menu
 
