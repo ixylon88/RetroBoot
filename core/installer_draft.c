@@ -16,7 +16,9 @@ typedef struct {
 } draft;
 
 static draft shown, live;
+#ifndef RB_SETUP_HDD
 static rb_u8 proposed[512];
+#endif
 enum { NONE, SAVE_DRAFT, SAVE_PLAN };
 enum { STATE_A = 2, STATE_B = 3, WRITE_STATE_B = 2, WRITE_STATE_A = 3 };
 #ifndef RB_SETUP_RESTART
@@ -151,13 +153,24 @@ static const char *select_draft(draft *d)
     return 0;
 }
 
-/* Compare the complete BPB, both FATs (including unused entries) and the
-   entire root with the four-file template. Never follow a disk-provided LBA.
-   An attached backup has to retain all four initial records. */
+/* Reconstruct the unmodified four-file volume from the CD template.
+   F6 also uses these exact sectors as the before-images for its four
+   metadata writes. The original A/B records never move. */
+void rb_draft_metadata(rb_u32 lba, rb_u8 *expected)
+{
+    rb_u16 j;
+    clear(expected, 512);
+    for (j = 0; j < sizeof(metadata) / sizeof(metadata[0]); ++j) {
+        if (lba != metadata[j].lba) { continue; }
+        rb_copy_bytes(expected, metadata[j].bytes, sizeof(metadata[j].bytes));
+        rb_copy_bytes(expected + 510, metadata[j].signature, 2);
+    }
+}
+
 static const char *records(rb_setup_plan *plan, draft *d)
 {
     rb_u8 sector[512], physical[512], expected[512];
-    rb_u16 i, j, file = 0, a_phase = 0;
+    rb_u16 i, file = 0, a_phase = 0;
     rb_u32 lba;
     const char *error;
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
@@ -174,13 +187,12 @@ static const char *records(rb_setup_plan *plan, draft *d)
         if (rb_disk_read(lba, sector, 0) || rb_ata_copy_read(0, lba, physical)) { return RB_RS_FR_IO; }
         if (!equal(sector, physical, 512)) { return RB_RS_IP_CHANGED; }
         if (lba < file_lbas[0]) {
-            clear(expected, 512);
-            for (j = 0; j < sizeof(metadata) / sizeof(metadata[0]); ++j) {
-                if (lba != metadata[j].lba) { continue; }
-                rb_copy_bytes(expected, metadata[j].bytes, sizeof(metadata[j].bytes));
-                rb_copy_bytes(expected + 510, metadata[j].signature, 2);
-            }
+            rb_draft_metadata(lba, expected);
+#ifdef RB_SETUP_HDD
+            if (!rb_hdd_metadata(lba, sector, equal(sector, expected, 512))) { return RB_RS_WZ_DRAFT_OWNER; }
+#else
             if (!equal(sector, expected, 512)) { return RB_RS_WZ_DRAFT_OWNER; }
+#endif
         } else {
             if (file < STATE_A) {
                 rb_copy_bytes(d->record[file], sector, 512);
@@ -447,6 +459,10 @@ void rb_trial_get(rb_trial_info *info)
     info->vbr_crc = shown.vbr_crc;
 }
 
+#endif
+
+#ifndef RB_SETUP_HDD
+#ifdef RB_SETUP_RESTART
 /* Publish the flags in the older configuration sector while A7 still
    blocks all boots. Recheck both copies before B8 can be considered. */
 const char *rb_trial_stage(rb_setup_plan *plan)
@@ -517,3 +533,4 @@ const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
             || !equal(sector, proposed, 512)) { return RB_RS_WZ_DRAFT_IO; }
     return rb_draft_verify(plan, phase);
 }
+#endif

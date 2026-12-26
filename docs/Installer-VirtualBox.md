@@ -12,13 +12,15 @@ The preview stays in memory. It never formats a partition or starts an OS setup.
 ## 1 · Systeme wählen · Choose systems
 
 Auf der aktuellen CD öffnet **Enter** den hier gezeigten Assistenten.
-**F5** führt zu Setup-Neustart und Prüfstart. **F8** startet die unabhängige
+**F5** führt zu Setup-Neustart und Prüfstart. **F6** prüft den
+Festplattenstart der freigegebenen Testinstallation. **F8** startet die unabhängige
 Rettungsdiagnose. Das neue Startmenü geht den Aufnahmen voraus.
 Der Assistent liest die
 Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
 
 *On the current CD, **Enter** opens the wizard shown here.
-**F5** covers Setup restarts and verification. **F8** starts
+**F5** covers Setup restarts and verification. **F6** checks HDD startup
+on an approved test disk. **F8** starts
 the independent rescue diagnostic. The new menu precedes these screenshots.
 The wizard reads the partition tables and checks the sectors reserved for
 FAT metadata.*

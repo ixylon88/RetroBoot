@@ -19,6 +19,7 @@ from test_dos_countdown import compare
 from test_fat_format_plan import GEOMETRY, LANGUAGES, builds
 from test_fat_format_review import MODEL, enrolled_vdis, paired_floppy
 from test_fat_format_write import check_io
+from test_hdd import check_c_status
 from test_install_media import write_kit
 from test_install_plan import END, START, SYSTEMS, TABLES, HIDE_P1, HIDE_SHARED, SHOW_P2, SHOW_P3
 from test_menu import Qmp, screen_rows, wait_marker
@@ -79,7 +80,7 @@ def inventory(occupied=None):
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
          backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
-         slave=None, restart=False, guest=None, trial=False):
+         slave=None, restart=False, guest=None, trial=False, deploy=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -96,13 +97,16 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
         event = 'write_aio' if fault == 'write' else 'flush_to_disk'
         config.write_text(f'[inject-error]\nevent = "{event}"\niotype = "{fault}"\nerrno = "5"\nonce = "on"\n'
                           + (f'sector = "{writes[-1]}"\n' if fault == 'write' else ''))
+    hdd = medium is None
     args = [exe, '-L', bios.parent, '-bios', bios, '-machine', 'pc-i440fx-8.2,accel=tcg',
             '-cpu', '486', '-m', '16', '-nodefaults', '-vga', 'std', '-display', 'none',
-            '-boot', 'order=d,strict=on', '-serial', 'none', '-monitor', 'none', '-nic', 'none',
+            '-boot', 'order=c,strict=on' if hdd else 'order=d,strict=on',
+            '-serial', 'none', '-monitor', 'none', '-nic', 'none',
             '-no-reboot', '-qmp', 'stdio', '-global', 'isa-debugcon.iobase=0xe9', '-debugcon', f'file:{log}',
-            '-trace', f'events={work / "events.txt"},file={trace}',
-            '-drive', f'file={medium},if=none,id=cd,media=cdrom,format=raw,readonly=on',
-            '-device', f'ide-cd,drive=cd,bus=ide.1,unit={int(backup is not None)}']
+            '-trace', f'events={work / "events.txt"},file={trace}']
+    if not hdd:
+        args += ['-drive', f'file={medium},if=none,id=cd,media=cdrom,format=raw,readonly=on',
+                 '-device', f'ide-cd,drive=cd,bus=ide.1,unit={int(backup is not None)}']
     for channel, path, node in ((0, disk, 'target'), (1, backup, 'backup')):
         if path is None:
             continue
@@ -119,13 +123,14 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1) as proc:
         try:
             q, visits = Qmp(proc), Counter()
-            wait_marker(proc, log, 'RB CD READY\n', encoding='cp437')
-            for drive in q.call('query-blockstats'):
-                if drive.get('device') in ('target', 'backup'):
-                    if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
-                        raise ValueError(name + ': disk accessed before CD selection')
-            selection = 'f5' if restart else 'ret'
-            q.call('send-key', {'keys': [{'type': 'qcode', 'data': selection}], 'hold-time': 20})
+            if not hdd:
+                wait_marker(proc, log, 'RB CD READY\n', encoding='cp437')
+                for drive in q.call('query-blockstats'):
+                    if drive.get('device') in ('target', 'backup'):
+                        if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
+                            raise ValueError(name + ': disk accessed before CD selection')
+                selection = 'f6' if deploy else 'f5' if restart else 'ret'
+                q.call('send-key', {'keys': [{'type': 'qcode', 'data': selection}], 'hold-time': 20})
 
             def page(key, state, *expected, timeout=45):
                 if key:
@@ -133,7 +138,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 if state is None:
                     return
                 visits[state] += 1
-                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=timeout,
+                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=max(120, timeout) if deploy else timeout,
                             occurrence=visits[state], encoding='cp437')
                 q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
                 rows = screen_rows(vga.read_bytes())
@@ -144,23 +149,34 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
 
             yield page
             transfer = 'RB INSTALLER TRIAL BOOT' if trial else 'RB INSTALLER RESTART BOOT'
+            if hdd:
+                transfer = 'RB INSTALLER HDD BOOT'
             if guest:
                 data = wait_marker(proc, log, guest + '\n', encoding='cp437')
                 if transfer + '\n' not in data.split(guest)[0]:
                     raise ValueError('Missing checked transfer before guest')
-            elif not cut:
+            elif not cut and not hdd:
                 page('esc', 'END')
             q.call('stop')
-            if restart:
+            if restart or hdd or deploy:
                 transfers = [s for s in log.read_text(encoding='cp437').splitlines()
-                             if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT')]
+                             if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT', 'RB INSTALLER HDD BOOT')]
                 if transfers != ([transfer] if guest else []):
                     raise ValueError('Unexpected Setup or verification boot')
             if not guest or guest == 'RB HANDOFF PASS':  # FreeDOS takes over conventional memory.
                 q.call('pmemsave', {'val': 0x10000, 'size': 65536, 'filename': str(ram)})
-                check_memory(ram.read_bytes(), build['binary'], build['memory'], zero_bss=False)
+                if hdd:
+                    # The normal HDD bootstrap does not poison free RAM as the CD does.
+                    check_c_status(log.read_text(encoding='cp437'), 'EDD')
+                    data = ram.read_bytes()
+                    guard = build['memory']['header']['stack_low']
+                    if not data.startswith(build['binary']) or data[guard:guard + 2] != b'\x5a\xa5':
+                        raise ValueError('HDD stage or stack guard changed')
+                else:
+                    check_memory(ram.read_bytes(), build['binary'], build['memory'], zero_bss=False)
             devices = {d['device']: d['inserted'] for d in q.call('query-block') if 'inserted' in d}
-            if not devices['cd']['ro'] or any(devices[n]['ro'] for n in ('target', 'backup') if n in devices):
+            if ((not hdd and not devices['cd']['ro'])
+                    or any(devices[n]['ro'] for n in ('target', 'backup') if n in devices)):
                 raise ValueError('Expected a read-only CD and writable test HDDs')
             stats = {d['device']: d['stats'] for d in q.call('query-blockstats')}
             if writes:
@@ -197,7 +213,7 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
             q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
             if load_catalog(lang)['WZ_BOOT_MENU'] not in screen_rows(vga.read_bytes())[3]:
                 raise ValueError('Missing CD boot menu')
-            for key in ('0', '1', 'h', {'installer': 'ret', 'restart': 'f5', None: 'f8'}[failure]):
+            for key in ('0', '1', 'h', {'installer': 'ret', 'restart': 'f5', 'hdd': 'f6', None: 'f8'}[failure]):
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
         if failure:
             data = wait_marker(proc, log, 'RB RESCUE LOAD ERROR\n', encoding='cp437')
@@ -218,7 +234,7 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
     print(f'{lang} CD {name} | {"load stopped" if failure else "F8, F4, Esc, Enter"} | zero writes', flush=True)
 
 
-def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart):
+def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart, deploy):
     medium = shipped / LANGUAGES[lang] / CD
     with raw.open('rb') as f:
         mbr = f.read(SECTOR)
@@ -261,8 +277,10 @@ def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, rest
     first = start + 33 * SECTOR
     second = first + ((len(rescue['binary']) + SECTOR - 1) // SECTOR) * SECTOR
     third = second + ((len(installer[1]['binary']) + SECTOR - 1) // SECTOR) * SECTOR
+    fourth = third + ((len(restart['binary']) + SECTOR - 1) // SECTOR) * SECTOR
     for program, offset, binary in (('installer', second, installer[1]['binary']),
                                     ('restart', third, restart['binary']),
+                                    ('hdd', fourth, deploy['binary']),
                                     ('rescue', first, rescue['binary'])):
         if original[offset:offset + len(binary)] != binary:
             raise ValueError('Embedded CD program differs from the verified build')
@@ -784,6 +802,7 @@ def run(exe, bios, full=(), plan_faults=False):
     builds_by_lang = builds('installer')
     rescue = builds('retroboot-rescue')
     restart = builds('setup-restart', embedded=True)
+    deploy = builds('setup-hdd', embedded=True)
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -792,7 +811,7 @@ def run(exe, bios, full=(), plan_faults=False):
         original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
         for lang in LANGUAGES:
             rescue_campaign(exe, bios, work, shipped, raw, lang, builds_by_lang[lang],
-                            rescue[lang][1], restart[lang][1])
+                            rescue[lang][1], restart[lang][1], deploy[lang][1])
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
         draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults)

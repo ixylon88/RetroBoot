@@ -25,6 +25,10 @@ extern rb_install_tables rb_setup_original;
 rb_u32 rb_draft_state_lba(int second);
 rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
 const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase);
+#ifdef RB_SETUP_HDD
+void rb_draft_metadata(rb_u32 lba, rb_u8 *expected);
+int rb_hdd_metadata(rb_u32 lba, const rb_u8 *sector, int original);
+#endif
 #ifdef RB_SETUP_RESTART
 typedef struct {
     rb_u16 config_file, staged;

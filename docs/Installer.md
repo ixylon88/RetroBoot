@@ -13,11 +13,13 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
 **Enter** öffnet im Startmenü der CD den Assistenten. **F5** führt zum
 [Setup-Neustart](#kontrollierter-setup-neustart) oder zu
-[Prüfstart und Freigabe](#prüfstart-und-freigabe). **F8** startet
+[Prüfstart und Freigabe](#prüfstart-und-freigabe). **F6** prüft
+[Festplattenstart und MBR-Reparatur](#festplattenstart-und-mbr-reparatur).
+**F8** startet
 [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
-**Die Plattenpaare aus #140 bis #144 passen weiterhin.** Bei ausgeschalteter
+**Die Plattenpaare aus #140 bis #145 passen weiterhin.** Bei ausgeschalteter
 VM genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf, Plan
 oder eine vorgemerkte Übergabe bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
@@ -36,7 +38,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder Neustart mit **F5** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F5** / **F6** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -188,7 +190,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter** oder **F5**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F5** oder **F6**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -252,8 +254,8 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    angeforderten Neustart sind **F5**, Platten-ID und **Enter** erneut nötig.
    RetroBoot schreibt dabei keinen weiteren Sektor.
 
-Setup darf den Startcode des MBR ersetzt haben. RetroBoot führt diesen
-Code weder aus noch repariert es ihn. Die Platten-ID, die isolierte
+Setup darf den Startcode des MBR ersetzt haben. **F5** überspringt ihn
+und lässt ihn unverändert. Die Platten-ID, die isolierte
 Partitionssicht, die Seriennummer und der Aufbau des vorbereiteten Volumes
 müssen erhalten sein. Die Prüfung umfasst den Startsektor, die relevanten
 FAT-Einträge und die Dateien `IO.SYS`, `MSDOS.SYS` und `COMMAND.COM`.
@@ -304,8 +306,44 @@ Die übrigen Ziele bleiben geplant. Es erfolgt kein automatischer Start.
 **Bei fehlgeschlagenem Start, verlorenem Code oder unklarer Zuordnung
 mit Esc abbrechen.** Die Platte für die Diagnose aufbewahren. **F8**
 bleibt erreichbar. Ein neuer Versuch ist auf einer getrennten Kopie des
-Stands vor dem Prüfstart möglich. Die CD repariert keinen MBR und
-installiert noch kein Festplattenmenü.
+Stands vor dem Prüfstart möglich.
+
+## Festplattenstart und MBR-Reparatur
+
+**Nur für die vorbereiteten Testfälle.** Der Test mit Originalmedien endet
+weiterhin am DOS-Prompt oder ersten Setup-Bild. Ein leerer Startcode und
+die beiden projektspezifischen Testprogramme sind bekannt. Bei fremdem
+MBR-Code, auch nach einem echten Windows-Setup, bleibt der Einbau gesperrt.
+Die Erkennung eines Betriebssystems genügt dafür nicht.
+
+1. Vor dem Einbau eine separate Kopie der ausgeschalteten VM aufbewahren.
+   Nur die freigegebene Zielplatte am ersten IDE-Anschluss belassen.
+   Von der CD starten und **F6** wählen. Das erste Ziel, die Platten-ID,
+   die ausstehenden L2-Sektoren und die beiden CRC32-Werte des MBR-Codes
+   prüfen. Bei unklarer Zuordnung mit **Esc** abbrechen.
+2. Die acht gelben Stellen der Platten-ID ohne `0x` eingeben. **Enter**
+   öffnet die Rückfrage. Erst **J** auf der deutschen oder **Y** auf der
+   englischen CD bestätigt die angezeigten Änderungen.
+3. RetroBoot sichert den bisherigen MBR auf L2 und legt die Startdateien
+   neben den vier vorhandenen Datensätzen an. Nach dem Rücklesen wird
+   zuletzt der MBR umgestellt. Die Bytes 440 bis 511 bleiben unverändert.
+   Dazu gehören die Plattenkennung, die Partitionstabelle und die Signatur.
+4. Nach der Erfolgsmeldung mit **Esc** beenden, ausschalten und die CD
+   entfernen. Beim Start von Festplatte wartet das Menü auf **Enter** für
+   das hervorgehobene erste System. **Esc** hält an. Die anderen Einträge
+   bleiben geplant. Erst das gestartete Gastsystem kann schreiben.
+
+Zur Kontrolle oder nach einem Abbruch dieselbe ISO in derselben Sprache
+erneut mit **F6** starten. Ein vollständiger Einbau bleibt unverändert.
+Sind die ersten Schritte vollständig gespeichert, zeigt die CD die noch
+fehlenden Schreibvorgänge zur erneuten Bestätigung an. Bei einer Sperre
+die Platte unverändert lassen. **F8** öffnet die unabhängige Diagnose.
+
+Hat ein bekannter Test-Startcode den RetroBoot-Code ersetzt, bietet **F6**
+nach Prüfung von L2 und System nur die Reparatur von LBA 0 an. Sie benötigt
+wieder Platten-ID, **Enter** und **J**. Die Kopie auf L2 dient zum Vergleich.
+Sie ersetzt keine externe Sicherung. Ein beschädigter Datensatz oder eine
+geänderte Partitionstabelle sperrt die Reparatur.
 
 ## Was geprüft wird
 
@@ -350,9 +388,10 @@ The preview is read-only. **S** saves a draft and **P** commits a plan.
 media after a cold boot with the backup detached. Each operation requires
 separate confirmation. At the CD menu **Enter** opens the wizard,
 **F5** offers [Setup restarts](#controlled-setup-restart) and
-[verification](#verification-boot-and-approval), and **F8**
+[verification](#verification-boot-and-approval), **F6** checks
+[HDD startup and MBR repair](#hdd-startup-and-mbr-repair), and **F8**
 starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
-**0** starts nothing. The disk pairs from #140 through #144 remain
+**0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
 files. Keep the test pair separate from real data.
@@ -365,7 +404,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or restart with **F5** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F5** / **F6** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -506,8 +545,8 @@ The test leaves no flag on the hard disk.
    A recorded handoff remains unchanged.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
-prevents the menu from appearing. If loading fails after **Enter**
-or **F5**, **F8** remains available on the next CD boot. The diagnostic
+prevents the menu from appearing. If loading fails after **Enter**,
+**F5** or **F6**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -565,8 +604,8 @@ restart request on its own.
    requires **F5**, the disk ID and **Enter** again. RetroBoot makes no
    further writes.
 
-Setup may have replaced the MBR bootstrap. RetroBoot neither runs nor
-repairs it. The disk ID, isolated partition view, volume serial and
+Setup may have replaced the MBR bootstrap. **F5** skips that code and
+leaves it intact. The disk ID, isolated partition view, volume serial and
 prepared volume layout must remain intact. Checks cover the boot sector,
 the relevant FAT links and the files `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM`.
 They cannot authenticate these files or establish Setup completion.
@@ -611,8 +650,40 @@ stay planned. There is no automatic boot.
 
 **If the trial failed, the code was lost or the boot was ambiguous, press
 Esc.** Preserve the disk for diagnosis. **F8** remains available. A fresh
-attempt can use a separate copy of the pre-trial disk. This CD neither
-repairs the MBR nor installs an HDD menu.
+attempt can use a separate copy of the pre-trial disk.
+
+## HDD startup and MBR repair
+
+**Disposable fixtures only.** The original-media test still ends at the DOS
+prompt or first Setup screen. Only a blank bootstrap and the two project
+test bootstraps are recognized. Unknown MBR code, including an unregistered
+Windows bootstrap, blocks installation even after a successful trial.
+
+1. Keep a separate copy of the powered-off VM. Leave only the approved
+   target disk on the primary IDE master. Boot the CD and select **F6**.
+   Check the first target, disk ID, remaining L2 sectors and both CRC32
+   values for the MBR code. Press **Esc** if anything is uncertain.
+2. Enter the eight yellow disk ID digits without `0x`. **Enter** opens
+   the final question. Only **Y** in English or **J** in German authorizes
+   the displayed changes.
+3. RetroBoot saves the current MBR on L2 and installs its boot files
+   alongside the four existing records. After readback it switches the MBR
+   last. Bytes 440 through 511 retain the disk identity, partition table
+   and boot signature.
+4. After success, press **Esc**, power off and remove the CD. On HDD boot,
+   **Enter** starts the highlighted first system. **Esc** halts. Other
+   entries remain planned. The HDD menu only reads the disk. The guest
+   can write once started.
+
+For a check or an interrupted install, cold-boot the same ISO in the same
+language and select **F6**. An intact installation needs no writes.
+A completed prefix allows a fresh review of only the remaining writes.
+If blocked, preserve the disk. **F8** remains available for diagnosis.
+
+If a known test bootstrap replaced RetroBoot, **F6** checks L2 and the
+approved system again. The repair writes only LBA 0 after another disk ID,
+**Enter** and **Y**. The saved MBR is a comparison record. Keep a separate
+external backup. A damaged record or changed partition table blocks repair.
 
 ## Full check with the backup disk
 
@@ -646,8 +717,8 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, restoring boot code and
-validating the original Setup sequences remain open in
+authorize a boot. Preparing further targets, reviewing original OS bootstraps
+and validating the original Setup sequences remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 On Linux, `make toolchain` followed by `make installer-test` builds and boots
@@ -680,6 +751,11 @@ a cold return in the other language, explicit approval and read-only
 inspection. Independent host encoders supply the expected whole images.
 The tests include power-loss boundaries, altered files, rejected codes,
 interrupted writes and a P2 FreeDOS boot.
+
+`python3 tools/test_installer_hdd.py --freedos` checks the **F6** write
+order, independent HDD starts on P1 through P3, the FreeDOS drive identity
+on P2 and recovery after write and flush failures. Whole-disk comparisons
+cover the initial installation, HDD-only boot and code-only repair.
 
 `python3 tools/test_installer_prepare.py --targets 3 --handoff --resume --faults`
 also prepares P3, tests its handoff, continues an interrupted P2 and

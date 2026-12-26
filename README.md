@@ -33,12 +33,14 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 ## Plan an installation from one BIOS CD
 
-The CD waits for **Enter** to open the wizard, **F5** for
-[Setup restarts](docs/Installer.md#controlled-setup-restart) and
-[verification](docs/Installer.md#verification-boot-and-approval), or **F8** to start
-[read-only Rescue](docs/Installer.md#independent-rescue-boot). The boot
-sector loads and checks Rescue before showing the menu. **F8** works
-with no hard disk, a damaged MBR or an unreadable wizard. In Rescue,
+| CD key | Purpose |
+| --- | --- |
+| **Enter** | Open the installation wizard |
+| **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
+| **F6** | [Install HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
+| **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
+
+The CD verifies Rescue before presenting these choices. In Rescue,
 **Enter** checks the first disk's partition tables.
 
 The [installation wizard](docs/Installer.md#installation-wizard) previews up to
@@ -61,7 +63,7 @@ After power-off, detach the backup and boot the RetroBoot CD again.
 It checks the isolated target, records `media_handoff` on L2 and displays
 the expected volume serial for `C:`. The external boot is manual. Testing
 stops at the DOS prompt or first Setup screen. The disk pairs from #140
-through #144 work with the new ISO.
+through #145 work with the new ISO.
 
 The **F5** test path requires the first isolated target, a recorded handoff
 and a populated system volume. Each restart requires a fresh disk ID and
@@ -73,8 +75,15 @@ After Setup has finished, **V** on the **F5** review offers one controlled
 boot of the first system. Record the displayed trial code before confirming.
 On a fresh CD boot the code checks the target against the earlier observation.
 Only explicit confirmation of a successful DOS prompt or Windows desktop
-can release the first profile. Other planned systems stay untouched. The
-installer test disk still has no HDD menu.
+can release the first profile. Other planned systems stay untouched.
+
+**F6** is a separate step on disposable fixtures. It saves the pre-install
+MBR on L2, adds the loader beside the four existing records and switches
+the MBR last. On the next HDD-only boot, **Enter** starts the first approved
+system. A matching CD can restore just the RetroBoot code if a known test
+bootstrap replaced it. Unrecognized code, including unregistered original
+OS bootstraps, blocks the operation. The original-media test still stops
+at the first prompt or Setup screen.
 
 ## From the BIOS to the three-system menu
 

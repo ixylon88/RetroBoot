@@ -1,6 +1,6 @@
 # Installation-state records and F6 diagnosis
 
-F6 reads `RBCFG.A/B` and `RBSTATE.A/B` independently, then compares a selected
+On the diagnostic HDD image, F6 reads `RBCFG.A/B` and `RBSTATE.A/B` independently, then compares a selected
 profile with the current target's validated volume boot record (VBR). This
 implements the read-only foundation of specification v0.2 sections 10 and 12.
 It does not run an OS, establish safe visibility, inspect OS files, execute a
@@ -14,7 +14,7 @@ result at the next boot. [Saving a DOS boot block](#saving-a-dos-boot-block)
 
 The [installation wizard](Installer.md#commit-a-plan) uses the existing
 configuration v2 and state v1 formats on a separate staging disk. Its
-hidden FAT16 volume has no HDD loader. The first state transition has
+hidden FAT16 volume initially has no HDD loader. The first state transition has
 one permitted predecessor and one permitted result.
 
 | L2 file | LBA | Initial contents | Permitted change |
@@ -221,6 +221,64 @@ The CD resolves the four preallocated records from its verified L2 template.
 The HDD file loader still requires an installed RetroBoot MBR marker and
 management pointer. A profile that passes the record and live VBR checks
 does not supply those missing boot components.
+
+## Deploying the first approved HDD entry
+
+[CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
+program. The CD still checks Rescue before presenting the four choices.
+The HDD stage is linked with read-only disk services. Neither program
+performs a Setup restart or changes a configuration or state record.
+
+Both require the sole enrolled primary master, EDD, the reviewed isolated
+MBR tail and all three EBRs. Both repeat the F5 checks on the canonical
+draft and approved profile, A7/B8, first VBR, system files and active
+partition. The HDD context uses the fixed release identity without a CD.
+Every later entry stays planned. The HDD stage checks the installation
+before display and again after Enter. Esc halts. No other key starts an OS.
+
+### L2 files and write order
+
+| Order | Address on the reference disk | Action |
+| --- | --- | --- |
+| 1 | `0x00AFC3F9`, `0x00AFC3FA` | Store the complete pre-switch MBR and comparison record in `RBSTART.BIN`. |
+| 2 | From `0x00AFC3FD` and `0x00AFC40D` | Copy the nonzero sectors of `RBBOOT.SYS` and `RBSTG2.BIN` from the sealed CD release. |
+| 3 | `0x00AFC2CD`, `0x00AFC34B`, `0x00AFC3C9` | Extend the two FATs and the root directory. Clusters 2 through 5 keep the four original files. |
+| 4 | `0x00AFC2CC` | Install the L2 VBR with the bootstrap pointer, count and checksum. Preserve the staged volume parameters. |
+| 5 | `0x00000000` | Switch to the RetroBoot MBR with the L2 pointer. Keep all 72 tail bytes. |
+
+The comparison record begins with `RBHDD001`. Nine little-endian 32-bit
+fields follow in order. The first three are the CRC32 values of the saved
+512-byte MBR, the original 508-byte draft body and the approved 512-byte
+VBR. Next come the two stable file and boot-area fingerprints used for the
+trial, three file lengths and the original draft generation. Zero padding
+extends to byte 507. The final CRC32 covers the preceding 508 bytes. This
+record detects accidental changes. A separate external backup is necessary.
+
+The generated ATA address list excludes all A/B records and all OS volumes.
+Before allocation the CD checks the rest of the L2 data area for zeroes,
+including cluster slack. Only an exact prefix of the expected sector
+sequence can resume. A pending metadata sector must still equal its original
+four-file template. Each confirmed write requires a fresh before-image,
+a flush and matching BIOS and ATA readback. The CD verifies the completed
+L2 release and live installation before switching LBA 0 and checks them
+again after the switch. Any error ends the attempt. Resume uses the same
+CD release and language with a fresh disk ID and explicit confirmation.
+
+### Code-only repair
+
+With all L2 files and metadata intact, a matching MBR leads to read-only
+inspection. The enrolled test inputs are zero code, the halted test stub
+and the project active-partition test bootstrap. The repair also accepts a
+prefix of RetroBoot followed by the remaining saved, blank or active-test
+code, or a matching 436-byte RetroBoot prefix with a changed L2 pointer.
+The CD uses its own L2 address. It never follows the damaged pointer.
+
+After another review, only LBA 0 may be written. The first 440 bytes come
+from the verified release and bytes 440 through 511 come from the rechecked
+live disk. No saved partition table is replayed. An unrecognized bootstrap,
+changed table, foreign disk, missing approval or inconsistent L2 stops the
+operation. Reviewing real Setup code and deploying a second system remain
+separate work under [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 ## Manual check
 

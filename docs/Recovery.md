@@ -17,6 +17,16 @@ the cause and the specific disk before offering a repair.
 T16 leaves both configuration copies unchanged. The installed shared menu
 has no `RBCFG.A/B` files. Missing copies there are expected.
 
+## First system on the installer test disk
+
+Use the [same installer CD and language with F6](Installer.md#hdd-startup-and-mbr-repair).
+An intact loader produces a read-only result. A complete prefix of L2
+writes can resume after another review. When L2 is complete and verified,
+a recognized replacement or interrupted MBR code switch permits a separate
+repair of bytes 0 through 439. The current disk identity, table and signature
+must already match. Preserve the disk on any discrepancy. **F8** remains
+independent. The three-system recovery images below use another L2 layout.
+
 ## Installed three-system menu
 
 The 8 GB layout uses one primary IDE master. Boot the repair floppy in the
