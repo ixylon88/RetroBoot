@@ -5,6 +5,11 @@
 
 typedef struct {
     rb_u32 digest[2], io_size;
+#ifdef RB_SETUP_RESTART
+    /* Stable boot and file data, excluding unrelated FAT entries, access
+       dates and the changing free-space hints of a running DOS volume. */
+    rb_u32 trial[2], sizes[3];
+#endif
 } rb_installed_reference;
 
 /* Read the released P2 FAT32 layout on the sole target. The returned VBR

@@ -25,5 +25,15 @@ extern rb_install_tables rb_setup_original;
 rb_u32 rb_draft_state_lba(int second);
 rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
 const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase);
+#ifdef RB_SETUP_RESTART
+typedef struct {
+    rb_u16 config_file, staged;
+    rb_u32 config_lba, generation, config_crc, vbr_crc;
+} rb_trial_info;
+void rb_trial_get(rb_trial_info *info);
+const char *rb_trial_stage(rb_setup_plan *plan);
+const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc);
+#else
 const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase);
+#endif
 #endif

@@ -261,13 +261,14 @@ static rb_u16 planned_page(int resumed, rb_u16 phase)
     rb_preparation r;
     rb_u16 key;
     const char *error;
-    if (phase == RB_INSTALL_SETUP) {
+    if (phase == RB_INSTALL_SETUP || phase == RB_INSTALL_VERIFY || phase == RB_INSTALL_READY) {
         page(CHECK, RB_RS_WZ_PREP_EXIT);
         identity();
-        text(7, 4, RB_RS_WZ_RESTART_PENDING, GOLD);
+        text(7, 4, phase == RB_INSTALL_SETUP ? RB_RS_WZ_RESTART_PENDING :
+                   phase == RB_INSTALL_VERIFY ? RB_RS_WZ_TRIAL_PENDING : RB_RS_WZ_TRIAL_RECORDED, GOLD);
         sequence();
         text(18, 4, RB_RS_WZ_MEDIA_RESTART, NORMAL);
-        text(20, 4, RB_RS_WZ_RESTART_HINT, CYAN);
+        text(20, 4, phase == RB_INSTALL_SETUP ? RB_RS_WZ_RESTART_HINT : RB_RS_WZ_TRIAL_HINT, CYAN);
         marker("RB INSTALLER RESTART PENDING");
         while (rb_console_key() != 27) {}
         return 27;

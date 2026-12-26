@@ -132,6 +132,9 @@ static int fingerprint_io(rb_installed_reference *ref, rb_u32 cluster, rb_u32 *b
         /* Only bytes below the directory length belong to the file. */
         clear(fs.sector + used, 512 - used);
         rb_fingerprint_sector(ref->digest, lba + i, fs.sector);
+#ifdef RB_SETUP_RESTART
+        rb_fingerprint_sector(ref->trial, lba + i, fs.sector);
+#endif
         *bytes_left -= used;
     }
     return 1;
@@ -167,6 +170,9 @@ static int system_files(rb_u32 root, rb_installed_reference *ref)
         if (!n) { return 0; }
         start_chain(&cycle, n);
         bytes_left = fs.size[i];
+#ifdef RB_SETUP_RESTART
+        ref->sizes[i] = bytes_left;
+#endif
         remaining = (fs.size[i] - 1) / (fs.disk->fat.spc * 512UL) + 1;
         if (remaining > fs.disk->fat.clusters) { return 0; }
         do {
@@ -282,6 +288,7 @@ const char *rb_installed_fat(rb_install_snapshot *s, rb_handoff_buffer *boot,
         if (read(lba, fs.sector, s)) { return RB_RS_FP_IO; }
 #ifdef RB_SETUP_RESTART
         if (offsets[i] == 6 && !equal(vbr, fs.sector, 512)) { return RB_RS_WZ_RESTART_VOLUME; }
+        if (offsets[i] == 2 || offsets[i] == 8) { rb_fingerprint_sector(ref->trial, lba, fs.sector); }
 #endif
         if (offsets[i] == 1 || offsets[i] == 7) {
             if (dword(fs.sector) != 0x41615252UL || dword(fs.sector + 484) != 0x61417272UL

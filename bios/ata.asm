@@ -122,8 +122,8 @@ transfer:
     cmp bl, 0x30
     jne .copy_input
 %ifdef RB_SETUP_RESTART
-    cmp ax, 2                     ; F5 can only advance the older RBSTATE.B
-    jne .invalid
+    cmp ax, 4                     ; F5 owns only RBCFG.A/B and RBSTATE.B/A on L2
+    jae .invalid
 %endif
     cmp ax, (install_lbas_end - install_lbas) / 4
     jae .invalid

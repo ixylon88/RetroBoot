@@ -11,12 +11,13 @@ Entwurf nach eigener Bestätigung und Vollprüfung als Installationsplan fest.
 **H** merkt nach einem Kaltstart ohne Sicherungsplatte die Übergabe
 an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
-**Enter** öffnet im Startmenü der CD den Assistenten. **F5** prüft einen
-[Setup-Neustart](#kontrollierter-setup-neustart). **F8** startet
+**Enter** öffnet im Startmenü der CD den Assistenten. **F5** führt zum
+[Setup-Neustart](#kontrollierter-setup-neustart) oder zu
+[Prüfstart und Freigabe](#prüfstart-und-freigabe). **F8** startet
 [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
-**Die Plattenpaare aus #140 bis #143 passen weiterhin.** Bei ausgeschalteter
+**Die Plattenpaare aus #140 bis #144 passen weiterhin.** Bei ausgeschalteter
 VM genügt der Wechsel auf die neue ISO. Ein vorhandener Entwurf, Plan
 oder eine vorgemerkte Übergabe bleibt erhalten. Für einen frischen Test beide VDIs aus diesem Paket
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
@@ -263,6 +264,49 @@ prüfen. Bei einer Sperre die Platte unverändert lassen. **F8** steht beim
 nächsten CD-Start für die Diagnose zur Verfügung. Es gibt keine automatische
 Wiederholung, Freigabe oder Vorbereitung des nächsten Ziels.
 
+## Prüfstart und Freigabe
+
+Dieser Ablauf gilt für eine fertig eingerichtete Testkopie nach einem
+bestätigten Setup-Neustart. Beim manuellen Test mit Originalmedien gilt
+weiterhin die Grenze am DOS-Prompt oder ersten Setup-Bild. **V** ist
+erst nach Abschluss von Setup vorgesehen. Solange Setup noch Neustarts
+anfordert, gilt der [normale Ablauf mit F5](#kontrollierter-setup-neustart).
+
+1. Vor dem Prüfstart eine unveränderte Kopie der ausgeschalteten VM
+   aufbewahren. Nur die Zielplatte bleibt angeschlossen. Von der CD
+   starten und **F5** wählen. Das erste System und die Partition prüfen.
+   Bei leerem Eingabefeld **V** drücken.
+2. **Den achtstelligen Prüfcode im Testprotokoll notieren.** Er wird
+   nach der Rückkehr nicht erneut angezeigt. Die gelben Stellen der
+   Platten-ID eingeben und mit **Enter** bestätigen. **Esc** bricht
+   vor der Bestätigung ohne Schreibzugriff ab.
+3. RetroBoot prüft das Ziel erneut, schreibt `verification_required` in
+   `RBSTATE.A` auf L2 und liest den Stand zurück. Erst dann startet es den
+   geprüften Partitionsbootsektor. Der Versuch ist damit verbraucht, auch
+   wenn vor dem Sprung der Strom ausfällt.
+4. Festhalten, ob das **vorgesehene System** den DOS-Prompt oder den
+   Windows-Desktop erreicht hat. Nur nach erfolgreichem Start das System
+   regulär herunterfahren und wieder von der RetroBoot-CD starten.
+   **F5** öffnet jetzt die Freigabe. Die Sprache der CD darf wechseln.
+5. Den notierten Prüfcode ohne `0x` eingeben. **Enter** zeigt die
+   Bestätigungsfrage. Erst **J** auf der deutschen oder **Y** auf der
+   englischen CD bestätigt den Erfolg. **Esc** lässt die Freigabe offen.
+   Ein passender Code allein belegt keinen erfolgreichen Start.
+
+Die Freigabe aktualisiert zuerst die ältere Konfigurationskopie auf L2.
+Erst nach erneuter Prüfung erhält der erste Eintrag in `RBSTATE.B` den
+Zustand `ready` mit der Prüfsumme seines Startsektors. Nach einem Abbruch
+zwischen beiden Schreibvorgängen bleiben Prüfcode und Bestätigung nötig.
+Die CD zeigt dann nur noch den ausstehenden Schreibzugriff an. Bei
+vollständiger Freigabe prüft **F5** den Stand ohne weiteren Schreibzugriff.
+Die übrigen Ziele bleiben geplant. Es erfolgt kein automatischer Start.
+
+**Bei fehlgeschlagenem Start, verlorenem Code oder unklarer Zuordnung
+mit Esc abbrechen.** Die Platte für die Diagnose aufbewahren. **F8**
+bleibt erreichbar. Ein neuer Versuch ist auf einer getrennten Kopie des
+Stands vor dem Prüfstart möglich. Die CD repariert keinen MBR und
+installiert noch kein Festplattenmenü.
+
 ## Was geprüft wird
 
 Die Vorschau zeigt die LBA-Grenzen der Zielpartition und der FAT-Metadaten
@@ -305,9 +349,10 @@ The preview is read-only. **S** saves a draft and **P** commits a plan.
 **F** prepares the first target. **H** records the handoff to original
 media after a cold boot with the backup detached. Each operation requires
 separate confirmation. At the CD menu **Enter** opens the wizard,
-**F5** checks a [Setup restart](#controlled-setup-restart) and **F8**
+**F5** offers [Setup restarts](#controlled-setup-restart) and
+[verification](#verification-boot-and-approval), and **F8**
 starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
-**0** starts nothing. The disk pairs from #140 through #143 remain
+**0** starts nothing. The disk pairs from #140 through #144 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
 files. Keep the test pair separate from real data.
@@ -530,6 +575,45 @@ After an uncertain write, power off and check again with **F5**. If
 blocked, preserve the disk. **F8** remains available for diagnosis on
 the next CD boot. No retry, approval or next target preparation is automatic.
 
+## Verification boot and approval
+
+This procedure covers a completed installation on a disposable test copy
+after a confirmed Setup restart. Manual testing with original media still
+stops at the DOS prompt or first Setup screen. **V** is for use after
+Setup finishes. For further Setup restarts, continue with the
+[ordinary F5 procedure](#controlled-setup-restart).
+
+1. Retain a copy of the powered-off VM from before the trial. Keep only
+   the target disk attached. Boot the CD, press **F5** and check the first
+   system and partition. Press **V** with an empty input field.
+2. **Record the eight-digit trial code in the test log.** It will no longer
+   be displayed on return. Enter the yellow disk ID digits and press
+   **Enter**. **Esc** cancels without a write before confirmation.
+3. RetroBoot checks the target again, records `verification_required` in
+   `RBSTATE.A` on L2 and reads it back before transferring control to the
+   checked partition sector. The trial is consumed even if power fails
+   before the jump.
+4. Record whether the **intended system** reached its DOS prompt or Windows
+   desktop. Only after a successful boot, shut down cleanly and boot the
+   RetroBoot CD again. **F5** now opens the approval review. Either CD
+   language works.
+5. Enter the recorded trial code without `0x`. **Enter** shows the final
+   question. Only **Y** on the English CD or **J** on the German CD confirms
+   success. **Esc** leaves approval pending. The code alone cannot establish
+   a successful OS boot.
+
+Approval updates the older configuration copy on L2 first. After fresh
+checks the first entry in `RBSTATE.B` reaches `ready` with its boot sector
+checksum. If interrupted between writes, approval still requires the
+code and confirmation. The CD shows only the outstanding write. After
+completion, **F5** checks the result without further writes. Other entries
+stay planned. There is no automatic boot.
+
+**If the trial failed, the code was lost or the boot was ambiguous, press
+Esc.** Preserve the disk for diagnosis. **F8** remains available. A fresh
+attempt can use a separate copy of the pre-trial disk. This CD neither
+repairs the MBR nor installs an HDD menu.
+
 ## Full check with the backup disk
 
 From **Plan checked**, **B** starts the optional read-only comparison. A short
@@ -590,6 +674,12 @@ the disk is compared after cancellation, first confirmation and a repeat
 boot. The FreeDOS case starts a real FAT32 guest on P2. Additional checks
 cover inconsistent records, changed files, invalid chains and write or
 flush errors.
+
+`python3 tools/test_installer_verify.py --freedos` follows a trial through
+a cold return in the other language, explicit approval and read-only
+inspection. Independent host encoders supply the expected whole images.
+The tests include power-loss boundaries, altered files, rejected codes,
+interrupted writes and a P2 FreeDOS boot.
 
 `python3 tools/test_installer_prepare.py --targets 3 --handoff --resume --faults`
 also prepares P3, tests its handoff, continues an interrupted P2 and
