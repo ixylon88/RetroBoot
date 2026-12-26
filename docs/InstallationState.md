@@ -19,17 +19,18 @@ one permitted predecessor and one permitted result.
 
 | L2 file | LBA | Initial contents | Permitted change |
 | --- | --- | --- | --- |
-| `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves |
-| `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves |
-| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold, then generation 5 with the first entry in `media_handoff` |
-| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, generation 4 with the first entry `prepared`, then generation 6 with that entry in `setup_in_progress` |
+| `RBCFG.A` | `0x00AFC3E9` | Empty generation 1 | Alternate draft saves, first profile approval if A is older |
+| `RBCFG.B` | `0x00AFC3ED` | Empty generation 1 | First and alternate draft saves, first profile approval if B is older |
+| `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold, 5 for `media_handoff`, 7 for `verification_required` |
+| `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, 4 for `prepared`, 6 for `setup_in_progress`, 8 for `ready` |
 
 Within this test pair, a changed draft reserves one synthetic installation
 ID per entry. The upper 32 bits hold the draft generation, the next 16 bits
 the primary number and the last 16 bits the OS choice (1 for DOS, 2 for
 Windows 95 OSR2 and 3 for Windows 98 SE). An unchanged draft retains its IDs.
 This binds the edition even for two Windows profiles using the same FAT type.
-The configuration keeps both installation and approval flags clear.
+The configuration keeps both installation and approval flags clear until
+the explicit approval operation.
 
 **P** requires the exact saved selection. After separate confirmation, the
 wizard checks the two enrolled disks, all four records and their allocation
@@ -43,7 +44,8 @@ initial records.
 At startup the two state sectors are only a probe. Any difference from
 the initial records requires a fresh check of the records and allocation.
 Both enrolled disks are required through preparation. Only a complete
-prepared, handoff or Setup state permits inspection with the backup detached.
+prepared, handoff, Setup, verification or ready state permits inspection
+with the backup detached.
 An exact planned state opens the read-only summary. A partial write,
 unexpected phase, damaged copy or mismatch blocks further writes, even
 when the older empty state is intact. An unchanged pair leaves the draft
@@ -122,7 +124,7 @@ writes. Original media never receive RetroBoot status files.
 ### Confirming a Setup restart
 
 The [F5 program](Installer.md#controlled-setup-restart) on the same CD
-accepts two complete histories. Both require the single enrolled disk,
+accepts two complete histories for Setup restarts. Both require the single enrolled disk,
 the original draft and L2 layout, and the isolated view of the first
 planned primary. The normal wizard cannot advance either history.
 
@@ -132,8 +134,10 @@ planned primary. The normal wizard cannot advance either history.
 | A5/B6, `setup_in_progress` | None | A5/B6, `setup_in_progress` |
 
 Both records must equal the canonical encodings, including later `planned`
-entries and zero VBR CRCs. The F5 ATA writer accepts only the state B
-index. A failed write, failed flush or failed post-write inspection stops
+entries and zero VBR CRCs. A Setup restart can write only state B.
+The F5 ATA writer limits all operations, including verification and
+approval, to the four preallocated L2 record sectors.
+A failed write, failed flush or failed post-write inspection stops
 the transfer. A fresh CD boot checks the observed pair again. Partial
 records, B6 without A5, and unexpected changes to a later entry block
 the operation. There is no automatic retry or rollback.
@@ -155,6 +159,68 @@ partition entry and BIOS drive `0x80`. Control then belongs to the guest.
 No boot permission survives a reset. B6 records a confirmed restart
 attempt, even if power is lost before the guest starts. It neither records
 success nor advances the next entry or enables a normal menu boot.
+
+### Verifying and approving the first installation
+
+The [one-time trial](Installer.md#verification-boot-and-approval) uses the
+same single disk and isolated layout. **V** is available only in the A5/B6
+review with an empty input field. The configuration generation must allow
+one more save. A separate disk ID confirmation begins the trial. A7 is
+flushed and checked before handoff. Its first entry has phase 5 and a zero
+VBR claim. A7 consumes the attempt even if execution never reaches the guest.
+Only a cold return to the CD can open approval.
+
+| Input on F5 | Explicit action | Only permitted change | Result |
+| --- | --- | --- | --- |
+| A5/B6 with committed draft | V, disk ID, Enter | Replace A5 with A7 | One checked VBR transfer after readback |
+| A7/B6 with committed draft | Matching code, Enter, Y or J | Write a new generation to the older configuration sector | Profile flags staged, all starts blocked |
+| A7/B6 with staged profile | Continue the confirmed operation, or confirm again after interruption | Replace B6 with B8 | First installation ready, VBR CRC recorded |
+| A7/B8 with matching profile | Inspect | None | Read-only status, no transfer |
+
+The operator retains the eight hexadecimal digits displayed before the
+trial. The CD does not store the code in a reserved field, in file slack
+or on OS media. On return it recomputes the comparison value without
+displaying it. The comparison uses the CRC32 of eight little-endian 32-bit
+words in the following order.
+
+1. CRC32 of the original committed configuration body (bytes 0–507).
+2. CRC32 of the complete observed MBR.
+3. CRC32 of the complete primary VBR.
+4. Both words of the sector fingerprint, in order.
+5. Lengths of `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM`, in that order.
+
+The fingerprint covers the FAT32 auxiliary boot sectors at offsets 2 and
+8 when present, then each file in the order above. Each file contributes
+its content and sector addresses, with the final sector zero-padded past
+the recorded length. Unrelated FAT entries, access dates and FSInfo counts
+can change during normal OS activity. Within a single review the stricter
+comparison still pins every observed sector across confirmation and writes.
+The code detects accidental differences. It is neither authentication nor
+evidence that a desktop or DOS prompt appeared. The operator must confirm
+the observed startup of the intended system and record it in the test log.
+
+The newer configuration must equal the committed draft plus exactly one
+generation, the first profile's installed value of 2 and approval flag of 1,
+and the recomputed record CRC. All installation IDs retain the original
+draft generation. The unchanged draft remains available for comparison.
+Only A7 permits these flags, and A7/B6 continues to block every start.
+The final B8 is valid only with that exact profile and the full VBR CRC.
+All later entries remain planned. F5 compares the live sector against the
+recorded CRC before reporting a completed approval.
+
+A write or flush error terminates the current operation. On a fresh boot,
+only complete pairs are accepted. A staged configuration beside A7/B6
+requires the original trial code and explicit success confirmation again.
+Only B8 remains to write. A damaged copy, a foreign ID, a changed target
+or a missing approval alongside B8 blocks continuation. With no successful
+trial or no retained code, preserve the disk and use a separate pre-trial
+copy for another attempt. The approval process never installs an HDD loader
+or changes the MBR, EBRs, FAT, system files or visibility.
+
+The CD resolves the four preallocated records from its verified L2 template.
+The HDD file loader still requires an installed RetroBoot MBR marker and
+management pointer. A profile that passes the record and live VBR checks
+does not supply those missing boot components.
 
 ## Manual check
 

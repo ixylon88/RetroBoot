@@ -101,27 +101,36 @@ static void sequence(void)
     }
 }
 
-static int confirm_id(const char *event, const char *hint, const char *keys, const char *ready_event)
+enum { ASK_DISK, OFFER_TRIAL, ASK_CODE };
+
+static int confirm_hex(const char *event, const char *hint, const char *keys,
+                       const char *ready_event, rb_u32 expected, rb_u16 action)
 {
     rb_u32 value = 0;
     rb_u16 key, used = 0;
     const char *error = 0;
-    text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
-    number(22, 16, rb_install_disk_id, 8, GOLD);
-    text(22, 16, "0x", NORMAL);
+    if (action == ASK_CODE) {
+        text(22, 4, RB_RS_WZ_TRIAL_CODE, CYAN);
+    } else {
+        text(22, 4, RB_RS_WZ_DRAFT_ID, CYAN);
+        number(22, 16, rb_install_disk_id, 8, GOLD);
+        text(22, 16, "0x", NORMAL);
+    }
     text(22, 34, RB_RS_WZ_DRAFT_INPUT, CYAN);
     text(22, 44, "0x", NORMAL);
     bar(22, 46, 8, TAB);
     for (;;) {
-        int ready = used == 8 && value == rb_install_disk_id && !error;
+        int ready = used == 8 && value == expected && !error;
         bar(20, 4, 72, NORMAL);
-        text(20, 4, error ? error : hint, error ? GOLD : BRIGHT);
+        text(20, 4, error ? (action == ASK_CODE ? RB_RS_WZ_TRIAL_WRONG : error) : hint,
+             error ? GOLD : BRIGHT);
         key_bar(ready ? keys : RB_RS_WZ_DRAFT_CANCEL);
         marker(event);
         if (ready) { marker(ready_event); }
 
         key = rb_console_key();
         if (key == 27) { return 0; }
+        if (key == 'V' && action == OFFER_TRIAL && !used && !error) { return 'V'; }
         if (key == 13 && ready) { return 1; }
 
         event = "RB INSTALLER DRAFT INVALID";
@@ -142,12 +151,17 @@ static int confirm_id(const char *event, const char *hint, const char *keys, con
             value = (value << 4) | (key <= '9' ? key - '0' : key - 'A' + 10);
             rb_video_fill(22 * 80 + 46 + used, 1, (HOT << 8) | key);
             ++used;
-            error = used == 8 && value != rb_install_disk_id ? RB_RS_WZ_DRAFT_WRONG : 0;
+            error = used == 8 && value != expected ? RB_RS_WZ_DRAFT_WRONG : 0;
             event = "RB INSTALLER DRAFT DIGIT";
         } else {
             error = RB_RS_WZ_DRAFT_HEX;
         }
     }
+}
+
+static int confirm_id(const char *event, const char *hint, const char *keys, const char *ready_event)
+{
+    return confirm_hex(event, hint, keys, ready_event, rb_install_disk_id, ASK_DISK);
 }
 
 #endif

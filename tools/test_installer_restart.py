@@ -84,6 +84,19 @@ def change(path, lba, offset, data):
         os.fsync(disk.fileno())
 
 
+def with_freedos(work, base):
+    """Keep the original tables, L2 and history, replacing only the P2 test volume."""
+    from test_installed_boot import fixture as installed
+    source = installed(work, freedos_loader=True)
+    with source.open('rb') as src:
+        src.seek(START[2] * SECTOR)
+        image = src.read((REFS[2].root - START[2] + 256 * 8) * SECTOR)
+    last = START[2] * SECTOR + len(image)
+    spans = {pos: data for pos, data in base.items() if not START[2] * SECTOR <= pos < last}
+    spans[START[2] * SECTOR] = image
+    return spans
+
+
 def campaign(exe, bios, work, shipped, wizard, freedos):
     restarts = builds('setup-restart', embedded=True)
     raw, expected, vdi = (work / name for name in ('setup.raw', 'expected.raw', 'setup.vdi'))
@@ -195,17 +208,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page('esc', 'END')
 
     if freedos:
-        # Keep the isolated tables, configuration and A5/B4 from this kit.
-        # Only the FAT32 volume comes from the independently bootable P2 test.
-        from test_installed_boot import fixture as installed
-        source = installed(work, freedos_loader=True)
-        with source.open('rb') as src:
-            src.seek(START[2] * SECTOR)
-            image = src.read((REFS[2].root - START[2] + 256 * 8) * SECTOR)
-        last = START[2] * SECTOR + len(image)
-        spans = {pos: data for pos, data in base.items() if not START[2] * SECTOR <= pos < last}
-        spans[START[2] * SECTOR] = image
-        write_fixture(raw, size, spans)
+        write_fixture(raw, size, with_freedos(work, base))
         with case('FreeDOS P2', writes=(STATE_B,), guest='RB P2 DOS PASS') as (page, ui):
             review(page, ui, 2)
             page('ret', 'RESTART BOOT')

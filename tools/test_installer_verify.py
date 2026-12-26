@@ -1,0 +1,295 @@
+"""One controlled boot, cold confirmation and recovery on disposable installer disks."""
+import argparse
+from contextlib import contextmanager
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+from zlib import crc32
+
+from build_hdd import ROOT, SECTOR, write_fixture
+from config_records import encode, seal
+from install_reference import DISK_ID
+from installer_draft import UUIDS, fixture
+from package_mbr_recovery import set_fixture_identity
+from rescue_text import load_catalog
+from setup_toolchain import sha256
+from state_records import encode as encode_state
+from test_dos_countdown import compare
+from test_fat_format_plan import LANGUAGES, builds
+from test_install_plan import END, START, SYSTEMS
+from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
+from test_installer_restart import PASS, PLANS, REFS, change, target, with_freedos
+
+CONFIG = (11518953, 11518957)
+
+
+def records(work, slot, generation=2, dos=False):
+    """Use the host codecs as an oracle, independently of the C16 state writer."""
+    size, base, _ = target(work, slot)
+    if dos:
+        base = with_freedos(work, base)
+    _, _, binding, files = fixture()
+    if files != (*CONFIG, STATE_A, STATE_B):
+        raise ValueError('Reference disk file locations changed')
+    order = PLANS[slot]
+
+    def entries(gen):
+        return [dict(install_id=(gen << 32) | (i << 16) | os, slot=i, start=START[i],
+                     sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11)
+                for i, os in order]
+
+    def config(gen, approved=False):
+        profiles = [] if gen == 1 else [
+            dict(item, id=i, name=SYSTEMS[os - 1]) for item, (i, os) in zip(entries(gen), order, strict=True)]
+        if approved:
+            profiles[0].update(installed=2, approved=1)
+        return encode(**binding, profiles=profiles, generation=gen + int(approved))
+
+    vbr = crc32(base[START[slot] * SECTOR][:SECTOR])
+
+    def state(gen, phase):
+        items = [dict(e, phase=1) for e in entries(generation)]
+        items[0].update(phase=phase, vbr_crc=vbr if phase == 6 else 0)
+        return encode_state(**binding, generation=gen, installations=items)
+
+    older = CONFIG[generation & 1]
+    base[older * SECTOR] = config(generation - 1)
+    base[CONFIG[1 - (generation & 1)] * SECTOR] = config(generation)
+    base[STATE_A * SECTOR] = state(5, 3)
+    base[STATE_B * SECTOR] = state(6, 4)
+    pending = {**base, STATE_A * SECTOR: state(7, 5)}
+    staged = {**pending, older * SECTOR: config(generation, True)} if generation < 0xffffffff else {}
+    ready = {**staged, STATE_B * SECTOR: state(8, 6)}
+    return size, older, base, pending, staged, ready
+
+
+def reference_code(base, slot):
+    """Independent calculation for the three one-cluster, one-sector test files."""
+    digest = [0, 0]
+
+    def add(lba):
+        sector = base.get(lba * SECTOR, b'').ljust(SECTOR, b'\0')
+        for n, part in enumerate((sector[:508], sector[508:])):
+            digest[n] = crc32(struct.pack('<III', digest[n], lba, crc32(part)))
+
+    ref = REFS[slot]
+    if ref.bits == 32:
+        add(ref.start + 2)
+        add(ref.start + 8)
+    data = ref.first_unowned if ref.bits == 16 else ref.root
+    for cluster in range(5, 8):
+        add(data + (cluster - 2) * (64 if ref.bits == 16 else 8))
+    current = max((base[lba * SECTOR] for lba in CONFIG), key=lambda s: struct.unpack_from('<I', s, 16)[0])
+    fields = (crc32(current[:508]), crc32(base[0]), crc32(base[ref.start * SECTOR]), *digest, 11, 11, 11)
+    return f'{crc32(struct.pack("<8I", *fields)):08X}'
+
+
+def enter(page, value):
+    for digit in value.lower():
+        page(digit, 'DRAFT DIGIT')
+
+
+def trial(page, ui):
+    page(None, 'RESTART CONFIRM', ui['WZ_RESTART_NEXT'], ui['WZ_TRIAL_OFFER'])
+    rows = page('v', 'TRIAL CONFIRM', ui['WZ_TRIAL_START'], ui['WZ_TRIAL_NOTE'], ui['WZ_TRIAL_RETURN'])
+    code = rows[18][19:29]
+    if (rows[16].split() != ['L2', 'RBSTATE.A', f'0x{STATE_A:08X}', '5', '->', '7']
+            or code != f'0x{int(code, 16):08X}'):
+        raise ValueError('Unexpected trial reference or sector')
+    enter(page, f'{DISK_ID:08X}')
+    page(None, 'TRIAL READY', ui['WZ_TRIAL_BOOT'])
+    return code[2:]
+
+
+def consent(page, ui, code, older, staged=False):
+    rows = page(None, 'TRIAL RETURN', ui['WZ_TRIAL_PENDING'], ui['WZ_TRIAL_INPUT'])
+    if (any(code in row for row in rows) or rows[17].split() != ['L2', 'RBSTATE.B', f'0x{STATE_B:08X}', '6', '->', '8']
+            or (staged and ui['WZ_TRIAL_STAGED'] not in rows[16])
+            or (not staged and rows[16].split()[:3] !=
+                ['L2', 'RBCFG.A' if older == CONFIG[0] else 'RBCFG.B', f'0x{older:08X}'])):
+        raise ValueError('Unexpected code disclosure or approval sector')
+    enter(page, code)
+    page(None, 'TRIAL MATCH', ui['WZ_TRIAL_REVIEW'])
+    page('ret', 'APPROVE CONFIRM', ui['WZ_TRIAL_KEYS'], ui['WZ_TRIAL_ASK'])
+
+
+def campaign(exe, bios, work, shipped, wizard, freedos):
+    restarts = builds('setup-restart', embedded=True)
+    raw, expected, vdi = (work / name for name in ('trial.raw', 'expected.raw', 'trial.vdi'))
+    original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
+
+    @contextmanager
+    def case(name, lang='en', path=raw, menu=False, **options):
+        with boot(exe, bios, work, shipped / LANGUAGES[lang] / CD, path,
+                  (wizard if menu else restarts)[lang][1], lang + ' verify ' + name,
+                  None, restart=not menu, **options) as page:
+            yield page, load_catalog(lang)
+
+    def cycle(slot, generation, lang, dos=False):
+        size, older, base, pending, staged, ready = records(work, slot, generation, dos)
+        write_fixture(raw, size, base)
+        subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
+        set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
+        name = 'FreeDOS' if dos else f'P{slot}'
+        other = 'en' if lang == 'de' else 'de'
+        if slot == 1:
+            with case('cancel trial', lang, vdi) as (page, ui):
+                trial(page, ui)
+            compare(vdi, raw)
+        with case(name + ' boot', lang, vdi, writes=(STATE_A,), trial=True,
+                  guest='RB P2 DOS PASS' if dos else PASS) as (page, ui):
+            code = trial(page, ui)
+            if not dos and code != reference_code(base, slot):
+                raise ValueError(f'Unexpected trial code {code}, expected {reference_code(base, slot)}')
+            page('ret', 'TRIAL BOOT')
+        write_fixture(expected, size, pending)
+        compare(vdi, expected)
+        if slot == 1:
+            with case('cancel after code', other, vdi) as (page, ui):
+                consent(page, ui, code, older)
+                for key in ('ret', 'v', 'j', '0'):
+                    page(key, None)
+            compare(vdi, expected)
+        with case(name + ' approve', other, vdi, writes=(older, STATE_B)) as (page, ui):
+            consent(page, ui, code, older)
+            rows = page(ui['WZ_TRIAL_KEY'].lower(), 'APPROVED', ui['WZ_TRIAL_DONE'], ui['WZ_TRIAL_STOP'])
+            if rows[16].split() != ['VBR', 'CRC32', f'0x{crc32(base[START[slot] * SECTOR][:SECTOR]):08X}']:
+                raise ValueError('Unexpected VBR checksum')
+        write_fixture(expected, size, ready)
+        compare(vdi, expected)
+        with case(name + ' cold readback', lang, vdi) as (page, ui):
+            page(None, 'APPROVED', ui['WZ_TRIAL_DONE'], ui['READ_ONLY'])
+            for key in ('ret', 'v', 'y', 'j'):
+                page(key, None)
+        compare(vdi, expected)
+
+    cycle(1, 2, 'de')
+    cycle(2, 3, 'en')
+    cycle(3, 2, 'de')
+    if freedos:
+        cycle(2, 2, 'de', dos=True)
+
+    size, older, base, pending, staged, ready = records(work, 2)
+    code = reference_code(base, 2)
+    write_fixture(raw, size, pending)
+    with case('no second trial') as (page, ui):
+        page(None, 'TRIAL RETURN')
+        page('v', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+        page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+    with case('backup attached', backup=shipped / BACKUP) as (page, ui):
+        page(None, 'BLOCKED', ui['WZ_MEDIA_DISKS'])
+    with case('wrong disk', serials=('OTHER-TARGET',)) as (page, ui):
+        page(None, 'BLOCKED', ui['FR_SOURCE_BAD'])
+    with case('wrong code') as (page, ui):
+        page(None, 'TRIAL RETURN')
+        enter(page, f'{int(code, 16) ^ 1:08X}')
+        page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+        page('y', None)
+    for blocks, label in ((pending, 'WZ_TRIAL_PENDING'), (ready, 'WZ_TRIAL_RECORDED')):
+        write_fixture(raw, size, {**blocks, 0: bytes(440) + blocks[0][440:]})
+        with case('wizard ' + label, menu=True) as (page, ui):
+            page(None, 'RESTART PENDING', ui[label], ui['WZ_TRIAL_HINT'])
+            page('f', None)
+            page('h', None)
+
+    def refused(name, blocks, reason):
+        write_fixture(raw, size, blocks)
+        with case(name) as (page, ui):
+            page(None, 'BLOCKED', ui[reason])
+
+    def altered(blocks, lba, offset, value, reseal=False):
+        data = bytearray(blocks[lba * SECTOR])
+        data[offset] = value
+        return {**blocks, lba * SECTOR: seal(data) if reseal else bytes(data)}
+
+    refused('torn trial', altered(pending, STATE_A, 508, pending[STATE_A * SECTOR][508] ^ 1), 'WZ_PLAN_BAD')
+    refused('B8 without A7', {**ready, STATE_A * SECTOR: base[STATE_A * SECTOR]}, 'WZ_PLAN_BAD')
+    refused('ready without profile', {**pending, STATE_B * SECTOR: ready[STATE_B * SECTOR]}, 'WZ_PLAN_BAD')
+    refused('profile before trial', {**base, older * SECTOR: staged[older * SECTOR]}, 'WZ_PLAN_BAD')
+    refused('wrong profile flags', altered(ready, older, 80, 0, True), 'WZ_DRAFT_BAD')
+    refused('second target ready', altered(ready, STATE_B, 83 + 64, 6, True), 'WZ_PLAN_BAD')
+    refused('premature VBR claim', altered(pending, STATE_A, 84, 1, True), 'WZ_PLAN_BAD')
+    refused('torn staged profile', altered(staged, older, 80, 0), 'WZ_PLAN_BAD')
+    refused('torn final state', altered(ready, STATE_B, 83, 4), 'WZ_PLAN_BAD')
+    refused('altered installation ID', altered(staged, older, 112, 5, True), 'WZ_DRAFT_BAD')
+    refused('changed ready VBR', altered(altered(ready, START[2], 71, 33), START[2] + 6, 71, 33), 'WZ_TRIAL_CRC')
+    write_fixture(raw, size, records(work, 2, 0xffffffff)[2])
+    with case('generation limit') as (page, ui):
+        page(None, 'RESTART CONFIRM')
+        page('v', 'BLOCKED', ui['WZ_TRIAL_MAX'])
+
+    write_fixture(raw, size, records(work, 2, 3)[3])
+    with case('code from another installation') as (page, ui):
+        page(None, 'TRIAL RETURN')
+        enter(page, code)
+        page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+    write_fixture(raw, size, pending)
+    change(raw, START[2] + 1, 488, struct.pack('<I', 12345))
+    change(raw, REFS[2].root, 18, b'\x21\x00')
+    with case('normal access date and FSInfo changes') as (page, ui):
+        consent(page, ui, code, older)
+
+    for name, lba, offset in (('MBR', 0, 11), ('system file', REFS[2].root + 24, 0), ('VBR', START[2], 71)):
+        write_fixture(raw, size, pending)
+        change(raw, lba, offset, b'!')
+        if name == 'VBR':
+            change(raw, lba + 6, offset, b'!')
+        with case(name + ' changed across boot') as (page, ui):
+            page(None, 'TRIAL RETURN')
+            enter(page, code)
+            page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+    write_fixture(raw, size, base)
+    with case('changed before trial') as (page, ui):
+        trial(page, ui)
+        change(raw, REFS[2].root + 24, 0, b'!')
+        page('ret', 'BLOCKED', ui['IP_CHANGED'])
+    write_fixture(raw, size, pending)
+    with case('changed after code') as (page, ui):
+        consent(page, ui, code, older)
+        change(raw, REFS[2].root + 24, 0, b'!')
+        page('y', 'BLOCKED', ui['IP_CHANGED'])
+
+    for fault in ('write', 'flush'):
+        write_fixture(raw, size, base)
+        with case('trial ' + fault, writes=(STATE_A,), fault=fault) as (page, ui):
+            trial(page, ui)
+            page('ret', 'BLOCKED', ui['WZ_RESTART_IO'])
+        with case('cold trial after ' + fault) as (page, ui):
+            page(None, 'TRIAL RETURN' if fault == 'flush' else 'RESTART CONFIRM')
+        for partial, blocks, lba in ((False, pending, older), (True, staged, STATE_B)):
+            write_fixture(raw, size, blocks)
+            with case(f'approval {lba} {fault}', writes=(lba,), fault=fault) as (page, ui):
+                consent(page, ui, code, older, partial)
+                page('y', 'BLOCKED', ui['WZ_RESTART_IO'])
+            with case(f'cold approval after {lba} {fault}') as (page, ui):
+                if partial and fault == 'flush':
+                    page(None, 'APPROVED', ui['WZ_TRIAL_DONE'])
+                else:
+                    consent(page, ui, code, older, partial or fault == 'flush')
+    write_fixture(raw, size, pending)
+    with case('second write fails', writes=(older, STATE_B), fault='write') as (page, ui):
+        consent(page, ui, code, older)
+        page('y', 'BLOCKED', ui['WZ_RESTART_IO'])
+    with case('resume after profile write', writes=(STATE_B,)) as (page, ui):
+        consent(page, ui, code, older, staged=True)
+        page('y', 'APPROVED', ui['WZ_TRIAL_DONE'])
+    if any(sha256(p) != h for p, h in original.items()):
+        raise ValueError('A shipped file changed')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qemu', default='qemu-system-i386')
+    parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
+    parser.add_argument('--kit', type=Path)
+    parser.add_argument('--freedos', action='store_true')
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
+        folder = Path(tmp)
+        binaries = builds('installer')
+        kit, shipped, _, _ = package(folder, binaries)
+        if options.kit and sha256(kit) != sha256(options.kit):
+            raise ValueError('Installer package differs from the submitted kit')
+        campaign(options.qemu, options.bios, folder, shipped, binaries, options.freedos)
+        print(f'{kit.name} {sha256(kit)} verification and approval checks passed', flush=True)

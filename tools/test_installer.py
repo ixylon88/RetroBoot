@@ -53,7 +53,7 @@ def package(work, builds_by_lang):
         image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
         image = paired_floppy(image, SERIALS, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot. Enter opens the wizard. F5 checks a Setup restart. F8 starts read-only rescue.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot. Enter opens the wizard. F5 checks Setup or verifies the first system. F8 starts read-only rescue.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -79,7 +79,7 @@ def inventory(occupied=None):
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
          backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
-         slave=None, restart=False, guest=None):
+         slave=None, restart=False, guest=None, trial=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -143,15 +143,19 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 return rows
 
             yield page
+            transfer = 'RB INSTALLER TRIAL BOOT' if trial else 'RB INSTALLER RESTART BOOT'
             if guest:
                 data = wait_marker(proc, log, guest + '\n', encoding='cp437')
-                if 'RB INSTALLER RESTART BOOT\n' not in data.split(guest)[0]:
-                    raise ValueError('Missing checked Setup restart before guest')
+                if transfer + '\n' not in data.split(guest)[0]:
+                    raise ValueError('Missing checked transfer before guest')
             elif not cut:
                 page('esc', 'END')
             q.call('stop')
-            if restart and (('RB INSTALLER RESTART BOOT' in log.read_text(encoding='cp437')) != bool(guest)):
-                raise ValueError('Unexpected Setup restart outcome')
+            if restart:
+                transfers = [s for s in log.read_text(encoding='cp437').splitlines()
+                             if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT')]
+                if transfers != ([transfer] if guest else []):
+                    raise ValueError('Unexpected Setup or verification boot')
             if not guest or guest == 'RB HANDOFF PASS':  # FreeDOS takes over conventional memory.
                 q.call('pmemsave', {'val': 0x10000, 'size': 65536, 'filename': str(ram)})
                 check_memory(ram.read_bytes(), build['binary'], build['memory'], zero_bss=False)

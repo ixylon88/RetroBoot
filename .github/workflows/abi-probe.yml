@@ -129,7 +129,7 @@ jobs:
 
   installer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -153,6 +153,8 @@ jobs:
         run: python3 tools/test_installer.py
       - name: Check confirmed Setup restarts on the published installer CD
         run: python3 tools/test_installer_restart.py --kit build/installer/RetroBoot-Installer.zip --freedos
+      - name: Verify the one-time boot and separate cold-return approval
+        run: python3 tools/test_installer_verify.py --kit build/installer/RetroBoot-Installer.zip --freedos
       - name: Check preparation, cold recovery, handoff and an independent FreeDOS boot
         run: python3 tools/test_installer_prepare.py --kit build/installer/RetroBoot-Installer.zip --host-tools --handoff
       - name: Upload the tested installer CDs and reference disk

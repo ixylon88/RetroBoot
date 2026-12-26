@@ -33,8 +33,9 @@ and recovery paths verified on the reference disk, along with the remaining inst
 
 ## Plan an installation from one BIOS CD
 
-The CD waits for **Enter** to open the wizard, **F5** to check a
-[Setup restart](docs/Installer.md#controlled-setup-restart) or **F8** to start
+The CD waits for **Enter** to open the wizard, **F5** for
+[Setup restarts](docs/Installer.md#controlled-setup-restart) and
+[verification](docs/Installer.md#verification-boot-and-approval), or **F8** to start
 [read-only Rescue](docs/Installer.md#independent-rescue-boot). The boot
 sector loads and checks Rescue before showing the menu. **F8** works
 with no hard disk, a damaged MBR or an unreadable wizard. In Rescue,
@@ -60,14 +61,20 @@ After power-off, detach the backup and boot the RetroBoot CD again.
 It checks the isolated target, records `media_handoff` on L2 and displays
 the expected volume serial for `C:`. The external boot is manual. Testing
 stops at the DOS prompt or first Setup screen. The disk pairs from #140
-through #143 work with the new ISO.
+through #144 work with the new ISO.
 
 The **F5** test path requires the first isolated target, a recorded handoff
 and a populated system volume. Each restart requires a fresh disk ID and
 **Enter**. The first confirmation records `setup_in_progress` on L2. Later
 restarts leave L2 unchanged. RetroBoot passes control to the checked
-partition boot sector without running or repairing the MBR. Installation
-verification and approval are separate steps.
+partition boot sector without running or repairing the MBR.
+
+After Setup has finished, **V** on the **F5** review offers one controlled
+boot of the first system. Record the displayed trial code before confirming.
+On a fresh CD boot the code checks the target against the earlier observation.
+Only explicit confirmation of a successful DOS prompt or Windows desktop
+can release the first profile. Other planned systems stay untouched. The
+installer test disk still has no HDD menu.
 
 ## From the BIOS to the three-system menu
 
