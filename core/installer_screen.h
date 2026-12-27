@@ -1,4 +1,4 @@
-/* Shared by two separate BIOS programs, each with a private plan. */
+/* Shared by independent BIOS programs, each with a private plan. */
 #ifndef RB_INSTALLER_SCREEN_H
 #define RB_INSTALLER_SCREEN_H
 #include "installer_plan.h"
@@ -60,18 +60,27 @@ static void key_bar(const char *keys)
 
 static void page(rb_u16 current, const char *keys)
 {
+#ifndef RB_SETUP_HDD
     static const char *const titles[] = {RB_RS_WZ_SLOTS, RB_RS_WZ_REVIEW, RB_RS_WZ_CHECK};
     rb_u16 i;
+#else
+    (void)current;
+#endif
     bar(0, 0, 2000, NORMAL);
     bar(0, 0, 80, BAR);
     bar(0, 0, 14, TAB);
     text(0, 2, "RetroBoot", HOT);
+#ifdef RB_SETUP_HDD
+    text(0, 16, RB_RS_WZ_HD_TITLE, BAR);
+    mode(RB_RS_READ_ONLY);
+#else
     text(0, 16, RB_RS_WZ_TITLE, BAR);
     mode(RB_RS_READ_ONLY);
     for (i = 0; i < 3; ++i) {
         if (i == current) { bar(2, 3 + 25 * i, 24, TAB); }
         text(2, 5 + 25 * i, titles[i], i == current ? HOT : CYAN);
     }
+#endif
     key_bar(keys);
 }
 
@@ -95,12 +104,24 @@ static void sequence(void)
     rb_u16 step;
     for (step = 0; step < plan.count; ++step) {
         rb_u16 i = plan.order[step], row = 10 + step * 2;
+#ifdef RB_SETUP_HDD
+        if (!step) {
+            bar(row, 4, 33, TAB);
+            text(row, 6, ">", HOT);
+            slot(row, 11, i, HOT);
+            text(row, 17, rb_install_systems[plan.targets[i].os], HOT);
+            continue;
+        }
+        text(row, 40, RB_RS_WZ_HD_PLANNED, CYAN);
+#else
         number(row, 6, step + 1, 0, CYAN);
+#endif
         slot(row, 11, i, BRIGHT);
         text(row, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
     }
 }
 
+#ifndef RB_HDD_STAGE
 enum { ASK_DISK, OFFER_TRIAL, ASK_CODE };
 
 static int confirm_hex(const char *event, const char *hint, const char *keys,
@@ -164,4 +185,5 @@ static int confirm_id(const char *event, const char *hint, const char *keys, con
     return confirm_hex(event, hint, keys, ready_event, rb_install_disk_id, ASK_DISK);
 }
 
+#endif
 #endif

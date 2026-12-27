@@ -155,6 +155,8 @@ jobs:
         run: python3 tools/test_installer_restart.py --kit build/installer/RetroBoot-Installer.zip --freedos
       - name: Verify the one-time boot and separate cold-return approval
         run: python3 tools/test_installer_verify.py --kit build/installer/RetroBoot-Installer.zip --freedos
+      - name: Install HDD startup, cold-boot without the CD and repair the MBR
+        run: python3 tools/test_installer_hdd.py --kit build/installer/RetroBoot-Installer.zip --freedos
       - name: Check preparation, cold recovery, handoff and an independent FreeDOS boot
         run: python3 tools/test_installer_prepare.py --kit build/installer/RetroBoot-Installer.zip --host-tools --handoff
       - name: Upload the tested installer CDs and reference disk

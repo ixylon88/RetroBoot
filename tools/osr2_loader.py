@@ -4,6 +4,7 @@ import struct
 import zlib
 
 try:
+    from .installer_hdd import build_setup_hdd
     from .build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
     from .three_hdd_loader import build_three_hdd
     from .dual_hdd_loader import build_dual_hdd
@@ -11,6 +12,7 @@ try:
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
     from .volume_fixtures import reference_p3_header
 except ImportError:
+    from installer_hdd import build_setup_hdd
     from build_hdd import SECTOR, directory_entry, layout, patch_mbr, seal_stage2, seal_sum
     from three_hdd_loader import build_three_hdd
     from dual_hdd_loader import build_dual_hdd
@@ -317,6 +319,7 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
         for key, value in shared_menu_messages(language).items()), encoding='ascii')
     triple = build_three_hdd(dest, admin, volume, dual_common, assemble, compile_c, link, seal_payload, make_image,
                              profile)
-    return [image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
+    setup = build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload)
+    return [*setup, image, boot, dest / 'osr2-install.bin', dest / 'osr2-stage2.bin',
             dual_image, dual_boot, dos_mbr, dest / 'dos-p1.bin', *menu_release, p3_image, p3_boot, dest / 'win98-p3.bin',
             setup_image, setup_boot, dest / 'win98-setup.bin', *triple]

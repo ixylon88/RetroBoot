@@ -15,6 +15,10 @@ org 0x7C00
     %define SECOND_END (FIRST_END + (RB_SECOND_BYTES + 511) / 512)
 %endif
 %ifdef RB_INSTALLER_CD
+    %define RESTART_END (SECOND_END + (RB_RESTART_BYTES + 511) / 512)
+    %if RB_HDD_BYTES < 33 || RB_HDD_BYTES > RB_HDD_FILE_MAX
+        %error Invalid HDD installer payload size
+    %endif
     %if RB_RESTART_BYTES < 33 || RB_RESTART_BYTES > RB_HDD_FILE_MAX
         %error Invalid Setup restart payload size
     %endif
@@ -139,9 +143,8 @@ entry:
     mov cl, dl
     inc cl
 %ifdef RB_INSTALLER_CD
-    mov dh, al
-    and dh, 1
     shr ax, 1
+    rcl dh, 1                   ; remainder < 18, DH was zero
     mov ch, al
     xor dl, dl                  ; CD boot is always emulated floppy A:
 %else
@@ -181,7 +184,9 @@ entry:
 .read:
     add bx, 512
     inc word [lba]
-%ifdef RB_SECOND_BYTES
+%ifdef RB_INSTALLER_CD
+    cmp bx, [bp+2]              ; loaded bytes vs exact program length
+%elifdef RB_SECOND_BYTES
     mov ax, [lba]
     cmp ax, [bp+2]
 %else
@@ -190,7 +195,9 @@ entry:
     jb .sector
     cld
     xor si, si
-%ifdef RB_SECOND_BYTES
+%ifdef RB_INSTALLER_CD
+    mov cx, [bp+2]
+%elifdef RB_SECOND_BYTES
     mov cx, [bp+4]
 %else
     mov cx, RB_RESCUE_BYTES
@@ -209,7 +216,9 @@ entry:
     jnz .bit
     loop .byte
     not edx
-%ifdef RB_SECOND_BYTES
+%ifdef RB_INSTALLER_CD
+    cmp edx, [bp+4]
+%elifdef RB_SECOND_BYTES
     cmp edx, [bp+6]
 %else
     cmp edx, RB_RESCUE_CRC
@@ -242,9 +251,12 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .selected
-    cmp ax, 0x3f00               ; F5 independently checks Setup restarts
-    jne .choose
     mov bp, restart_program
+    cmp ax, 0x3f00               ; F5 independently checks Setup restarts
+    je .selected
+    mov bp, hdd_program
+    cmp ax, 0x4000               ; F6 never runs as part of a Setup restart
+    jne .choose
     jmp .selected
 .launch:
     xor dl, dl
@@ -283,17 +295,24 @@ print_line:
 .halt:
 %ifdef RB_SECOND_BYTES
     ret
+%ifdef RB_INSTALLER_CD
+    ; Fixed LBA, exact length and CRC32 for each independent CD program.
+first_program dw 33, RB_RESCUE_BYTES
+    dd RB_RESCUE_CRC
+second_program dw FIRST_END, RB_SECOND_BYTES
+    dd RB_SECOND_CRC
+restart_program dw SECOND_END, RB_RESTART_BYTES
+    dd RB_RESTART_CRC
+hdd_program dw RESTART_END, RB_HDD_BYTES
+    dd RB_HDD_CRC
+ready db 'RB CD READY', 10
+menu db 13, 10, ' RetroBoot', 13, 10, 13, 10, ' ', RB_BOOT_MENU, 13, 10, 0
+%else
     ; First LBA, exclusive end, exact length, whole-file CRC32.
 first_program dw 33, FIRST_END, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
 second_program dw FIRST_END, SECOND_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
-%ifdef RB_INSTALLER_CD
-restart_program dw SECOND_END, SECOND_END + (RB_RESTART_BYTES + 511) / 512, RB_RESTART_BYTES
-    dd RB_RESTART_CRC
-ready db 'RB CD READY', 10
-menu db 13, 10, ' RetroBoot', 13, 10, 13, 10, ' ', RB_BOOT_MENU, 13, 10, 0
-%else
 menu db RB_BOOT_MENU, 13, 10, 0
 %endif
 %else

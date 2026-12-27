@@ -64,25 +64,44 @@ def records(work, slot, generation=2, dos=False):
     return size, older, base, pending, staged, ready
 
 
-def reference_code(base, slot):
-    """Independent calculation for the three one-cluster, one-sector test files."""
+def boot_fields(base, slot, dos=False):
+    """Independent file observations for the T07 and fragmented FreeDOS fixtures."""
+    from test_installed_boot import io_sector
     digest = [0, 0]
+    ref = REFS[slot]
 
-    def add(lba):
-        sector = base.get(lba * SECTOR, b'').ljust(SECTOR, b'\0')
-        for n, part in enumerate((sector[:508], sector[508:])):
+    def sector(lba):
+        if dos:
+            offset = (lba - ref.start) * SECTOR
+            return base[ref.start * SECTOR][offset:offset + SECTOR]
+        return base.get(lba * SECTOR, b'').ljust(SECTOR, b'\0')
+
+    def add(lba, length=SECTOR):
+        data = sector(lba)[:length].ljust(SECTOR, b'\0')
+        for n, part in enumerate((data[:508], data[508:])):
             digest[n] = crc32(struct.pack('<III', digest[n], lba, crc32(part)))
 
-    ref = REFS[slot]
     if ref.bits == 32:
         add(ref.start + 2)
         add(ref.start + 8)
-    data = ref.first_unowned if ref.bits == 16 else ref.root
-    for cluster in range(5, 8):
-        add(data + (cluster - 2) * (64 if ref.bits == 16 else 8))
+    if dos:
+        sizes = [struct.unpack_from('<I', sector(lba), pos + 28)[0] for lba, pos in
+                 ((ref.root, 0), (ref.root, 32), (ref.root + 16, 0))]
+        for n in range((sizes[0] + SECTOR - 1) // SECTOR):
+            add(io_sector(n), min(SECTOR, sizes[0] - n * SECTOR))
+        add(ref.root + 4 * 8, sizes[1])
+        add(ref.root + 6 * 8, sizes[2])
+    else:
+        sizes = [11] * 3
+        data = ref.first_unowned if ref.bits == 16 else ref.root
+        for cluster in range(5, 8):
+            add(data + (cluster - 2) * (64 if ref.bits == 16 else 8))
     current = max((base[lba * SECTOR] for lba in CONFIG), key=lambda s: struct.unpack_from('<I', s, 16)[0])
-    fields = (crc32(current[:508]), crc32(base[0]), crc32(base[ref.start * SECTOR]), *digest, 11, 11, 11)
-    return f'{crc32(struct.pack("<8I", *fields)):08X}'
+    return crc32(current[:508]), crc32(base[0]), crc32(sector(ref.start)), *digest, *sizes
+
+
+def reference_code(base, slot, dos=False):
+    return f'{crc32(struct.pack("<8I", *boot_fields(base, slot, dos))):08X}'
 
 
 def enter(page, value):
@@ -140,8 +159,8 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         with case(name + ' boot', lang, vdi, writes=(STATE_A,), trial=True,
                   guest='RB P2 DOS PASS' if dos else PASS) as (page, ui):
             code = trial(page, ui)
-            if not dos and code != reference_code(base, slot):
-                raise ValueError(f'Unexpected trial code {code}, expected {reference_code(base, slot)}')
+            if code != reference_code(base, slot, dos):
+                raise ValueError(f'Unexpected trial code {code}, expected {reference_code(base, slot, dos)}')
             page('ret', 'TRIAL BOOT')
         write_fixture(expected, size, pending)
         compare(vdi, expected)

@@ -10,6 +10,7 @@ import zlib
 
 try:
     from .installer_draft import write_reference as write_draft_reference
+    from .installer_hdd import SOURCE as HDD_SOURCE
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -35,6 +36,7 @@ try:
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
     from installer_draft import write_reference as write_draft_reference
+    from installer_hdd import SOURCE as HDD_SOURCE
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -136,7 +138,8 @@ def build_programs(destination, language, nasm, run, *, installer):
     """Keep independently sealed programs contiguous on one paired FAT12 medium."""
     if installer:
         name, primary, key = 'installer', 'retroboot-rescue', 'WZ_BOOT_MENU'
-        extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART')]
+        extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART'),
+                  ('setup-hdd', b'RBHDD   BIN', 'HDD')]
     else:
         name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
         extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
@@ -156,7 +159,13 @@ def build_programs(destination, language, nasm, run, *, installer):
     image = bytearray(allocate_profile(make_image(boot.read_bytes(), program), fat12_set))
     first = 2 + (len(program) + 511) // 512
     fat = image[512:10 * 512]
+    if installer:
+        programs.append((b'RBL2    BIN', (destination / 'setup-release.bin').read_bytes()))
     for index, (filename, extra) in enumerate(programs, 4):
+        if filename == b'RBL2    BIN':
+            if PAYLOAD_LBA + first - 2 > HDD_SOURCE:
+                raise ValueError('Installer programs overlap the HDD release')
+            first = HDD_SOURCE - PAYLOAD_LBA + 2
         end = first + (len(extra) + 511) // 512
         if end > WITNESS_CLUSTER:
             raise ValueError('Program overlaps the FAT12 witness')
@@ -473,11 +482,11 @@ def build(kind='rescue',language='en'):
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
         remember(path)
-    for name in ('osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
+    for name in ('setup-hdd', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))
-    for name in ('dual-menu-stage2', 'three-menu-stage2', 'shared-menu-stage2'):
+    for name in ('setup-stage2', 'dual-menu-stage2', 'three-menu-stage2', 'shared-menu-stage2'):
         header = inspect_stage2((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))

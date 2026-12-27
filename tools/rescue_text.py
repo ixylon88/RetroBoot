@@ -63,7 +63,7 @@ KEYS += (
 )
 # Maximum lengths for fields on the 80-column installer pages.
 INSTALLER_WIDTHS = {
-    'WZ_BOOT_MENU': 46,  # 512-byte installer CD boot sector
+    'WZ_BOOT_MENU': 40,  # 512-byte installer CD boot sector
     'WZ_RESTART_HINT': 72, 'WZ_RESTART_NEED': 72, 'WZ_RESTART_SCAN': 72,
     'WZ_RESTART_VOLUME': 72, 'WZ_RESTART_FILES': 72, 'WZ_RESTART_HOLD': 72,
     'WZ_RESTART_FIRST': 72, 'WZ_RESTART_NEXT': 72, 'WZ_RESTART_DIRECT': 72,
@@ -77,6 +77,13 @@ INSTALLER_WIDTHS = {
     'WZ_TRIAL_LIMIT': 72, 'WZ_TRIAL_STAGED': 72, 'WZ_TRIAL_SAVE': 72,
     'WZ_TRIAL_MARK': 72, 'WZ_TRIAL_DONE': 72, 'WZ_TRIAL_STOP': 72,
     'WZ_TRIAL_CRC': 72, 'WZ_TRIAL_MAX': 72,
+    'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 72,
+    **{'WZ_HD_' + k: 72 for k in (
+        'NEED', 'SCAN', 'FOREIGN', 'SOURCE', 'USED', 'BIND',
+        'INSTALL', 'RESUME', 'REPAIR', 'RANGE', 'TAIL', 'CONFIRM',
+        'KEYS', 'ASK', 'YES', 'SAVE', 'IO', 'OK',
+        'DONE', 'NEXT', 'MENU', 'START', 'STOP',
+    )},
     'WZ_TITLE': 47, 'WZ_SLOTS': 21, 'WZ_REVIEW': 21, 'WZ_CHECK': 21, 'WZ_SECTORS': 10,
     'WZ_COLUMNS': 72, 'WZ_LOCKED': 20, 'WZ_NONE': 22, 'WZ_EXTENDED': 71, 'WZ_ORDER': 71,
     'WZ_LIMIT': 72, 'WZ_RAM': 72, 'WZ_CHOOSE': 64, 'WZ_KEYS': 74, 'WZ_EDIT': 74, 'WZ_EMPTY': 72,
