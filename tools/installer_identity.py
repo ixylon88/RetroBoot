@@ -86,13 +86,42 @@ def draft_record(*, profiles, generation, last_id, **binding):
     return seal(result)
 
 
-def plan_record(*, installations, draft_generation, **params):
-    """Wizard RBSTATE v2. Pin the original draft generation independently."""
+@dataclass(frozen=True)
+class SetupVolume:
+    """FAT16 observation accepted on the first DOS restart."""
+    serial: int
+    boot_crc: int
+    file_crc_low: int
+    file_crc_high: int
+    io_size: int
+    msdos_size: int
+    command_size: int
+
+    def encode(self, first, disk_id, generation, dos_codes):
+        _check(self.serial, 32, 'volume serial')
+        for n in (self.boot_crc, self.file_crc_low, self.file_crc_high):
+            _check(n, 32, 'volume fingerprint', 0)
+        for size in (self.io_size, self.msdos_size, self.command_size):
+            _check(size, 32, 'system file size')
+        if (first['type'] != 6 or first['profile_code'] not in dos_codes
+                or self.serial == disk_id ^ first['start']
+                or (generation, first['phase']) not in ((6, 4), (7, 5), (8, 6))
+                or (generation == 8 and first.get('vbr_crc', 0) != self.boot_crc)):
+            raise ValueError('Unexpected DOS volume binding')
+        return struct.pack('<7I', self.serial, self.boot_crc, self.file_crc_low, self.file_crc_high,
+                           self.io_size, self.msdos_size, self.command_size)
+
+
+def plan_record(*, installations, draft_generation, volume=None, dos_codes=(1,), **params):
+    """Wizard RBSTATE v2, or v3 for an explicitly adopted DOS volume."""
     _check(draft_generation, 32, 'draft generation', 2)
     if not installations:
         raise ValueError('Expected a nonempty installation plan')
     result = bytearray(state(**params, installations=installations))
     result[8] = 2
+    if volume is not None:
+        result[8] = 3
+        result[96:124] = volume.encode(installations[0], params['disk_id'], params['generation'], dos_codes)
     struct.pack_into('<I', result, 38, draft_generation)
     for i, item in enumerate(map(_entry, installations)):
         struct.pack_into('<IH', result, 64 + i * 64 + 24, item.revision, item.profile_code)

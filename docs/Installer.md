@@ -241,11 +241,12 @@ noch eine erfolgreiche Installation.
 
 ## Kontrollierter Setup-Neustart
 
-**Bekannte Sperre bei MS-DOS 6.22.** Im [P1-Test mit der selbst erstellten
-CD](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
-änderte Setup die FAT16-Seriennummer. **F5** hielt vor der Bestätigung an.
-Den Stand nach Setup unverändert aufbewahren. Die Seriennummer weder
-zurücksetzen noch das Ziel neu formatieren.
+**Geänderte FAT16-Seriennummer nach DOS-Setup.** Beim ersten Neustart
+nach **H** kann die Nummer von der vorbereiteten Nummer abweichen. Dann
+zeigt **F5** beide Werte sowie das geplante System und die Zielpartition.
+Die [Messung auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
+beschreibt einen solchen Fall. Die Nummer muss weder zurückgesetzt noch
+die Partition erneut formatiert werden.
 
 **F5** ist für einen angeforderten Start von der Festplatte während
 eines laufenden Setups vorgesehen. Der automatisierte Test verwendet
@@ -257,8 +258,11 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    Die Sicherung bleibt abgetrennt. Es gibt keinen Zeitablauf.
 2. System und Partition in der ersten Zeile des Plans, FAT-Typ und
    Startsektor prüfen. **Esc** bricht vor der Bestätigung ohne Änderung ab.
-   Nur wenn Setup den Neustart verlangt, die acht gelben Stellen der
-   Platten-ID eingeben und **Enter** drücken.
+   Bei einer geänderten FAT16-Seriennummer zuerst beide Werte prüfen.
+   Nur nach dem beabsichtigten DOS-Setup auf genau diesem Ziel mit **J**
+   fortfahren. Bei Unsicherheit mit **Esc** abbrechen und die Kopie erhalten.
+   **J** allein schreibt nichts. Nur wenn Setup den Neustart verlangt,
+   die acht gelben Stellen der **Platten-ID** eingeben und **Enter** drücken.
 3. RetroBoot prüft die Platte erneut. Beim ersten bestätigten Start ersetzt
    es nur `RBSTATE.B` auf L2 bei LBA `0x00AFC3F5` (512 Bytes, Generation
    4 auf 6) und prüft das Ergebnis. Der erste Eintrag erhält den Zustand
@@ -269,9 +273,13 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    RetroBoot schreibt dabei keinen weiteren Sektor.
 
 Setup darf den Startcode des MBR ersetzt haben. **F5** überspringt ihn
-und lässt ihn unverändert. Die Platten-ID, die isolierte
-Partitionssicht, die Seriennummer und der Aufbau des vorbereiteten Volumes
-müssen erhalten sein. Die Prüfung umfasst den Startsektor, die relevanten
+und lässt ihn unverändert. Platten-ID, isolierte Partitionssicht und
+Aufbau des Volumes müssen erhalten bleiben. Die Ausnahme für eine neue,
+von null verschiedene Nummer gilt einmalig für DOS-Profile auf FAT16.
+Nach Übernahme müssen die bestätigte Nummer, der Bootsektor und die drei
+Startdateien bei jedem weiteren Start mit dem Stand auf L2 übereinstimmen.
+Für Windows-Profile bleibt die vorbereitete Nummer verbindlich.
+Die Prüfung umfasst den Startsektor, die relevanten
 FAT-Einträge und die Dateien `IO.SYS`, `MSDOS.SYS` und `COMMAND.COM`.
 Sie bestätigt weder die Herkunft der Dateien noch den Abschluss von Setup.
 
@@ -604,10 +612,11 @@ neither an external boot nor an installation result.
 
 ## Controlled Setup restart
 
-**Known MS-DOS 6.22 block.** In the [P1 test with a custom bootable
-CD](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md),
-Setup changed the FAT16 serial and **F5** stopped before confirmation.
-Preserve the post-Setup disk. Do not reset the serial or reformat the target.
+**Changed FAT16 serial after DOS Setup.** On the first restart after
+**H** the volume serial can differ from the prepared value. In that case
+**F5** shows both values, the planned system and the target partition.
+The [P1 measurements](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md)
+document an example. No serial reset or reformat is necessary.
 
 **F5** handles a hard disk boot requested by an external Setup. Automated
 tests use disposable disks with system files already in place. The empty
@@ -619,7 +628,10 @@ restart request on its own.
    backup detached. There is no timeout.
 2. Check the first system and partition in the displayed order, the FAT
    type and the boot sector address. **Esc** cancels without a write.
-   Only when Setup requests a restart, enter the eight yellow disk ID
+   If the FAT16 serial changed, check both values first. Press **Y**
+   only after the intended DOS Setup on this exact target. If uncertain,
+   cancel with **Esc** and preserve the copy. **Y** alone writes nothing.
+   Only when Setup requests a restart, enter the eight yellow **disk ID**
    digits and press **Enter**.
 3. RetroBoot checks the disk again. The first confirmed attempt replaces
    only `RBSTATE.B` on L2 at LBA `0x00AFC3F5` (512 bytes, generation 4
@@ -631,8 +643,11 @@ restart request on its own.
    further writes.
 
 Setup may have replaced the MBR bootstrap. **F5** skips that code and
-leaves it intact. The disk ID, isolated partition view, volume serial and
-prepared volume layout must remain intact. Checks cover the boot sector,
+leaves it intact. The disk ID, isolated partition view and prepared volume
+layout must remain intact. Only DOS profiles on FAT16 can adopt a new
+nonzero serial once. After adoption, each restart requires the confirmed
+serial, boot sector and three boot files to match the record on L2. Windows
+profiles still require the prepared serial. Checks cover the boot sector,
 the relevant FAT links and the files `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM`.
 They cannot authenticate these files or establish Setup completion.
 
@@ -770,13 +785,16 @@ on all three primaries. A test boot sector checks the actual handoff and
 the disk is compared after cancellation, first confirmation and a repeat
 boot. The FreeDOS case starts a real FAT32 guest on P2. Additional checks
 cover inconsistent records, changed files, invalid chains and write or
-flush errors.
+flush errors. A changed FAT16 serial exercises both cancellation points,
+a stale confirmation and the DOS-only scope.
 
 `python3 tools/test_installer_verify.py --freedos` follows a trial through
 a cold return in the other language, explicit approval and read-only
 inspection. Independent host encoders supply the expected whole images.
 The tests include power-loss boundaries, altered files, rejected codes,
-interrupted writes and a P2 FreeDOS boot.
+interrupted writes and a P2 FreeDOS boot. A separate P1 case starts with a
+changed serial, exercises adoption and repeat boot, then checks the new
+binding through trial, approval and cold readback.
 
 `python3 tools/test_installer_hdd.py --freedos` checks the **F6** write
 order, independent HDD starts on P1 through P3, the FreeDOS drive identity

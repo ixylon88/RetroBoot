@@ -67,8 +67,10 @@ through #145 work with the new ISO.
 
 The **F5** test path requires the first isolated target, a recorded handoff
 and a populated system volume. Each restart requires a fresh disk ID and
-**Enter**. The first confirmation records `setup_in_progress` on L2. Later
-restarts leave L2 unchanged. RetroBoot passes control to the checked
+**Enter**. When [DOS Setup changes the FAT16 volume serial](docs/InstallerDos622.md),
+the first restart also requires explicit acceptance of the displayed change.
+The first confirmation records `setup_in_progress` on L2. Later restarts
+leave L2 unchanged. RetroBoot passes control to the checked
 partition boot sector without running or repairing the MBR.
 
 After Setup has finished, **V** on the **F5** review offers one controlled

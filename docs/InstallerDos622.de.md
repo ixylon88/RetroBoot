@@ -2,13 +2,13 @@
 
 [English](InstallerDos622.md) · [Kompatibilität](InstallerCompatibility.md) · [Installationsassistent #51](https://github.com/ixylon88/RetroBoot/issues/51)
 
-**27. Dezember 2026 · Setup abgeschlossen, F5 vor der Bestätigung gesperrt.**
-Das deutsche MS-DOS 6.22 ließ sich von einer selbst erstellten CD auf
-der leeren, vom [Assistenten](Installer.md) vorbereiteten FAT16-Partition
-installieren. Setup vergab eine neue Seriennummer für das Volume. Auf einer
-separaten Kopie mit dem früheren P1-Startcode erreichte DOS die
-Eingabeaufforderung. Die Assistentenplatte steht weiterhin auf
-`media_handoff`. Prüfstart, Freigabe und F6 sind offen.
+**27. Dezember 2026 · Setup und zwei F5-Neustarts mit MS-DOS 6.22 erfolgreich.**
+Das deutsche Setup von der selbst erstellten CD vergab eine neue
+Seriennummer für die vom [Assistenten](Installer.md) vorbereitete
+FAT16-Partition. Der erste F5-Neustart speicherte die bestätigte Änderung
+auf L2. Der zweite erreichte DOS ohne Schreibzugriff. Die Arbeitskopie
+steht auf `setup_in_progress`. Prüfstart, Freigabe und F6 sind für diese
+Installation noch offen.
 
 ## Testumgebung und Ablauf
 
@@ -66,13 +66,13 @@ Die Generationen A/B blieben bei 1/2 für RBCFG und 5/4 für RBSTATE.
 
 [SHA-256-Werte der sechs Volumes](InstallerDos622.md#sha-256-measurements)
 
-## Ursache der F5-Sperre
+## Ursache der F5-Sperre in [#150](https://github.com/ixylon88/RetroBoot/pull/150)
 
 Beide Sprachversionen lasen auf jeweils frischen Kopien 29.997 Sektoren
 und hielten bei LBA `0x0000003F` mit `WZ_RESTART_VOLUME` an. Es gab keinen
 Schreibbefehl. Beide Kopien entsprachen weiterhin vollständig dem Stand
-nach Setup. Die [FAT16-Prüfung](../core/installed_fat.c) erwartet die
-mit dem Start-LBA per XOR verknüpfte Platten-ID, hier weiterhin `0x5242490E`.
+nach Setup. Die damalige FAT16-Prüfung erwartete die mit dem
+Start-LBA per XOR verknüpfte Platten-ID, hier `0x5242490E`.
 
 Bei einer künstlichen P1-Testplatte boten beide CDs mit der vorbereiteten
 Seriennummer die Bestätigung an. Allein der Austausch der Bytes 39–42
@@ -92,5 +92,33 @@ Festplatte meldete `VER` MS-DOS 6.22 und `VOL C:` das Volume `MS-DOS_6`
 mit der Nummer `5D9B-9C0F`. `C:\DOS\EDIT.COM` war vorhanden. Nach
 `SMARTDRV /C` und dem Ausschalten stimmte die gesamte Kopie weiterhin
 mit dem Stand vor dem Start überein. Damit ist der DOS-Start unabhängig
-bestätigt. Für diese Platte stehen der reguläre F5-Neustart und ein
-vollständiger T12-Lauf mit drei Systemen noch aus.
+bestätigt. Ein vollständiger T12-Lauf mit drei Systemen steht für diese
+Platte noch aus.
+
+## Bestätigter Setup-Neustart von der CD
+
+Die [neue F5-Prüfung](InstallationState.md#changed-dos-volume-serial)
+lief auf frischen Kopien des gesicherten Stands nach Setup aus #150,
+ohne den früheren P1-Startcode. Beide Sprachversionen zeigten den
+Wechsel von `0x5242490E` auf `0x5D9B9C0F`. Beim Abbruch direkt an der
+Seriennummernabfrage auf Englisch und nach vollständiger Eingabe der
+Platten-ID auf Deutsch blieben die Kopien identisch zum Original.
+Beide Durchläufe lasen jeweils 31.135 Sektoren ohne Schreibzugriff.
+
+Auf einer weiteren Kopie führten **J** auf der deutschen CD, die
+Platten-ID `0x52424931` und **Enter** zur DOS-Eingabeaufforderung.
+Der einzige Schreibvorgang betraf einen Sektor mit 512 Bytes auf L2
+bei LBA `0x00AFC3F5`. Der Vergleich aller 8.000.000.000 Bytes bestätigte,
+dass sich nur `RBSTATE.B` änderte. Der MBR, P1 einschließlich Startsektor,
+beide Konfigurationen und der ursprüngliche Eintrag A5 blieben unverändert.
+A5 (v1) und B6 (v3) enthalten dieselbe Installations-ID
+`0x0000000200010001`. B6 hält die implizite Revision 1 des alten
+Entwurfs fest.
+
+Beim Kaltstart mit **F5** von der englischen CD waren wieder die
+Platten-ID und **Enter** erforderlich. Die Seriennummernabfrage entfiel.
+Bei beiden Starts meldete `VER` MS-DOS 6.22 und `VOL` das Volume
+`MS-DOS_6` mit der Nummer `5D9B-9C0F`. Im Verzeichnis stand
+`C:\DOS\EDIT.COM`. Nach `SMARTDRV /C` und Ausschalten war die gesamte
+Platte beim zweiten Durchlauf unverändert. Das Protokoll verzeichnete
+keinen Schreibzugriff.

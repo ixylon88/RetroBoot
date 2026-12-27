@@ -9,22 +9,30 @@ from zlib import crc32
 
 from build_hdd import ROOT, SECTOR, write_fixture
 from config_records import encode, seal
-from installer_identity import draft_record, plan_record
+from installer_identity import SetupVolume, draft_record, plan_record
 from install_reference import DISK_ID
 from installer_draft import UUIDS, fixture
 from package_mbr_recovery import set_fixture_identity
 from rescue_text import load_catalog
 from setup_toolchain import sha256
+from state_records import encode as legacy_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
-from test_installer_restart import PASS, PLANS, REFS, change, target, with_freedos
+from test_installer_prepare import history
+from test_installer_restart import PASS, PLANS, REFS, change, review, target, volume_prompt, with_freedos
 
 CONFIG = (11518953, 11518957)
 
 
-def records(work, slot, generation=2, dos=False):
+def legacy_dos():
+    """The single P1 entry used before independent installation revisions."""
+    return dict(install_id=0x0000000200010001, slot=1, start=START[1],
+                sectors=END[1] - START[1] + 1, type=6, revision=1, profile_code=1)
+
+
+def records(work, slot, generation=2, dos=False, serial=None, legacy=False):
     """Use the host codecs as an oracle, independently of the C16 state writer."""
     size, base, _ = target(work, slot)
     if dos:
@@ -35,6 +43,8 @@ def records(work, slot, generation=2, dos=False):
     order = PLANS[slot]
 
     def entries(gen):
+        if legacy:
+            return [legacy_dos()]
         result = [dict(install_id=n, revision=1, profile_code=os, slot=i, start=START[i],
                        sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11)
                   for n, (i, os) in enumerate(order, 1)]
@@ -54,15 +64,26 @@ def records(work, slot, generation=2, dos=False):
                     for item in entries(gen)]
         if approved:
             profiles[0].update(installed=2, approved=1)
+        if legacy:
+            return encode(**binding, profiles=profiles, generation=gen + int(approved))
         return draft_record(**binding, profiles=profiles, last_id=len(order),
                             generation=gen + int(approved))
 
+    volume = None
+    if serial is not None:
+        boot = bytearray(base[START[slot] * SECTOR])
+        struct.pack_into('<I', boot, 39, serial)
+        base[START[slot] * SECTOR] = bytes(boot)
+        volume = SetupVolume(serial, *boot_fields(base, slot)[2:])
     vbr = crc32(base[START[slot] * SECTOR][:SECTOR])
 
     def state(gen, phase):
         items = [dict(e, phase=1) for e in entries(generation)]
         items[0].update(phase=phase, vbr_crc=vbr if phase == 6 else 0)
-        return plan_record(**binding, generation=gen, installations=items, draft_generation=generation)
+        if legacy and gen < 6:
+            return legacy_state(**binding, generation=gen, installations=items)
+        return plan_record(**binding, generation=gen, installations=items, draft_generation=generation,
+                           volume=volume if gen >= 6 else None)
 
     older = CONFIG[generation & 1]
     base[older * SECTOR] = config(generation - 1)
@@ -156,13 +177,32 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
                   None, restart=not menu, **options) as page:
             yield page, load_catalog(lang)
 
-    def cycle(slot, generation, lang, dos=False):
-        size, older, base, pending, staged, ready = records(work, slot, generation, dos)
-        write_fixture(raw, size, base)
+    def cycle(slot, generation, lang, dos=False, serial=None, legacy=False):
+        size, older, base, pending, staged, ready = records(work, slot, generation, dos, serial, legacy)
+        initial = base
+        if serial is not None:
+            if legacy:
+                b4 = legacy_state(**fixture()[2], generation=4, installations=[dict(legacy_dos(), phase=2)])
+            else:
+                b4 = history(slot, handoff=True)[2][-2][1]
+            initial = {**base, STATE_B * SECTOR: b4}
+        write_fixture(raw, size, initial)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
-        name = 'FreeDOS' if dos else f'P{slot}'
+        name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
         other = 'en' if lang == 'de' else 'de'
+        if serial is not None:
+            with case('adopt changed DOS volume', lang, vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
+                volume_prompt(page, ui, serial)
+                page(ui['WZ_TRIAL_KEY'].lower(), None)
+                review(page, ui, slot)
+                page('ret', 'RESTART BOOT')
+            write_fixture(raw, size, base)
+            compare(vdi, raw)
+            with case('bound DOS repeat', other, vdi, guest=PASS) as (page, ui):
+                review(page, ui, slot, first=False)
+                page('ret', 'RESTART BOOT')
+            compare(vdi, raw)
         if slot == 1:
             with case('cancel trial', lang, vdi) as (page, ui):
                 trial(page, ui)
@@ -178,7 +218,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         if slot == 1:
             with case('cancel after code', other, vdi) as (page, ui):
                 consent(page, ui, code, older)
-                for key in ('ret', 'v', 'j', '0'):
+                for key in ('ret', 'v', 'y' if other == 'de' else 'j', '0'):
                     page(key, None)
             compare(vdi, expected)
         with case(name + ' approve', other, vdi, writes=(older, STATE_B)) as (page, ui):
@@ -195,6 +235,8 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         compare(vdi, expected)
 
     cycle(1, 2, 'de')
+    cycle(1, 2, 'en', serial=0x8A012345)
+    cycle(1, 2, 'de', serial=0x5D9B9C0F, legacy=True)
     cycle(2, 3, 'en')
     cycle(3, 2, 'de')
     if freedos:
@@ -232,6 +274,19 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         data = bytearray(blocks[lba * SECTOR])
         data[offset] = value
         return {**blocks, lba * SECTOR: seal(data) if reseal else bytes(data)}
+
+    _, _, bound, verifying, _, complete = records(work, 1, serial=0x8A012345)
+    for name, blocks in (('restart', bound), ('trial', verifying), ('ready', complete)):
+        refused(name + ' volume replaced', altered(blocks, START[1], 39, 0), 'WZ_RESTART_VOLUME')
+        refused(name + ' boot changed', altered(blocks, START[1], 43, 33), 'WZ_VOLUME_CHANGED')
+        refused(name + ' IO.SYS changed', altered(blocks, REFS[1].first_unowned + 3*64, 0, 33),
+                'WZ_VOLUME_CHANGED')
+    refused('different A7/B6 serial', altered(verifying, STATE_A, 96, 7, True), 'WZ_PLAN_BAD')
+    refused('different A7/B8 evidence', altered(complete, STATE_B, 104,
+            complete[STATE_B*SECTOR][104] ^ 1, True), 'WZ_PLAN_BAD')
+    refused('corrupt accepted serial', altered(bound, STATE_B, 96, 7), 'WZ_PLAN_BAD')
+    refused('resealed different serial', altered(bound, STATE_B, 96, 7, True), 'WZ_RESTART_VOLUME')
+    refused('removed binding', altered(bound, STATE_B, 8, 2, True), 'WZ_PLAN_BAD')
 
     refused('torn trial', altered(pending, STATE_A, 508, pending[STATE_A * SECTOR][508] ^ 1), 'WZ_PLAN_BAD')
     refused('B8 without A7', {**ready, STATE_A * SECTOR: base[STATE_A * SECTOR]}, 'WZ_PLAN_BAD')

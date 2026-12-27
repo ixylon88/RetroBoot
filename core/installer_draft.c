@@ -1,4 +1,4 @@
-/* Installer RBCFG v2/v3 drafts and RBSTATE v1/v2 preparation history. */
+/* Installer RBCFG v2/v3 drafts and RBSTATE v1/v2/v3 preparation history. */
 #include "installer_draft.h"
 #include "config.h"
 #include "ide_pair.h"
@@ -12,6 +12,7 @@ typedef struct {
     rb_u8 record[2][512];
     rb_u16 source, degraded, count, choice[RB_SETUP_SLOTS], phase;
     rb_u32 generation, vbr_crc;
+    rb_setup_volume volume;
     rb_u16 staged;
 } draft;
 
@@ -52,11 +53,14 @@ static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
     static const rb_u8 generations[] = {0, 2, 4, 5, 6, 7, 8, 3};
     const rb_u8 *cfg = d->record[d->source];
     rb_u16 i;
+    /* A7 replaces an unbound A5 even when B6 has already pinned the serial. */
+    int bound = d->volume.serial && (phase == RB_INSTALL_SETUP
+        || phase == RB_INSTALL_VERIFY || phase == RB_INSTALL_READY);
     rb_copy_bytes(record, empty_state, 512);
     record[16] = generations[phase];
     record[36] = (rb_u8)d->count;
-    if (cfg[8] == CURRENT) {
-        record[8] = 2;
+    if (bound || cfg[8] == CURRENT) {
+        record[8] = bound ? 3 : 2;
         rb_copy_bytes(record + 38, cfg + 16, 4);
     }
     for (i = 0; i < d->count; ++i) {
@@ -64,13 +68,40 @@ static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
         const rb_u8 *source = cfg + 64 + stride(cfg) * i;
         rb_copy_bytes(entry, source + ID, 8);
         rb_copy_bytes(entry + 8, slot_data[choices[d->choice[i]].slot].planned, 12);
-        if (cfg[8] == CURRENT) { rb_copy_bytes(entry + 24, source + REVISION, 6); }
+        if (cfg[8] == CURRENT) {
+            rb_copy_bytes(entry + 24, source + REVISION, 6);
+        } else if (bound) {
+            /* The original v2 draft is immutable, including its legacy ID. */
+            entry[24] = 1;
+            rb_copy_bytes(entry + 28, profile_code(cfg, source), 2);
+        }
     }
+    if (bound) { rb_copy_bytes(record + 64 + 32, (const rb_u8 *)&d->volume, sizeof(d->volume)); }
     record[64 + 19] = (rb_u8)phase;
     if (phase == RB_INSTALL_READY) {
         rb_copy_bytes(record + 64 + 20, (const rb_u8 *)&d->vbr_crc, 4);
     }
     seal(record);
+}
+
+static int valid_volume(const draft *d, const rb_setup_volume *v)
+{
+    const rb_u8 *first = d->record[d->source] + 64;
+    rb_u32 start;
+    rb_copy_bytes((rb_u8 *)&start, first + 4, 4);
+    return first[13] == 6 && RB_INSTALL_IS_DOS(choices[d->choice[0]].os)
+        && v->serial && v->serial != (rb_install_disk_id ^ start)
+        && v->sizes[0] && v->sizes[1] && v->sizes[2];
+}
+
+/* Only the first bound state in the pair supplies the observation.
+   A5/B6 reads it from B6. A7/B6 and A7/B8 must agree with A7 byte for byte.
+   Reconstructing the sector also checks its CRC, disk, draft and all IDs. */
+static int read_volume(draft *d, const rb_u8 *sector)
+{
+    if (sector[8] != 3) { return 1; }
+    rb_copy_bytes((rb_u8 *)&d->volume, sector + 64 + 32, sizeof(d->volume));
+    return valid_volume(d, &d->volume);
 }
 
 /* Preserve the entire committed draft, including every installation ID.
@@ -168,6 +199,7 @@ static const char *records(rb_setup_plan *plan, draft *d)
     if (error) { return error; }
     d->phase = 0;
     d->vbr_crc = 0;
+    clear((rb_u8 *)&d->volume, sizeof(d->volume));
     for (lba = DRAFT_START; lba <= file_lbas[STATE_B]; ++lba) {
         if (lba >= file_lbas[0] && lba != file_lbas[file]) { continue; }
         plan->error_lba = lba;
@@ -189,6 +221,7 @@ static const char *records(rb_setup_plan *plan, draft *d)
                 if (file == STATE_A) {
                     a_phase = generation(sector) == 7 ? RB_INSTALL_VERIFY :
                               generation(sector) == 5 ? RB_INSTALL_MEDIA_HANDOFF : RB_INSTALL_RECOVERY;
+                    if (a_phase == RB_INSTALL_VERIFY && !read_volume(d, sector)) { return RB_RS_WZ_PLAN_BAD; }
                     encode_plan(expected, d, a_phase);
                 } else {
                     /* The only new pairs after A5/B6 are A7/B6 and A7/B8.
@@ -200,10 +233,12 @@ static const char *records(rb_setup_plan *plan, draft *d)
                         } else {
                             if (!d->staged) { return RB_RS_WZ_PLAN_BAD; }
                             rb_copy_bytes((rb_u8 *)&d->vbr_crc, sector + 64 + 20, 4);
+                            if (d->volume.serial && d->volume.boot_crc != d->vbr_crc) { return RB_RS_WZ_PLAN_BAD; }
                             encode_plan(expected, d, RB_INSTALL_READY);
                             d->phase = RB_INSTALL_READY;
                         }
                     } else if (a_phase == RB_INSTALL_MEDIA_HANDOFF && generation(sector) == 6) {
+                        if (!read_volume(d, sector)) { return RB_RS_WZ_PLAN_BAD; }
                         encode_plan(expected, d, RB_INSTALL_SETUP);
                         d->phase = RB_INSTALL_SETUP;
                     } else if (a_phase == RB_INSTALL_MEDIA_HANDOFF || (a_phase && generation(sector) == 4)) {
@@ -448,6 +483,7 @@ const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase)
     if (!error) { error = records(plan, &live); }
     if (error) { return error; }
     if (!phase || live.phase != phase || live.vbr_crc != shown.vbr_crc
+            || !equal((const rb_u8 *)&live.volume, (const rb_u8 *)&shown.volume, sizeof(live.volume))
             || !matches(plan, &shown)
             || !equal((const rb_u8 *)shown.record, (const rb_u8 *)live.record, sizeof(shown.record))) {
         return RB_RS_IP_CHANGED;
@@ -456,6 +492,11 @@ const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase)
 }
 
 #ifdef RB_SETUP_RESTART
+const rb_setup_volume *rb_trial_volume(void)
+{
+    return &shown.volume;
+}
+
 void rb_trial_get(rb_trial_info *info)
 {
     info->config_file = 1 - shown.source;
@@ -495,7 +536,8 @@ const char *rb_trial_stage(rb_setup_plan *plan)
     return rb_draft_verify(plan, RB_INSTALL_VERIFY);
 }
 
-const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc)
+const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc,
+                             const rb_setup_volume *adopt)
 #else
 const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
 #endif
@@ -505,7 +547,10 @@ const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
 #ifdef RB_SETUP_RESTART
     int write_a = phase == RB_INSTALL_VERIFY, hold = 0;
     rb_u16 previous, replaced;
-    if (!plan->single) { return RB_RS_WZ_PLAN_BAD; }
+    if (!plan->single || (adopt && (phase != RB_INSTALL_SETUP || !shown.count
+            || shown.volume.serial || !valid_volume(&shown, adopt)))) {
+        return RB_RS_WZ_PLAN_BAD;
+    }
     if (phase == RB_INSTALL_SETUP) {
         previous = RB_INSTALL_MEDIA_HANDOFF; replaced = RB_INSTALL_PREPARED;
     } else if (write_a && shown.generation != 0xffffffffUL) {
@@ -532,6 +577,7 @@ const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase)
     if (rb_ata_copy_read(0, plan->error_lba, sector)
             || !equal(sector, hold ? empty_state : proposed, 512)) { return RB_RS_IP_CHANGED; }
 #ifdef RB_SETUP_RESTART
+    if (adopt) { shown.volume = *adopt; }
     if (phase == RB_INSTALL_READY) { shown.vbr_crc = vbr_crc; }
 #endif
     encode_plan(proposed, &shown, phase);

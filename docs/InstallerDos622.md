@@ -2,12 +2,12 @@
 
 [Deutsch](InstallerDos622.de.md) · [Compatibility](InstallerCompatibility.md) · [Installer task #51](https://github.com/ixylon88/RetroBoot/issues/51)
 
-**27 December 2026 · Setup completed. F5 blocked before confirmation.**
-The German installer on a custom CD installed MS-DOS 6.22 on the empty
-FAT16 primary prepared by the [wizard](Installer.md). Setup assigned a new
-volume serial. The installed system reached the DOS prompt on a separate
-copy with the earlier P1 bootstrap. The wizard disk remains at
-`media_handoff`. Verification, approval and F6 are still open.
+**27 December 2026 · Setup and two F5 restarts reached MS-DOS 6.22.**
+Setup on a custom German CD assigned a new serial to the FAT16 primary
+prepared by the [wizard](Installer.md). The first F5 restart recorded the
+confirmed change on L2. A second cold start via F5 reached DOS without
+a write. The working copy is at `setup_in_progress`. The verification
+boot, approval and F6 remain open for this installation.
 
 ## Test conditions and sequence
 
@@ -58,13 +58,12 @@ to `MSDOS5.0`), BPB label (`NO NAME` to `MS-DOS_6`) and volume serial
 (41,055 bytes), `MSDOS.SYS` (38,186) and `COMMAND.COM` (57,377).
 The A/B generations stayed at 1/2 for RBCFG and 5/4 for RBSTATE.
 
-## Why F5 stopped
+## Why F5 stopped in [#150](https://github.com/ixylon88/RetroBoot/pull/150)
 
 Both installer languages read 29,997 sectors on fresh copies and stopped
 at LBA `0x0000003F` with `WZ_RESTART_VOLUME`. No write commands occurred.
-Each disk still matched the post-Setup image in full. The
-[FAT16 restart check](../core/installed_fat.c) expects the disk ID XOR
-the start LBA, which still gives `0x5242490E`.
+Each disk still matched the post-Setup image in full. The original
+FAT16 restart check required the disk ID XOR the start LBA, which gave `0x5242490E`.
 
 On a synthetic P1 disk, both CDs offered confirmation with the prepared
 serial. Changing only bytes 39–42 of its VBR to the observed value
@@ -82,8 +81,31 @@ With only the hard disk attached, `VER` reported MS-DOS 6.22 and `VOL C:`
 reported `MS-DOS_6` with serial `5D9B-9C0F`. `C:\DOS\EDIT.COM` was present.
 After `SMARTDRV /C` and power-off the complete copy still matched its
 pre-boot contents. This verifies the installed DOS system independently.
-The wizard's F5 path and a full three-system T12 run remain unverified
-for this disk.
+A full three-system T12 run remains open for this disk.
+
+## Confirmed Setup restart from the CD
+
+The [revised F5 check](InstallationState.md#changed-dos-volume-serial)
+ran on fresh copies of the saved post-Setup disk from #150, without
+the earlier P1 bootstrap. Both languages displayed the change from
+`0x5242490E` to `0x5D9B9C0F`. Cancelling at the serial prompt in English
+or after entering the complete disk ID in German left the copies identical
+to the original. Each cancellation read 31,135 sectors and issued no writes.
+
+On another copy, **J** on the German CD, the disk ID `0x52424931` and
+**Enter** led to the DOS prompt. The only write was one 512-byte sector
+at LBA `0x00AFC3F5` on L2. Comparing all 8,000,000,000 guest bytes
+confirmed that only `RBSTATE.B` changed. The MBR, P1 including its
+boot sector, both configurations and the original A5 record stayed intact.
+A5 (v1) and B6 (v3) retain installation ID `0x0000000200010001`.
+B6 records the legacy draft's implicit revision 1.
+
+A cold F5 restart with the English CD still required the disk ID and
+**Enter**. There was no second serial prompt. Both boots reached
+MS-DOS 6.22 as reported by `VER`. `VOL` reported `MS-DOS_6` and
+`5D9B-9C0F`. The directory listing showed `C:\DOS\EDIT.COM`.
+After `SMARTDRV /C` and power-off the second boot left the entire
+disk unchanged and the trace showed zero writes.
 
 ## SHA-256 measurements
 
