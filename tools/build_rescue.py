@@ -256,6 +256,7 @@ def build(kind='rescue',language='en'):
             ('installed-boot-ui','core/installed_boot.c'),('installed-mbr-ui','core/installed_mbr.c'),
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
+            ('preview-layout','core/install_layout.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('installer-check','core/installer_check.c'),('installer-ide','core/ide_pair.c'),
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
@@ -284,6 +285,10 @@ def build(kind='rescue',language='en'):
         if name in ('journal-recovery-ui', 'profile-recovery-ui'):
             size_flags.append('-oe=0')
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
+        # Keep the fixed P2 rehearsal and its released HDD recovery images
+        # independent of the planner and the wizard's selectable profiles.
+        if name == 'install-layout':
+            target_flags = ['-dRB_REFERENCE_MENU=1']
         if name.startswith('installer-'):
             size_flags = ['-os']
         if name in ('installer-layout', 'installer-ide'):
@@ -420,7 +425,7 @@ def build(kind='rescue',language='en'):
                 'backup-plan', 'backup-target', 'backup-links', 'fat-boot', 'target-audit',
                 'saved-state', 'saved-record-io', 'saved-volume')]
         if name == 'install-plan':
-            extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
+            extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'preview-layout', 'fat-plan-core', 'geometry')]
         if name == 'installer':
             extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',

@@ -41,6 +41,11 @@ plan. The templates carry no partition numbers, installation IDs or boot
 approvals. The 16-bit programs use the generated data directly. Runtime
 editing and per-installation aliases remain separate work.
 
+The older OSR2/P2 rehearsal and the installed HDD menus use the fixed
+labels of the [reference disk](../tools/disk_measure.py). Their recovery
+records identify exact binaries. A planner title or FAT filter must not
+introduce another version of a released HDD menu.
+
 ## Regression checks
 
 - `make check` checks the original keys, titles, draft and state bytes,

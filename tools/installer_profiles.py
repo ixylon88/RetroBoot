@@ -3,9 +3,11 @@ from dataclasses import dataclass
 import json
 
 try:
+    from .disk_measure import REFERENCE_SYSTEMS
     from .retroboot_layout import FAT_TYPES, fields, integer, require, text, unique_keys
     from .ui_text import ROOT, c_literal
 except ImportError:
+    from disk_measure import REFERENCE_SYSTEMS
     from retroboot_layout import FAT_TYPES, fields, integer, require, text, unique_keys
     from ui_text import ROOT, c_literal
 
@@ -58,6 +60,9 @@ def load_profiles(directory=PROFILE_DIR):
 
 def render_profiles(profiles):
     """Emit constants only. Unrestricted Windows choices need no runtime filter."""
+    # The legacy HDD menus are fingerprinted for recovery. A changed label or
+    # extra comparison there would create an unrelated new recovery variant.
+    reference = ', '.join(c_literal(name) for _, name in REFERENCE_SYSTEMS)
     titles = ', '.join(c_literal(p.title) for p in profiles)
     symbols = ', '.join('RB_INSTALL_' + p.id.upper() for p in profiles)
     # The independent DOS type/size guard already excludes every FAT32 type.
@@ -66,6 +71,11 @@ def render_profiles(profiles):
     excluded = ' || '.join(restrictions) or '0'
     return ('/* Generated built-in installer profiles. */\n'
             f'enum {{ {symbols}, RB_INSTALL_UNASSIGNED }};\n'
-            f'#define RB_INSTALL_TITLES {{ {titles} }}\n'
             f'#define RB_INSTALL_DOS_SECTOR_LIMIT 0x{DOS_SECTOR_LIMIT:X}UL\n'
-            f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n')
+            '#ifdef RB_REFERENCE_MENU\n'
+            f'#define RB_INSTALL_TITLES {{ {reference} }}\n'
+            '#define RB_INSTALL_EXCLUDES_FAT(os, bits) (0)\n'
+            '#else\n'
+            f'#define RB_INSTALL_TITLES {{ {titles} }}\n'
+            f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n'
+            '#endif\n')

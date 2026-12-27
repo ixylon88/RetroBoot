@@ -153,10 +153,10 @@ def load_catalog(language, profiles=None):
     if profiles is None:
         profiles = load_profiles()
     strings = validate(json.loads(catalog_path(language).read_text(encoding='utf-8'), object_pairs_hook=unique_keys))
-    titles = {p.id: p.title for p in profiles}
-    titles['systems'] = '    '.join(f'{i}  {p.title}' for i, p in enumerate(profiles, 1))
-    for key in ('IP_OS', 'IP_DOS_FAT', 'IM_VIEW', 'IT_READY', 'IB_TITLE'):
-        strings[key] = strings[key].format(**titles)
+    systems = '    '.join(f'{i}  {p.title}' for i, p in enumerate(profiles, 1))
+    if strings['IP_OS'].count('{systems}') != 1:
+        raise ValueError('IP_OS requires one {systems} placeholder')
+    strings['IP_OS'] = strings['IP_OS'].replace('{systems}', systems)
     return validate(strings)
 
 def render_header(language, profiles=None):

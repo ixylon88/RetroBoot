@@ -87,10 +87,28 @@ class InstallerProfiles(unittest.TestCase):
         profiles = load_profiles(self.directory)
         self.assertIn(c_literal(name), render_profiles(profiles))
         self.assertIn(name, load_catalog('de', profiles)['IP_OS'])
-        self.assertIn(name, load_catalog('en', profiles)['IM_VIEW'])
+        self.assertIn(name, load_catalog('en', profiles)['IP_OS'])
         choices = [(i, c[20:20+len(name)]) for i, os, c, _ in draft_choices(
             self.mbr, self.binding, profiles) if os == 1]
         self.assertEqual(choices, [(1, name.encode('cp437')), (2, name.encode('cp437'))])
+
+    def test_edited_template_preserves_the_released_menu(self):
+        path = self.directory / 'win95osr2.json'
+        data = json.loads(path.read_bytes())
+        data.update(title='Test', allowed_fat=[32])
+        path.write_text(json.dumps(data), encoding='utf-8')
+
+        def branches(profiles):
+            settings = render_profiles(profiles).split('#ifdef RB_REFERENCE_MENU', 1)[1]
+            return settings.split('#else', 1)
+
+        released, wizard = branches(self.profiles)
+        pinned, edited = branches(load_profiles(self.directory))
+        self.assertIn(c_literal('Windows 95 OSR2'), released)
+        self.assertEqual(pinned, released)
+        self.assertNotEqual(edited, wizard)
+        self.assertIn(c_literal('Test'), edited)
+        self.assertIn('RB_INSTALL_WIN95OSR2 && (bits) != 32', edited)
 
     def test_invalid_templates_fail_before_generation(self):
         path = self.directory / 'dos622.json'

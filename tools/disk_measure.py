@@ -8,6 +8,8 @@ import tempfile
 
 PROFILE = Path(__file__).resolve().parents[1] / 'profiles/rb-8g-chs255.json'
 SECTOR = 512
+# Fixed menu labels on the installed three-system reference disk.
+REFERENCE_SYSTEMS = (('D', 'MS-DOS 6.22'), ('W', 'Windows 95 OSR2'), ('8', 'Windows 98 SE'))
 
 
 def require(condition, message):

@@ -9,13 +9,14 @@ import subprocess
 import sys
 
 try:
-    from .disk_measure import PROFILE, SECTOR, entries, partition_tables, primary_hashes, require, root_file, save_new
+    from .disk_measure import (PROFILE, REFERENCE_SYSTEMS as SYSTEMS, SECTOR, entries, partition_tables,
+                               primary_hashes, require, root_file, save_new)
     from .virtualbox_host import VBoxDisk, vboxmanage, vm_attachment
 except ImportError:
-    from disk_measure import PROFILE, SECTOR, entries, partition_tables, primary_hashes, require, root_file, save_new
+    from disk_measure import (PROFILE, REFERENCE_SYSTEMS as SYSTEMS, SECTOR, entries, partition_tables,
+                               primary_hashes, require, root_file, save_new)
     from virtualbox_host import VBoxDisk, vboxmanage, vm_attachment
 
-SYSTEMS = (('D', 'MS-DOS 6.22'), ('W', 'Windows 95 OSR2'), ('8', 'Windows 98 SE'))
 FILES = ('00-baseline.json', '01-dos.json', '02-win95.json', '03-win98.json')
 
 
