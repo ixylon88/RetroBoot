@@ -765,5 +765,7 @@ mtools on disposable partition copies.
 `python3 tools/test_installer.py --plan-faults` adds write
 and flush failures during plan commitment. The option `--full-pair 2 1 3`
 adds a read-only check in walkthrough order (about 10.7 GB across both VDIs).
-The **BIOS ABI and Rescue** workflow publishes the **retroboot-installer**
-artifact containing `RetroBoot-Installer.zip`.
+The **Installer and disk layouts** workflow publishes the **retroboot-installer**
+artifact containing `RetroBoot-Installer.zip`. The separate
+**retroboot-installer-16-16-16** package has its own instructions, CDs and
+disk identities. All three of its system partitions are FAT16 targets.

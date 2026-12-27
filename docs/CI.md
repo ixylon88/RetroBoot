@@ -12,9 +12,20 @@ auch lokal ausführbar sind.
 
 | Workflow | Rechner | Was passiert? |
 | --- | --- | --- |
-| [Host checks](../.github/workflows/host-checks.yml) | Ubuntu 24.04 **und** Windows Server 2022 | Python 3.12 installieren, alle Hosttests ausführen und das 8-GB-Layout nachrechnen |
-| [BIOS ABI and Rescue](../.github/workflows/abi-probe.yml) | Ubuntu 24.04 | Repeat the ABI build and three boot cases, then rescue floppies (260 boots / 1,888 states) and CDs (70 boots / 672 states) in both languages |
-| [HDD BIOS boot](../.github/workflows/hdd-boot.yml) | Ubuntu 24.04 | Build English and German twice; 104 shared boot cases and 3,681 UI states per language; publish both normal and both handoff images with evidence |
+| [Host checks](../.github/workflows/host-checks.yml) | Ubuntu und Windows | Hosttests, acht FAT-Belegungen und VirtualBox-Snapshots |
+| [Installer and disk layouts](../.github/workflows/installer.yml) | Ubuntu | Assistent, Zielprüfung, Installation der Starthilfe, Neustart und alternative Testplatten |
+| [FAT formatting and DOS file access](../.github/workflows/filesystems.yml) | Ubuntu | Vorschau, Sicherung, Formatierung, Wiederherstellung und Dateizugriffe unter FreeDOS |
+| [System isolation and recovery](../.github/workflows/system-isolation.yml) | Ubuntu | Sichtbarkeit und Isolation, vorbereitete Testsysteme, Menüs für zwei und drei Systeme, gemeinsame Daten und Reparatur |
+| [BIOS ABI and Rescue](../.github/workflows/abi-probe.yml) | Ubuntu | BIOS-Schnittstelle, unabhängige Diagnose, MBR-Sicherung und Rettungsmedien |
+| [HDD BIOS boot](../.github/workflows/hdd-boot.yml) | Ubuntu | Startkette von Festplatte, Profile, Transaktionen und Übergabe an den Bootsektor |
+
+Im Installer-Workflow prüft `installer` die bisherige Belegung 16/32/32.
+`installer-layouts` prüft 16/16/16 und bereitet P2 und P3 auf je einer
+eigenen Kopie vor. Hosttests prüfen die übrigen Belegungen rechnerisch.
+Der Job `primary-isolation` führt weiterhin die historische P3-Probe aus.
+Die Bezeichnung von Testmedien wie `retroboot-win98-p3` beschreibt dieses
+Szenario. Die [Kompatibilitätsmatrix](InstallerCompatibility.md) führt
+Tests mit Originalmedien getrennt auf.
 
 Die **Matrix** in `host-checks.yml` startet denselben Job zweimal mit
 unterschiedlichem `os`. So werden beispielsweise Unterschiede bei Pfaden,
@@ -35,14 +46,9 @@ Ein Buildfehler unterscheidet sich dort von einem fehlgeschlagenen Hosttest
 oder einem unerwarteten Bootergebnis. Ein Abbruch durch Zeitlimit ist ebenfalls
 kein bestandener Test.
 
-The BIOS/Rescue job has a **25-minute ceiling**, matching the HDD job. PR #38's
-[run](https://github.com/ixylon88/RetroBoot/actions/runs/44118318719) completed
-the ABI and both floppy campaigns, then reached the old 15-minute limit during
-the German CD checks. The larger ceiling accommodates the complete campaign
-and evidence uploads. Individual model/startup deadlines and every test remain
-unchanged; a larger ceiling does not reserve runner time. Only the actual job
-duration is consumed. A timeout or cancelled run still requires a complete
-successful run before its full coverage can be claimed.
+Für Zeitlimits gelten die jeweiligen Workflow-Dateien. Der BIOS-Job hat
+30 Minuten, der HDD-Job 35 Minuten und der vollständige Installer-Job
+60 Minuten. GitHub berechnet die tatsächliche Laufzeit.
 
 Im Workflow-Lauf unter **Artifacts** liegen die erzeugten Dateien:
 
@@ -50,9 +56,11 @@ Im Workflow-Lauf unter **Artifacts** liegen die erzeugten Dateien:
 | --- | --- |
 | [BIOS ABI and Rescue](https://github.com/ixylon88/RetroBoot/actions/workflows/abi-probe.yml) (formerly BIOS ABI probe) | `retroboot-abi-probe`, `retroboot-rescue-diagnostics`, `retroboot-rescue-cd` |
 | HDD BIOS boot | `retroboot-hdd-bios` |
+| Installer and disk layouts | `retroboot-installer`, `retroboot-installer-16-16-16` |
+| FAT formatting and DOS file access | `retroboot-fat-format-plan`, `retroboot-fat-target-review`, `retroboot-fat16-format`, `retroboot-fat32-format`, `retroboot-dos-guest` |
+| System isolation and recovery | Setup- und Menümedien, z. B. `retroboot-install-plan`, `retroboot-win98-p3`, `retroboot-three-hdd-menu`, `retroboot-shared-menu` |
 
-The display name changed; the workflow file and `bios-probe` job/check name
-remain stable. Rescue target HDDs belong to the rescue artifact.
+The rescue workflow keeps the `bios-probe` job name. Rescue target HDDs belong to the rescue artifact.
 
 - `retroboot-abi-probe`: Testdiskette, Binärdateien und Prüfnachweise.
 - `retroboot-rescue-cd`: four normal/demo ISOs and manifests under `rescue-iso/`
@@ -258,9 +266,7 @@ Details stehen in der [Konfigurationsanleitung](Configuration.md).
 
 F6 adds 86 native C16 assertions and 65 campaigns with 650 states per language.
 Evidence is uploaded from `build/state/` and `build/state-de/`; only the four
-normal/handoff images are published. The HDD job timeout is 25 minutes to
-accommodate the additional builds and emulator checks; it is a ceiling, not
-reserved runner time. Details are in the [state guide](InstallationState.md).
+normal/handoff images are published. The HDD job has a 35-minute limit. Details are in the [state guide](InstallationState.md).
 
 F7 adds 52 native C16 assertions and 37 campaigns with 370 states per language.
 Evidence is uploaded from `build/visibility/` and `build/visibility-de/`.
@@ -289,8 +295,8 @@ confirmed; the CD and F6 guides retain their precise manual coverage limits.
 
 ## Workflow triggers and compute usage
 
-All three workflows run for pull requests targeting `historical` and remain
-available through `workflow_dispatch`. PR updates rerun the complete checks.
+All six workflows run for pull requests targeting `historical`, `dev` or
+`master` and remain available through `workflow_dispatch`. PR updates rerun the complete checks.
 They do not start automatically on a push or merge to `historical`, avoiding a
 second full campaign after an already checked PR.
 
@@ -298,11 +304,10 @@ A direct push to `historical` also has no automatic CI. Exceptional direct
 updates require a manual run on that revision. Manual runs also provide a
 fresh check or fresh artifacts when needed. Normal development uses PRs.
 
-The build, test and upload steps, both language variants and both host
-platforms remain unchanged. The repeated builds within a campaign still
-check reproducibility; only the extra post-merge workflow run is removed.
-Test downloads and evidence come from the successful PR run or a manual run;
-a merge alone does not produce new artifacts.
+Each job builds or obtains its own inputs. The separate filesystem and
+alternate layout jobs need their own toolchain setup. No test depends on
+another workflow finishing first. Test downloads and evidence come from
+the successful PR run or a manual run for the same revision.
 
 All workflows use `contents: read`, require no private keys, modify no branches
 and perform no merge or installation.
