@@ -123,8 +123,12 @@ const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os)
         }
     } else {
         if (target->occupied != RB_INSTALL_NO_LBA) { return RB_RS_WZ_OCCUPIED; }
-        if (RB_INSTALL_EXCLUDES_FAT(os, target->fat.bits)) { return RB_RS_IP_LAYOUT; }
-        if (os == RB_INSTALL_DOS622 && RB_INSTALL_DOS_UNSUPPORTED(plan->base.tables[0][450 + index * 16],
+#ifdef RB_INSTALL_EXCLUDES_FAT
+        if (RB_INSTALL_EXCLUDES_FAT(os, target->fat.bits)) {
+            return target->fat.bits == 16 ? RB_RS_IP_ONLY_FAT32 : RB_RS_IP_ONLY_FAT16;
+        }
+#endif
+        if (RB_INSTALL_IS_DOS(os) && RB_INSTALL_DOS_UNSUPPORTED(plan->base.tables[0][450 + index * 16],
                 target->end - target->start + 1)) { return RB_RS_IP_DOS_FAT; }
         if (target->os == RB_INSTALL_UNASSIGNED) { plan->order[plan->count++] = index; }
     }

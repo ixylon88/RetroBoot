@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "overrides": {
+    "win95osr2": { "preferred_fat": 16 }
+  },
+  "profiles": [
+    {
+      "id": "dos622win311",
+      "code": 311,
+      "base": "dos622",
+      "title": "DOS 6.22 + Win3.11"
+    },
+    {
+      "id": "win95c",
+      "code": 950,
+      "base": "win95osr2",
+      "title": "Windows 95 C",
+      "aliases": { "P2": "Win95 CAD", "P3": "Win95 Office" }
+    }
+  ]
+}

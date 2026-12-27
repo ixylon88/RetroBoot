@@ -1,6 +1,8 @@
-"""Build the installer's built-in OS choices from versioned UTF-8 templates."""
-from dataclasses import dataclass
+"""Versioned OS templates, private overrides and installer menu generation."""
+from dataclasses import asdict, dataclass
+import hashlib
 import json
+import re
 
 try:
     from .disk_measure import REFERENCE_SYSTEMS
@@ -11,71 +13,184 @@ except ImportError:
     from retroboot_layout import FAT_TYPES, fields, integer, require, text, unique_keys
     from ui_text import ROOT, c_literal
 
-# The one-based numbers are already part of saved installation IDs. They
-# identify an OS, never a partition. Directory order must not change them.
+# Released codes are permanent. They identify an OS, never a partition.
 PROFILE_IDS = ('dos622', 'win95osr2', 'win98se')
 PROFILE_DIR = ROOT / 'profiles/os'
 DOS_SECTOR_LIMIT = 0x400000
+SETTINGS = ('title', 'allowed_fat', 'preferred_fat')
+SLOTS = ('P1', 'P2', 'P3')
 
 
 @dataclass(frozen=True)
 class Profile:
     id: str
+    code: int
+    base: str
+    record_title: str
     title: str
     allowed_fat: tuple[int, ...]
     preferred_fat: int
+    aliases: tuple[str, str, str] = ('', '', '')
+
+    def label(self, index):
+        return self.aliases[index] or self.title
 
     def accepts(self, partition_type, sectors):
         if sectors <= 0 or FAT_TYPES.get(partition_type) not in self.allowed_fat:
             return False
         # The DOS startup path also requires a CHS FAT16 partition below 2 GiB.
-        return self.id != 'dos622' or ((partition_type & ~0x10) == 0x06 and sectors < DOS_SECTOR_LIMIT)
+        return self.base != 'dos622' or ((partition_type & ~0x10) == 0x06 and sectors < DOS_SECTOR_LIMIT)
+
+
+def label(value):
+    title = text(value, 'title')
+    # The preparation screen has columns 51..68 before the FAT label.
+    require(title == title.strip(), 'title has leading or trailing whitespace')
+    require(len(title.encode('cp437')) <= 18, 'title exceeds the installer field')
+    return title
+
+
+def profile(item, key, code, base=None):
+    title = label(item.get('title', base.title if base else None))
+    allowed = item.get('allowed_fat', list(base.allowed_fat) if base else None)
+    require(isinstance(allowed, list) and allowed and
+            all(type(n) is int and n in (16, 32) for n in allowed) and
+            len(allowed) == len(set(allowed)), 'expected distinct FAT widths (16 or 32)')
+    family = base.id if base else key
+    require(family != 'dos622' or allowed == [16], 'DOS 6.22 requires FAT16')
+    if base:
+        require(set(allowed) <= set(base.allowed_fat), 'allowed_fat exceeds the base profile')
+    default = base.preferred_fat if base and base.preferred_fat in allowed else allowed[0]
+    preferred = integer(item.get('preferred_fat', default), 'preferred_fat')
+    require(preferred in allowed, 'preferred_fat must be in allowed_fat')
+    aliases = item.get('aliases', {})
+    fields(aliases, (), SLOTS, 'aliases')
+    names = tuple(label(aliases[s]) if s in aliases else '' for s in SLOTS)
+    # Pin the original wire name. A reused code cannot silently adopt a
+    # different private ID or family, even if the display labels coincide.
+    stored = title if not base else (base.record_title if key == family else f'{family}/{key}')
+    return Profile(key, code, family, stored, title, tuple(allowed), preferred, names)
 
 
 def load_profiles(directory=PROFILE_DIR):
     profiles = []
-    for key in PROFILE_IDS:
+    for code, key in enumerate(PROFILE_IDS, 1):
         path = directory / (key + '.json')
         try:
             item = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
-            fields(item, ('format_version', 'id', 'title', 'allowed_fat', 'preferred_fat'), (), key)
+            fields(item, ('format_version', 'id', *SETTINGS), (), key)
             integer(item['format_version'], 'format_version', 1, 1)
             require(item['id'] == key, 'id must match the built-in profile')
-            title = text(item['title'], 'title')
-            # The preparation screen has columns 51..68 before the FAT label.
-            require(title == title.strip(), 'title has leading or trailing whitespace')
-            require(len(title.encode('cp437')) <= 18, 'title exceeds the installer field')
-            allowed = item['allowed_fat']
-            require(isinstance(allowed, list) and allowed and
-                    all(type(n) is int and n in (16, 32) for n in allowed) and
-                    len(allowed) == len(set(allowed)), 'expected distinct FAT widths (16 or 32)')
-            require(key != 'dos622' or allowed == [16], 'DOS 6.22 requires FAT16')
-            preferred = integer(item['preferred_fat'], 'preferred_fat')
-            require(preferred in allowed, 'preferred_fat must be in allowed_fat')
+            profiles.append(profile(item, key, code))
         except ValueError as error:
             raise ValueError(f'{path}: {error}') from error
-        profiles.append(Profile(key, title, tuple(allowed), preferred))
     return tuple(profiles)
 
 
+def resolve_profiles(document):
+    """Apply a private document to fresh templates, with no inheritance chains."""
+    fields(document, ('format_version',), ('overrides', 'profiles', 'menu'), 'catalog')
+    integer(document['format_version'], 'format_version', 1, 1)
+    bases = {p.id: p for p in load_profiles()}
+    changes = document.get('overrides', {})
+    fields(changes, (), PROFILE_IDS, 'overrides')
+    active, private = [], {}
+    for key, base in bases.items():
+        item = changes.get(key, {})
+        fields(item, (), (*SETTINGS, 'aliases'), key)
+        active.append(profile(item, key, base.code, base))
+
+    copies = document.get('profiles', [])
+    require(isinstance(copies, list), 'profiles must be an array')
+    codes = set()
+    for item in copies:
+        fields(item, ('id', 'code', 'base', 'title'), ('allowed_fat', 'preferred_fat', 'aliases'), 'copy')
+        key = text(item['id'], 'id')
+        require(re.fullmatch('[a-z][a-z0-9_-]{0,13}', key), 'expected a short lowercase profile ID')
+        require(key not in bases and key not in private, f'duplicate profile ID: {key}')
+        code = integer(item['code'], 'code', 4, 65535)
+        require(code not in codes, f'duplicate profile code: {code}')
+        codes.add(code)
+        require(item['base'] in PROFILE_IDS, f'{key}: expected a shipped base')
+        private[key] = profile(item, key, code, bases[item['base']])
+
+    menu = document.get('menu', list(private))
+    require(isinstance(menu, list) and all(isinstance(k, str) and k in private for k in menu),
+            'menu must list private profile IDs')
+    require(len(menu) == len(set(menu)) and len(menu) <= 6, 'menu accepts up to six distinct private IDs')
+    active.extend(private[k] for k in menu)
+    for index in (None, 0, 1, 2):
+        names = [p.title if index is None else p.label(index) for p in active]
+        require(len({s.casefold() for s in names}) == len(names), 'ambiguous title or installation alias')
+    return tuple(active)
+
+
+def encoding(path):
+    require(path.suffix.lower() in ('.jsn', '.json'), 'expected .JSN (CP437) or .json (UTF-8)')
+    return 'cp437' if path.suffix.lower() == '.jsn' else 'utf-8'
+
+
+def read_profiles(path):
+    try:
+        data = path.read_text(encoding=encoding(path))
+        document = json.loads(data, object_pairs_hook=unique_keys)
+        return document, resolve_profiles(document)
+    except ValueError as error:
+        raise ValueError(f'{path}: {error}') from error
+
+
+def preview(profiles, disk):
+    lines = []
+    partitions = disk.plan()['primary'][:3]
+    for key, p in enumerate(profiles, 1):
+        widths = '/'.join(f'FAT{x}' for x in p.allowed_fat)
+        lines.append(f'{key}  {p.title}  [{p.id}, code {p.code}, base {p.base}]  '
+                     f'{widths}, preferred FAT{p.preferred_fat}')
+        for index, part in enumerate(partitions):
+            if p.accepts(part['type'], part['sectors']):
+                info = p.label(index)
+            elif p.base == 'dos622':
+                info = 'blocked (DOS needs CHS FAT16 below 2 GiB)'
+            else:
+                info = f'blocked (requires {widths})'
+            lines.append(f"   {part['id']}  FAT{part['fat']['bits']}  {info}")
+    return '\n'.join(lines)
+
+
+def catalog_id(profiles):
+    data = json.dumps([asdict(p) for p in profiles], sort_keys=True).encode('ascii')
+    return hashlib.sha256(data).hexdigest()
+
+
 def render_profiles(profiles):
-    """Emit constants only. Unrestricted Windows choices need no runtime filter."""
-    # The legacy HDD menus are fingerprinted for recovery. A changed label or
-    # extra comparison there would create an unrelated new recovery variant.
-    reference = ', '.join(c_literal(name) for _, name in REFERENCE_SYSTEMS)
-    titles = ', '.join(c_literal(p.title) for p in profiles)
-    symbols = ', '.join('RB_INSTALL_' + p.id.upper() for p in profiles)
-    # The independent DOS type/size guard already excludes every FAT32 type.
-    restrictions = [f'((os) == RB_INSTALL_{p.id.upper()} && (bits) != {p.allowed_fat[0]})'
-                    for p in profiles if p.id != 'dos622' and len(p.allowed_fat) == 1]
-    excluded = ' || '.join(restrictions) or '0'
-    return ('/* Generated built-in installer profiles. */\n'
-            f'enum {{ {symbols}, RB_INSTALL_UNASSIGNED }};\n'
+    """Emit constants only. Never interpolate private identifiers into C."""
+    builtins = ['RB_INSTALL_' + key.upper() for key in PROFILE_IDS]
+    symbols = builtins + [f'RB_INSTALL_LOCAL_{n}' for n in range(4, len(profiles) + 1)]
+    pairs = list(zip(symbols, profiles, strict=True))
+    dos = ' || '.join(f'(os) == {s}' for s, p in pairs if p.base == 'dos622')
+    excluded = ' || '.join(f'((os) == {s} && (bits) != {p.allowed_fat[0]})'
+                           for s, p in pairs if p.base != 'dos622' and len(p.allowed_fat) == 1)
+    restriction = f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n' if excluded else ''
+
+    def row(names):
+        return '{ ' + ', '.join(c_literal(name) for name in names) + ' }'
+
+    aliases = ''
+    if any(any(p.aliases) for p in profiles):
+        rows = [row(p.label(i) for p in profiles) for i in range(3)]
+        aliases = '#define RB_INSTALL_SLOT_TITLES { ' + ', '.join(rows) + ' }\n'
+    # The legacy HDD menus are fingerprinted for recovery.
+    return ('/* Generated installer profiles. */\n'
             f'#define RB_INSTALL_DOS_SECTOR_LIMIT 0x{DOS_SECTOR_LIMIT:X}UL\n'
             '#ifdef RB_REFERENCE_MENU\n'
-            f'#define RB_INSTALL_TITLES {{ {reference} }}\n'
-            '#define RB_INSTALL_EXCLUDES_FAT(os, bits) (0)\n'
+            f'enum {{ {", ".join(builtins)}, RB_INSTALL_UNASSIGNED }};\n'
+            f'#define RB_INSTALL_TITLES {row(name for _, name in REFERENCE_SYSTEMS)}\n'
+            '#define RB_INSTALL_IS_DOS(os) ((os) == RB_INSTALL_DOS622)\n'
             '#else\n'
-            f'#define RB_INSTALL_TITLES {{ {titles} }}\n'
-            f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n'
+            f'enum {{ {", ".join(symbols)}, RB_INSTALL_UNASSIGNED }};\n'
+            f'#define RB_INSTALL_MENU_SIZE {len(profiles)}\n'
+            f'#define RB_INSTALL_TITLES {row(p.title for p in profiles)}\n'
+            f'{aliases}'
+            f'#define RB_INSTALL_IS_DOS(os) ({dos})\n'
+            f'{restriction}'
             '#endif\n')

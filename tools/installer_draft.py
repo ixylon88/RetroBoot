@@ -64,8 +64,8 @@ def draft_choices(mbr, binding, profiles):
             if not profile.accepts(kind, count):
                 continue
             entry = dict(slot=index + 1, type=kind & ~0x10, start=first, sectors=count,
-                         install_id=((index + 1) << 16) | (os + 1))
-            record = encode(**binding, profiles=[dict(entry, id=index + 1, name=profile.title)])
+                         install_id=((index + 1) << 16) | profile.code)
+            record = encode(**binding, profiles=[dict(entry, id=index + 1, name=profile.record_title)])
             state = encode_state(**binding, generation=2, installations=[dict(entry, phase=1)])
             yield index, os, record[64:112], state[64:84]
 
@@ -106,9 +106,36 @@ def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     header.append('static const rb_u8 empty_state[512] = ' + array(encode_state(**binding)) + ';')
     # The low half of each synthetic ID identifies the slot and OS. The guest
     # fills the high half with the saved draft generation in BOTH formats.
-    header.append('static const struct { rb_u16 slot, os; rb_u8 bytes[48], planned[20]; } choices[] = {')
-    for index, os, record, state in draft_choices(extents[0], binding, profiles):
-        header.append('    {' + f'{index},{os},' + array(record) + ',' + array(state) + '},')
+    choices = list(draft_choices(extents[0], binding, profiles))
+    if not choices:
+        raise ValueError('No profile is compatible with this layout')
+    if len(profiles) <= 3:
+        # Keep the released binaries identical.
+        header.append('static const struct { rb_u16 slot, os; rb_u8 bytes[48], planned[20]; } choices[] = {')
+        for index, os, record, state in choices:
+            header.append('    {' + f'{index},{os},' + array(record) + ',' + array(state) + '},')
+    else:
+        # Factor the same codec output by slot and profile. Sharing these
+        # fields saves over 1 KiB in the largest 16-bit installer build.
+        slots = [(bytes(18), bytes(20))] * 3
+        names = [bytes(28)] * len(profiles)
+        for index, os, record, state in choices:
+            slots[index] = record[:18], state
+            names[os] = record[18:46]
+        header.append('#define RB_COMPACT_CHOICES 1')
+        header.append('static const struct { rb_u8 prefix[18], planned[20]; } slot_data[] = {')
+        header.extend('    {' + array(prefix) + ',' + array(state) + '},' for prefix, state in slots)
+        header.append('};')
+        header.append('static const rb_u8 name_code[][28] = {')
+        header.extend('    ' + array(name) + ',' for name in names)
+        header.append('};')
+        header.append('static const struct { rb_u8 slot, os; } choices[] = {')
+        for index, os, record, state in choices:
+            prefix, planned = slots[index]
+            if (record != prefix + names[os] + bytes([index + 1, 0]) or
+                    state != names[os][26:] + planned[2:]):
+                raise ValueError('Cannot factor installer choice without loss')
+            header.append(f'    {{{index},{os}}},')
     header.append('};')
     (destination / 'installer_draft_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
     # Only listed primary-master LBAs are addressable. There is no arbitrary

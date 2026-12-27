@@ -40,4 +40,10 @@ void rb_install_hex(rb_u32 value, rb_u16 digits);
 extern const rb_u32 rb_install_capacity;
 extern const rb_u32 rb_install_disk_id;
 extern const char *const rb_install_systems[RB_INSTALL_UNASSIGNED];
+#ifdef RB_INSTALL_SLOT_TITLES
+extern const char *const rb_install_names[3][RB_INSTALL_UNASSIGNED];
+#define RB_INSTALL_NAME(index, os) rb_install_names[(index)][(os)]
+#else
+#define RB_INSTALL_NAME(index, os) rb_install_systems[(os)]
+#endif
 #endif

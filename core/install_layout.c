@@ -30,6 +30,9 @@ const rb_partition_scan *rb_draft_scan(void)
 const rb_u32 rb_install_capacity = INSTALL_CAPACITY;
 const rb_u32 rb_install_disk_id = INSTALL_DISK_ID;
 const char *const rb_install_systems[] = RB_INSTALL_TITLES;
+#ifdef RB_INSTALL_SLOT_TITLES
+const char *const rb_install_names[3][RB_INSTALL_UNASSIGNED] = RB_INSTALL_SLOT_TITLES;
+#endif
 
 rb_u32 rb_install_table_lba(rb_u16 table)
 {
@@ -114,8 +117,12 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
     status = rb_plan_primary_fat(&s->fat, target, s->tables[0] + 446 + (slot - 1) * 16,
                                  &s->disk, s->geometry, 0);
     if (status) { return RB_RS_IP_LAYOUT; }
-    if (RB_INSTALL_EXCLUDES_FAT(os, s->fat.bits)) { return RB_RS_IP_LAYOUT; }
-    if (os == RB_INSTALL_DOS622 && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
+#ifdef RB_INSTALL_EXCLUDES_FAT
+    if (RB_INSTALL_EXCLUDES_FAT(os, s->fat.bits)) {
+        return s->fat.bits == 16 ? RB_RS_IP_ONLY_FAT32 : RB_RS_IP_ONLY_FAT16;
+    }
+#endif
+    if (RB_INSTALL_IS_DOS(os) && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
         return RB_RS_IP_DOS_FAT;
     }
     s->start = target->start;
