@@ -132,6 +132,11 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page('ret', 'RESTART BOOT')
         compare(vdi, expected)
         if slot == 1:
+            # Only the FAT16 serial differs from the accepted fixture. The sample
+            # from docs/InstallerDos622.md must never grant a restart on its own.
+            change(raw, START[1], 39, struct.pack('<I', 0x5D9B9C0F))
+            for lang in LANGUAGES:
+                blocked('unconfirmed DOS Setup serial', 'WZ_RESTART_VOLUME', lang=lang)
             change(raw, START[1], 39, bytes(4))
             blocked('foreign FAT16 volume', 'WZ_RESTART_VOLUME')
             write_fixture(raw, size, base)
