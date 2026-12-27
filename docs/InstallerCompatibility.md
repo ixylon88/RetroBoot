@@ -1,0 +1,110 @@
+# Installer compatibility and remaining work
+
+The [installer task](https://github.com/ixylon88/RetroBoot/issues/51) covers
+the path from a blank disk to Setup and restart. The
+[compatibility task](https://github.com/ixylon88/RetroBoot/issues/54)
+tracks evidence for individual releases, alternate slots and repeated editions.
+The [reference results](Baseline.md) remain specific to the tested media.
+
+## What determines a valid target?
+
+| Input | Determines | Independent of |
+| --- | --- | --- |
+| [Disk geometry](../profiles/rb-8g-chs255.json) | Reachable sectors, primary boundaries, P4 and the logical volumes | OS name and installation order |
+| [Filesystem selection](../tools/installer_layout.py) | Per-primary type, cluster geometry, FAT locations and exact allowed format writes | Number of installations of a release |
+| [OS template](InstallerProfiles.md) | Allowed widths and preferred width, with extra DOS limits enforced by the host and guest | Primary number |
+| Installation record | Target, distinct installation ID, state and order | Other copies of the same OS template |
+| Approval and live checks | Matching disk pair, ownership, empty target, unchanged tables and records | Display labels and preferences |
+
+P1 starts active. This initial visibility has no bearing on the first choice.
+P1–P3 each hold at most one independently bootable installation. The same
+template can fill all compatible slots. Windows 3.x runs inside the selected
+DOS installation. Two isolated DOS/Windows environments use two primaries.
+An independent Windows directory on a shared DOS volume would still share
+the same boot files.
+
+Only FAT widths vary in this increment. For the 8 GB disk, FAT16 uses
+type `0x06` (hidden `0x16`) and FAT32 uses `0x0B` (hidden `0x1B`).
+All three extents fit the DOS size limit. Geometry and BIOS reachability
+remain mandatory. The FAT16 shared drive L1, hidden RetroBoot volume L2
+and FAT32 shared drive L3 keep their original locations. The legacy P2/P3
+rehearsals use the original disk. Each alternate CD is compiled for its
+own tables, record binding, write addresses and pair of VDI identities.
+
+## OS and test matrix
+
+The target filesystems follow the
+[phase 1 specification](spec/RetroBoot_Phase1_Technische_Spezifikation_v0.2.md).
+A family template gives a menu choice. Only an observed original-media test
+counts as installation evidence. A blank entry in the evidence record stays
+open even when a related edition passed.
+
+| Release | Target filesystem in phase 1 | Wizard selection | Original-media evidence |
+| --- | --- | --- | --- |
+| MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16](T12.md). P2/P3 open |
+| Windows 3.1 or 3.11 on DOS | DOS volume | DOS plus Windows installation step | Open for each release |
+| Windows for Workgroups 3.11 | DOS volume | DOS plus Windows installation step | Open, including 32-bit disk access |
+| Windows 95 RTM | FAT16 below 2 GiB | Pending | Open |
+| Windows 95 OSR1 | FAT16 below 2 GiB | Pending | Open |
+| Windows 95 OSR2.0 | FAT16 or FAT32 | `win95osr2` family | Open for this exact revision |
+| Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md#windows-98-se-after-windows-95-b). FAT16 open |
+| Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md). FAT16 and duplicate installs open |
+| Windows 98 first edition | FAT16 or FAT32 | Pending | Open |
+| Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 FAT32](T12.md). FAT16 open |
+| Windows ME | FAT32 reference target | Pending | Open |
+
+The Windows 95 disk-size restriction applies to the whole medium. NT
+boot delegation has a [separate scope](https://github.com/ixylon88/RetroBoot/issues/55).
+Hardware qualification remains [open](https://github.com/ixylon88/RetroBoot/issues/56).
+
+## Independent checks
+
+| Coverage | Check | Evidence boundary |
+| --- | --- | --- |
+| All eight assignments of FAT16/FAT32 | [Host tests](../tests/test_installer_layout.py) | Geometry, eligible choices, hidden types, per-layout identities, layout checksums and sector lists |
+| P1 FAT16, P2/P3 FAT32 | [Reference wizard](../tools/test_installer.py) and [111 cold plans](https://github.com/ixylon88/RetroBoot/pull/147) | Includes three copies of OSR2, visibility and order |
+| Three FAT16 primaries | [Alternate wizard](../tools/test_installer_layout.py) | Mismatched disk rejection, all six orders, save and bilingual cold load. CI also prepares P2 and P3 separately and checks the resulting filesystems |
+| First-target preparation, transfer and recovery | [Reference installer](Installer.md) | Includes independent FreeDOS checks. Completed Microsoft installations are listed separately above |
+
+For each new release, start with one isolated target per applicable filesystem.
+Record the media revision, emulator or hardware, observed BIOS geometry, setup
+reboots, drive letters, cold boot and before/after hashes of foreign volumes.
+Repeat slot tests when the layout, visibility or boot path changes. A separate
+duplicate-edition test checks that writing to one system leaves the other
+unchanged. This avoids repeating every cross-product of neighboring systems.
+
+## Five work items
+
+1. **Dependencies.** The rules and the eight filesystem assignments are
+   covered above. Arbitrary partition sizes, other translations and live
+   repartitioning remain outside the current 8 GB fixtures.
+2. **Profile format.** [Version 1](InstallerProfiles.md) covers the three
+   built-ins. An extensible catalog still needs stable codes for additional
+   profiles and migration of saved names and IDs.
+3. **Supplied and custom profiles.** The shipped JSON files are build
+   inputs. The proposed customization model below awaits implementation.
+4. **Qualification.** Update the matrix with a link to each exact setup
+   report. Open cells, repeated original installations and setup beyond the
+   first target remain tracked by #51 and #54.
+5. **CI responsibilities.** [Workflow ownership](CI.md) separates disk
+   layouts and setup from filesystem, boot, recovery and host checks. Keep
+   the original-media evidence outside automated fixture results.
+
+### Proposed customization model
+
+- Keep supplied definitions immutable. Store optional user changes in a
+  separate JSON document keyed by a base profile ID and format version.
+  Missing fields inherit the base values. Removing an override restores
+  the default. Unknown fields, unsupported versions and incompatible
+  combinations must produce diagnostics before any media are generated.
+- Allow a private copy to have its own profile identifier. Keep a separate
+  alias on each installation, for example “Win95 CAD” and “Win95 Office”.
+  Changing an alias must preserve the identity of the installation. The
+  present record contains the title and therefore needs a migration rule.
+- Preview the effective settings and explain incompatible targets. Profile
+  preferences may narrow the supported filesystems. Disk ownership, size,
+  geometry, formatter limits and confirmations remain independent checks.
+- Keep the editor optional and separate from the boot programs. Both the
+  editor and the command-line build should call the same validator. Direct
+  editing under DOS needs a tested 8.3 filename and encoding round trip.
+  The current BIOS binaries contain the build-time values.

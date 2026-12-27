@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import shutil
@@ -11,7 +12,8 @@ import tempfile
 from build_hdd import ROOT, SECTOR, write_fixture
 from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
-from installer_draft import SERIALS, UUIDS, fixture
+from installer_draft import SERIALS, fixture
+from installer_layout import DEFAULT_LAYOUT
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from state_records import encode as encode_state
@@ -33,33 +35,41 @@ STATE_A, STATE_B = 11518961, 11518965
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 
 
-def package(work, builds_by_lang):
-    size, extents, _, _ = fixture()
+def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT):
+    size, extents, _, _ = fixture(disk_layout)
     raw, disk = work / 'clean.raw', work / 'base.vdi'
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
-    members = enrolled_vdis(work, disk, size // SECTOR, (DISK, BACKUP), UUIDS, SERIALS)
-    members['README.md'] = (ROOT / 'docs/Installer.md').read_bytes()
-    # Keep both guides' relative links intact in the extracted kit.
-    for name in (
-        'Installer-VirtualBox.md', 'images/RetroBoot-Setup.png',
-        'images/installer/01-scan.png', 'images/installer/02-slots.png',
-        'images/installer/03-select-system.png', 'images/installer/04-order.png',
-        'images/installer/05-win95-p2.png', 'images/installer/06-dos-p1.png',
-        'images/installer/07-win98-p3.png', 'images/installer/08-shared-drives.png',
-        'images/installer/09-verified.png', 'images/installer/10-exit.png',
-    ):
-        members[name] = (ROOT / 'docs' / name).read_bytes()
+    members = enrolled_vdis(work, disk, size // SECTOR, (DISK, BACKUP), disk_layout.uuids, disk_layout.serials)
+    if disk_layout.suffix:
+        members['README.md'] = (ROOT / 'docs/InstallerLayouts.md').read_bytes()
+        members['layout.json'] = (json.dumps(disk_layout.plan(), indent=2) + '\n').encode('utf-8')
+    else:
+        members['README.md'] = (ROOT / 'docs/Installer.md').read_bytes()
+        # Keep both guides' relative links intact in the extracted kit.
+        for name in (
+            'Installer-VirtualBox.md', 'images/RetroBoot-Setup.png',
+            'images/installer/01-scan.png', 'images/installer/02-slots.png',
+            'images/installer/03-select-system.png', 'images/installer/04-order.png',
+            'images/installer/05-win95-p2.png', 'images/installer/06-dos-p1.png',
+            'images/installer/07-win98-p3.png', 'images/installer/08-shared-drives.png',
+            'images/installer/09-verified.png', 'images/installer/10-exit.png',
+        ):
+            members[name] = (ROOT / 'docs' / name).read_bytes()
     for lang, folder in LANGUAGES.items():
-        image = (builds_by_lang[lang][0] / 'installer.img').read_bytes()
-        image = paired_floppy(image, SERIALS, size // SECTOR)
+        directory = builds_by_lang[lang][0]
+        manifest = json.loads((directory / 'manifest.json').read_bytes())
+        if manifest['installer_fat'] != list(disk_layout.bits) or manifest['ui']['language'] != lang:
+            raise ValueError('Installer CD and disk layout differ')
+        image = paired_floppy((directory / 'installer.img').read_bytes(), disk_layout.serials, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
                         image_path='/SETUP.IMG;1', readme_text=b'RetroBoot. Enter opens the wizard. F5 checks Setup or verifies the first system. F8 starts read-only rescue.\r\n')
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
         members[f'{folder}/{CD}'] = iso
-    kit, shipped = write_kit(work, KIT, members)
+    name = KIT.removesuffix('.zip') + disk_layout.suffix + '.zip'
+    kit, shipped = write_kit(work, name, members)
     return kit, shipped, raw, extents
 
 

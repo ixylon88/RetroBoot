@@ -55,6 +55,24 @@ introduce another version of a released HDD menu.
   OS/slot choices in both languages on the reference disk. It saves three
   OSR2 entries in German, compares the complete target with the expected
   disk and reloads the order after an English cold start.
-- Alternate layouts require separate media qualification. In particular,
-  the legacy [P3 setup rehearsal](../tools/osr2_loader.py) explicitly
-  requires FAT32. Its contract stays independent of the wizard.
+- [Alternate test disks](InstallerLayouts.md) preserve all three boundaries.
+  The [compatibility matrix](InstallerCompatibility.md) separates the tested
+  installer layouts from the legacy P3 FAT32 rehearsal and actual installations.
+
+## Building an alternate test disk
+
+After `make toolchain` and `make iso-deps`, with the same QEMU dependencies
+as the [installer tests](Installer.md), the following command builds the
+two languages and verifies saving and reloading the six primary orders.
+
+```sh
+python3 tools/test_installer_layout.py --fat 16 16 16
+```
+
+The three widths apply independently to P1, P2 and P3. The default combination
+`16 32 32` stays with `make installer-test`. Alternate results have a distinct
+directory, such as `build/installer-16-16-16/RetroBoot-Installer-16-16-16.zip`.
+The included `layout.json` records the generated geometry. Editing this file
+after the build never changes the CDs. Adding `--prepare 2 3 --host-tools`
+checks formatting and isolation on two fresh copies and verifies each
+filesystem with dosfstools and mtools. The published VDIs stay blank.

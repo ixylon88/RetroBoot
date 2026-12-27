@@ -9,6 +9,7 @@ import sys
 import zlib
 
 try:
+    from .installer_layout import DEFAULT_LAYOUT
     from .installer_profiles import load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
     from .installer_hdd import SOURCE as HDD_SOURCE
@@ -36,6 +37,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
+    from installer_layout import DEFAULT_LAYOUT
     from installer_profiles import load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
     from installer_hdd import SOURCE as HDD_SOURCE
@@ -199,10 +201,11 @@ def hdd_fixture(name):
         ebr[466]=5;struct.pack_into('<II',ebr,470,0,128520)
     return size,{0:bytes(mbr),63*512:bytes(ebr)}
 
-def build(kind='rescue',language='en'):
+def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT):
     if kind not in ('rescue','rescue-repeat'):raise ValueError('Unsupported rescue build output')
     inputs = source_hashes(ROOT)
-    destination=ROOT/'build'/output_name(kind,language);prepare_output(destination)
+    destination = ROOT / 'build' / (output_name(kind, language) + installer_disk.suffix)
+    prepare_output(destination)
     lock=json.loads(LOCK.read_text());nasm=TOOLCHAIN/('nasm-'+lock['nasm']['version'])/'nasm'
     wcc,wlink=(TOOLCHAIN/'watcom'/name for name in ('wcc','wlink'))
     for name,p in (('wcc',wcc),('wlink',wlink)):verify(p,lock['open_watcom']['executables'][name])
@@ -214,7 +217,8 @@ def build(kind='rescue',language='en'):
     write_visibility_reference(destination)
     profiles = load_profiles()
     (destination/'installer_profiles.h').write_text(render_profiles(profiles), encoding='ascii')
-    write_draft_reference(destination, profiles)
+    write_draft_reference(destination, profiles, installer_disk)
+    (destination/'installer_reference.h').write_text(reference_header(installer_disk.plan()), encoding='ascii')
     (destination/'install_reference.h').write_text(reference_header(), encoding='ascii')
     (destination/'rescue_text.h').write_text(render_header(language, profiles),encoding='ascii')
     (destination/'backup_vectors.h').write_text(model_header(),encoding='ascii')
@@ -489,7 +493,7 @@ def build(kind='rescue',language='en'):
         template = destination / name
         template.write_bytes(allocate_profile(template.read_bytes(), fat12_set))
         remember(template)
-    for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language):
+    for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language, installer_disk):
         remember(path)
     for name in ('setup-hdd', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
@@ -601,6 +605,7 @@ def build(kind='rescue',language='en'):
     manifest['rescue_plan_cases']=plan_specs()
     manifest['backup_boot_model']=dict(cases=boot_cases(),assertions=6*len(boot_cases()),
         scope='saved FAT reserved areas and READY VBR consistency; no live media match or restore')
+    manifest['installer_fat'] = list(installer_disk.bits)
     check_build_inputs(manifest, ROOT)
     (destination/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
     print(f'Built {destination.name}: FAT12 1440 KiB, payload {len(payload)} bytes',flush=True)

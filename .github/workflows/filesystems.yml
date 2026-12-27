@@ -1,0 +1,78 @@
+name: FAT formatting and DOS file access
+
+on:
+  pull_request:
+    branches: [historical, dev, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fat-format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install host build and emulator packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential qemu-system-x86 qemu-utils dosfstools mtools
+      - name: Prepare verified toolchain
+        run: make toolchain
+      - name: Build the English and German rescue floppies
+        run: |
+          python3 tools/build_rescue.py --language en
+          python3 tools/build_rescue.py --language de
+      - name: Boot the FAT16 and FAT32 format preview from the shipped kit
+        run: python3 tools/test_fat_format_plan.py
+      - name: Upload the bilingual FAT format preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-fat-format-plan
+          path: build/fat-plan/RetroBoot-Formatvorschau.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Check FAT targets and independent backup copies from the shipped kit
+        run: python3 tools/test_fat_format_review.py
+      - name: Upload the bilingual FAT target review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-fat-target-review
+          path: build/fat-review/RetroBoot-Formatziel.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Boot, interrupt, verify and restore both filesystems
+        run: |
+          python3 tools/test_fat_format_write.py --bits 16 --host-tools
+          python3 tools/test_fat_format_write.py --bits 32 --host-tools
+      - name: Cold-boot FreeDOS and verify file operations on both RetroBoot filesystems
+        run: |
+          python3 tools/build_dos_guest.py
+          python3 tools/test_dos_guest.py
+      - name: Upload the bilingual FreeDOS guest kit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-dos-guest
+          path: build/dos-guest/RetroBoot-DOS-Dateitest.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the bilingual FAT16 format and restore kit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-fat16-format
+          path: build/fat16-format/RetroBoot-FAT16-Formatierung.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the bilingual FAT32 format and restore kit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retroboot-fat32-format
+          path: build/fat32-format/RetroBoot-FAT32-Formatierung.zip
+          if-no-files-found: error
+          retention-days: 30
