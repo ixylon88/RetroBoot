@@ -1,5 +1,6 @@
 #include "config.h"
 
+#ifndef RB_LAYOUT_ONLY
 static rb_u16 word(const rb_u8 *p)
 {
     return p[0] | ((rb_u16)p[1] << 8);
@@ -21,6 +22,8 @@ static rb_u16 zeros(const rb_u8 *p, rb_u16 length)
     while (length != 0) { if (p[--length] != 0) { return 0; } }
     return 1;
 }
+
+#endif
 
 static rb_u32 crc_byte(rb_u32 crc, rb_u8 value)
 {
@@ -71,6 +74,7 @@ rb_u32 rb_layout_crc(const rb_partition_scan *scan)
     return crc ^ 0xFFFFFFFFUL;
 }
 
+#ifndef RB_LAYOUT_ONLY
 rb_u16 rb_config_decode(rb_config *r, const rb_u8 *data, rb_u16 length,
                         const rb_partition_scan *scan, const rb_partition *admin)
 {
@@ -171,3 +175,4 @@ void rb_config_select(rb_config_result *r, const rb_u8 *a, const rb_u8 *b,
     r->source = generations[1] > generations[0] ? 1 : 0;
     rb_config_decode(&r->config, r->source ? b : a, 512, scan, admin);
 }
+#endif

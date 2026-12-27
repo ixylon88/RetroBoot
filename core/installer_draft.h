@@ -18,6 +18,7 @@ const char *rb_draft_prepare(rb_setup_plan *plan, rb_draft_review *review);
 const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *review);
 const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress);
 void rb_draft_cancel(void);
+rb_u32 rb_draft_identity(rb_u16 index, rb_u8 *id);
 
 /* Shared with the first-target writer. The CD owns the original table image.
    State changes always go to the older copy. */

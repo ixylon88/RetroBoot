@@ -15,6 +15,7 @@ from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
 from installer_draft import SERIALS, fixture
 from installer_layout import DEFAULT_LAYOUT
+from installer_identity import Inventory, draft_record, plan_record
 from installer_profiles import catalog_id, preview
 from rescue_text import load_catalog
 from setup_toolchain import sha256
@@ -536,17 +537,22 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
     source = work / 'fault.raw'
     dos, trio = [(1, 1)], [(2, 2), (1, 1), (3, 3)]
 
-    def entry(generation, slot, system):
-        return dict(install_id=(generation << 32) | (slot << 16) | system, slot=slot, start=START[slot],
-                    sectors=END[slot] - START[slot] + 1, type=6 if slot == 1 else 11)
+    def identities(generation, order):
+        prev = Inventory().edit(dos) if generation == 3 else Inventory()
+        current = prev.edit(order)
+        entries = [dict(item.fields(), start=START[item.slot], sectors=END[item.slot] - START[item.slot] + 1,
+                        type=6 if item.slot == 1 else 11) for item in current.entries]
+        return current.last_id, entries
 
     def record(generation, order):
-        profiles = [dict(entry(generation, i, system), id=i, name=SYSTEMS[system - 1]) for i, system in order]
-        return encode(**binding, profiles=profiles, generation=generation)
+        last, entries = identities(generation, order)
+        profiles = [dict(e, id=e['slot'], name=SYSTEMS[e['profile_code'] - 1]) for e in entries]
+        return draft_record(**binding, profiles=profiles, last_id=last, generation=generation)
 
     def planned(generation, order, phase=1):
-        entries = [dict(entry(generation, i, system), phase=phase) for i, system in order]
-        return encode_state(**binding, installations=entries, generation=2)
+        _, entries = identities(generation, order)
+        return plan_record(**binding, installations=[dict(e, phase=phase) for e in entries],
+                           generation=2, draft_generation=generation)
 
     def sample(path, *changes):
         blocks = extents.copy()
@@ -595,7 +601,7 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
         if blocked:
             page('ret', 'BLOCKED', ui[blocked])
         else:
-            page('ret', 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
+            return page('ret', 'DRAFT SAVED', ui['WZ_DRAFT_SAVED'])
 
     def load(page, ui, order, message='WZ_DRAFT_LOADED'):
         rows = page('l', 'SLOTS', ui[message])
@@ -691,7 +697,6 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
     foreign[48] ^= 1
     approved = bytearray(record(2, dos))
     approved[79:81] = bytes([2, 1])
-    approved[108] = 1
     for name, changes, reason in (
             ('foreign medium', [(b, seal(foreign))], 'WZ_DRAFT_BAD'),
             ('approved boot entry', [(b, seal(approved))], 'WZ_DRAFT_BAD'),
@@ -749,6 +754,58 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
             f.seek(lba * SECTOR)
             f.write(data)
             os.fsync(f.fileno())
+
+    # Cold boots intentionally start with an empty editor. The saved slot,
+    # even with two equal OS choices, determines draft continuity.
+    def save_ids(name, order, gen, ids, last):
+        lba = a if gen & 1 else b
+        lang = 'de' if gen & 1 else 'en'
+        with case(name, lang, target=source, writes=(lba,)) as (page, ui):
+            preview(page, order)
+            rows = confirm(page, ui, lba)
+            for i, (iid, rev) in enumerate(ids):
+                if rows[10 + 2*i][39:].split() != ['ID', f'0x{iid:016X}', ui['WZ_DRAFT_REV'], str(rev)]:
+                    raise ValueError(f'Wrong installation ID or revision on screen: {rows[10 + 2*i]!r}')
+        profiles = [dict(install_id=iid, revision=rev, profile_code=os, slot=slot, id=slot,
+                         name=SYSTEMS[os - 1], start=START[slot], sectors=END[slot] - START[slot] + 1,
+                         type=6 if slot == 1 else 11)
+                    for (slot, os), (iid, rev) in zip(order, ids, strict=True)]
+        sector = draft_record(**binding, profiles=profiles, last_id=last, generation=gen)
+        with source.open('rb') as f:
+            f.seek(lba * SECTOR)
+            if f.read(SECTOR) != sector:
+                raise ValueError('Unexpected saved installation identity')
+        return sector
+
+    sample(source)
+    save_ids('two OSR2 copies', [(3, 2), (2, 2)], 2, [(1, 1), (2, 1)], 2)
+    old = save_ids('reorder copies', [(2, 2), (3, 2)], 3, [(2, 1), (1, 1)], 2)
+    new = save_ids('change P2 only', [(2, 3), (3, 2)], 4, [(2, 2), (1, 1)], 2)
+    save_ids('remove P2', [(3, 2)], 5, [(1, 1)], 2)
+    save_ids('new P2', [(2, 3), (3, 2)], 6, [(3, 1), (1, 1)], 3)
+    for name in ('exchanged identities', 'lost revision', 'counter rollback', 'counter jump'):
+        forged = bytearray(new)
+        if name == 'exchanged identities':
+            forged[108], forged[172] = 1, 2
+        elif name == 'lost revision':
+            forged[116] = 1
+        else:
+            forged[256] = 1 if name == 'counter rollback' else 3
+        sample(source, (a, old), (b, seal(forged)))
+        with case(name, target=source) as (page, ui):
+            page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
+
+    # Legacy plan on disk, then a separate first edit of an uncommitted v2 draft.
+    legacy_id = 0x0000000200010001
+    entry = dict(install_id=legacy_id, slot=1, start=START[1], sectors=END[1]-START[1]+1, type=6)
+    legacy = encode(**binding, generation=2, profiles=[dict(entry, id=1, name=SYSTEMS[0])])
+    state = encode_state(**binding, generation=2, installations=[dict(entry, phase=1)])
+    sample(source, (b, legacy), (STATE_B, state))
+    with case('legacy committed plan', target=source, editing=False) as (page, ui):
+        check_summary(page, ui, dos)
+    sample(source, (b, legacy))
+    save_ids('legacy first edit', [(1, 2), (2, 2)], 3,
+             [(legacy_id, 2), (legacy_id + 1, 1)], legacy_id + 1)
 
     # Each P requires a separate ID and Enter even on an unchanged draft.
     saved = (b, record(2, dos))

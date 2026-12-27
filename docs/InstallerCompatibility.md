@@ -13,7 +13,7 @@ The [reference results](Baseline.md) remain specific to the tested media.
 | [Disk geometry](../profiles/rb-8g-chs255.json) | Reachable sectors, primary boundaries, P4 and the logical volumes | OS name and installation order |
 | [Filesystem selection](../tools/installer_layout.py) | Per-primary type, cluster geometry, FAT locations and exact allowed format writes | Number of installations of a release |
 | [OS template](InstallerProfiles.md) | Allowed widths and preferred width, with extra DOS limits enforced by the host and guest | Primary number |
-| Installation record | Target, distinct installation ID, state and order | Other copies of the same OS template |
+| Installation record | Target, distinct installation ID, revision, profile code, state and order | Other copies of the same OS template |
 | Approval and live checks | Matching disk pair, ownership, empty target, unchanged tables and records | Display labels and preferences |
 
 P1 starts active. This initial visibility has no bearing on the first choice.
@@ -72,6 +72,23 @@ reboots, drive letters, cold boot and before/after hashes of foreign volumes.
 Repeat slot tests when the layout, visibility or boot path changes. A separate
 duplicate-edition test checks that writing to one system leaves the other
 unchanged. This avoids repeating every cross-product of neighboring systems.
+
+## Shared data and installation identity
+
+L1 and L3 hold shared data. L2 holds management records. Writing files
+on a shared volume leaves all installation IDs and revisions alone.
+The [restart checks](../tools/test_installer_restart.py) preserve synthetic
+data on both volumes and reject a changed L3 partition type or L1 length
+before writing. The layout also binds each starting address. Only expected
+visibility transitions are permitted.
+
+A format inside unchanged partition boundaries can leave the partition
+table intact. Layout checks alone cannot establish volume continuity.
+Future shared-volume support needs independent checks of the filesystem,
+boot sector and serial before reuse, with explicit confirmation of a
+replacement. An unexpected layout must never trigger automatic table repair
+or installation reassignment. These tests simulate sector changes. Windows
+XP installation, conversion and startup remain untested.
 
 ## Five work items
 

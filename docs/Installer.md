@@ -91,6 +91,14 @@ Ergebnisseite. Die VM kann dann ausgeschaltet werden.
    **L** drücken. Windows 95 OSR2 sollte auf P2 an erster Stelle erscheinen.
    Auch ein Wechsel zwischen deutscher und englischer ISO ist möglich.
 
+Bei **S** steht neben jedem Ziel die 64-Bit-Installations-ID mit der
+Revision. Die ID bleibt beim Umsortieren erhalten. Ein Profilwechsel
+auf demselben Ziel erhöht nur dessen Revision. Nach gespeichertem
+Entfernen erhält ein neu angelegter Eintrag eine neue ID und Revision 1.
+Zur Bestätigung dient weiterhin die achtstellige Platten-ID.
+Ältere Entwürfe und Pläne bleiben lesbar. Nach der ersten Änderung
+eines Entwurfs ist die neue ISO erforderlich.
+
 Der Entwurf enthält Systeme, Zielpartitionen und Reihenfolge. Beim Laden
 werden die Platten und die FAT-Metadaten neu geprüft. Eine vorherige
 Vollprüfung oder eine Startfreigabe wird nie übernommen. Ein unveränderter
@@ -453,6 +461,13 @@ same partitions for each system.
 4. Boot either language CD with the same VDIs. On the empty selection
    screen, **L** reloads the draft. The selected edition, slot and order
    should match the saved plan. Recheck the disk before installation.
+
+**S** displays the 64-bit installation ID and revision beside each target.
+Reordering preserves both values. Changing a profile on a retained target
+advances only that revision. Saving a removal and adding the entry again
+allocates a fresh ID at revision 1. Confirmation still uses the eight
+digits of the disk ID. Earlier drafts and plans remain readable. The first
+changed draft requires the new ISO for subsequent sessions.
 
 The supplied hidden L2 is a staging FAT16 volume with two configuration files
 and two state files of 512 bytes each. It has no HDD loader. Both configuration copies

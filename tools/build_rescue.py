@@ -266,6 +266,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
             ('preview-layout','core/install_layout.c'),
+            ('installer-config','core/config.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('installer-check','core/installer_check.c'),('installer-ide','core/ide_pair.c'),
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
@@ -300,9 +301,11 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
             target_flags = ['-dRB_REFERENCE_MENU=1']
         if name.startswith('installer-'):
             size_flags = ['-os']
-            if user_profiles is not None and name in ('installer-layout', 'installer-ui', 'installer-draft'):
+            if name in ('installer-layout', 'installer-ui', 'installer-draft'):
                 # Keep the 16-bit stack reserve with the expanded catalog.
                 size_flags.append('-oe=0')
+        if name == 'installer-config':
+            target_flags = ['-dRB_LAYOUT_ONLY=1']
         if name in ('installer-layout', 'installer-ide'):
             target_flags = ['-dRB_INSTALLER_DRAFT=1']
         if name.startswith('restart-'):
@@ -484,6 +487,10 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         linked=[obj,*objects[:-1],*extra,objects[-1]]
         if name in ('backup-disk','mbr-restore','journal-recovery','profile-recovery','installer','setup-restart'):
             linked.remove(destination / 'inspect.obj')  # interactive diagnosis belongs to the rescue UI
+        if name in ('installer', 'setup-restart'):
+            # The installer reconstructs complete canonical sectors for both
+            # generations of the wizard format. Only reuse CRC/layout code.
+            linked[linked.index(destination / 'config.obj')] = destination / 'installer-config.obj'
         run(wlink,'@core/stage2.wlink','name',binary,'option','map='+str(mapfile),'file',','.join(map(str,linked)))
         data=seal_payload(binary.read_bytes());binary.write_bytes(data);header=inspect_payload(data)
         symbols={n:int(a,16) for a,n in re.findall(r'^([0-9a-fA-F]{8})[+*]?\s+(\w+)\s*$',mapfile.read_text(),re.MULTILINE)}

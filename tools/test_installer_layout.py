@@ -9,14 +9,13 @@ import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
 from build_profile_kit import build_pair
-from config_records import encode
+from installer_identity import draft_record, plan_record
 from install_reference import DISK_ID
 from installer_draft import fixture
 from installer_layout import InstallerLayout
 from package_mbr_recovery import set_fixture_identity
 from rescue_text import load_catalog
 from setup_toolchain import sha256
-from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES
 from test_fat_format_write import FAT16, FAT32, check_filesystem, formatted_fat16, formatted_fat32
@@ -25,16 +24,16 @@ from test_installer import BACKUP, CD, DISK, STATE_A, STATE_B, assign, boot, pac
 
 
 def entries(disk, order):
-    """Independent expected slots, visible types and generation-2 IDs."""
-    return [dict(install_id=(2 << 32) | (slot << 16) | os, slot=slot, start=START[slot],
+    """Independent first save. Allocation follows selection order on a blank disk."""
+    return [dict(install_id=n, revision=1, profile_code=os, slot=slot, start=START[slot],
                  sectors=END[slot] - START[slot] + 1, type=6 if disk.bits[slot - 1] == 16 else 11)
-            for slot, os in order]
+            for n, (slot, os) in enumerate(order, 1)]
 
 
 def record(disk, binding, order):
     profiles = [dict(e, id=i, name=SYSTEMS[s-1])
                 for e, (i, s) in zip(entries(disk, order), order, strict=True)]
-    return encode(**binding, profiles=profiles, generation=2)
+    return draft_record(**binding, profiles=profiles, generation=2, last_id=len(profiles))
 
 
 def reference(bits, slot):
@@ -61,7 +60,7 @@ def prepare(case, work, disk, slot, host_tools):
     size, base, binding, files = fixture(disk)
 
     def state(generation, phase):
-        return encode_state(**binding, generation=generation,
+        return plan_record(**binding, generation=generation, draft_generation=2,
                             installations=[dict(entries(disk, order)[0], phase=phase)])
 
     base[files[1] * SECTOR] = record(disk, binding, order)

@@ -10,13 +10,13 @@ import tempfile
 from build_hdd import ROOT, SECTOR, write_fixture
 from build_dos_guest import freedos, kernel_parts
 from build_rescue_iso import package as bootable_cd
-from config_records import encode, seal
+from config_records import seal
+from installer_identity import draft_record, plan_record
 from install_reference import DISK_ID
 from installer_draft import SERIALS, UUIDS, fixture
 from package_mbr_recovery import set_fixture_identity
 from rescue_text import load_catalog
 from setup_toolchain import sha256
-from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
 from test_fat_format_write import FAT16, FAT32, check_filesystem, formatted_fat16, formatted_fat32
@@ -37,15 +37,16 @@ def history(slot, *, handoff=False, restart=False, order=None):
     size, base, binding, files = fixture()
     if order is None:
         order = ORDERS[slot]
-    entries = [dict(install_id=(2 << 32) | (i << 16) | system, slot=i, start=START[i],
-                    sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11) for i, system in order]
+    entries = [dict(install_id=n, revision=1, profile_code=system, slot=i, start=START[i],
+                    sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11)
+               for n, (i, system) in enumerate(order, 1)]
     profiles = [dict(e, id=i, name=SYSTEMS[s-1]) for e, (i, s) in zip(entries, order, strict=True)]
 
     def state(gen, phase):
         records = [dict(e, phase=phase if n == 0 else 1) for n, e in enumerate(entries)]
-        return encode_state(**binding, installations=records, generation=gen)
+        return plan_record(**binding, installations=records, generation=gen, draft_generation=2)
 
-    base[files[1] * SECTOR] = encode(**binding, profiles=profiles, generation=2)
+    base[files[1] * SECTOR] = draft_record(**binding, profiles=profiles, generation=2, last_id=len(entries))
     base[STATE_B * SECTOR] = state(2, 1)
     # A non-selected data sector is outside the operation even on a one-OS plan.
     if slot == 1:

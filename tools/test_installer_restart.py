@@ -115,6 +115,10 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
 
     for slot in REFS:
         size, base, state = target(work, slot)
+        # Ordinary data changes on shared L1 and L3 leave the installation
+        # records intact. The full disk comparisons below include both markers.
+        for table in (TABLES[1], TABLES[3]):
+            base[(table + 63 + 9000) * SECTOR] = b'shared data'
         write_fixture(raw, size, base)
         write_fixture(expected, size, {**base, STATE_B * SECTOR: state})
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
@@ -179,6 +183,8 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             ('visible L1', TABLES[1], 450, b'\x06', 'WZ_PREFIX'),
             ('hidden target', 0, 466, b'\x1b', 'WZ_PREFIX'),
             ('inactive target', 0, 462, b'\x00', 'WZ_PREFIX'),
+            ('retyped shared L3', TABLES[3], 450, b'\x17', 'IP_LAYOUT'),
+            ('resized shared L1', TABLES[1], 458, b'!', 'IP_LAYOUT'),
             ('changed EBR boot code', TABLES[2], 0, b'!', 'WZ_FOREIGN'),
             ('changed GPT area', 1, 0, b'!', 'WZ_FOREIGN'),
             ('torn B6', STATE_B, 0, state[:84], 'WZ_PLAN_BAD'),

@@ -324,6 +324,29 @@ static rb_u16 planned_page(int resumed, rb_u16 phase)
     }
 }
 
+static void draft_sequence(void)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    char value[19];
+    rb_u8 id[8];
+    rb_u16 i, n, row;
+    rb_u32 revision;
+    sequence();
+    value[0] = '0'; value[1] = 'x'; value[18] = 0;
+    for (i = 0; i < plan.count; ++i) {
+        row = 10 + i * 2;
+        revision = rb_draft_identity(i, id);
+        for (n = 0; n < 8; ++n) {
+            value[16 - 2 * n] = digits[id[n] >> 4];
+            value[17 - 2 * n] = digits[id[n] & 15];
+        }
+        text(row, 39, "ID", CYAN);
+        text(row, 42, value, BRIGHT);
+        text(row, 62, RB_RS_WZ_DRAFT_REV, CYAN);
+        number(row, 67, revision, 0, BRIGHT);
+    }
+}
+
 static int review_save(const rb_draft_review *r, int planning)
 {
     page(CHECK, "");
@@ -334,7 +357,7 @@ static int review_save(const rb_draft_review *r, int planning)
     text(8, 18, "LBA", NORMAL);
     number(8, 22, r->lba, 8, BRIGHT);
     text(8, 36, RB_RS_WZ_DRAFT_SIZE, NORMAL);
-    sequence();
+    draft_sequence();
     text(16, 4, RB_RS_WZ_DRAFT_GEN, NORMAL);
     number(16, 16, r->previous, 0, BRIGHT);
     text(16, 28, "->", CYAN);
@@ -366,7 +389,7 @@ static rb_u16 save_draft(void)
     page(CHECK, RB_RS_WZ_DRAFT_KEYS);
     identity();
     text(7, 4, review.unchanged ? RB_RS_WZ_DRAFT_SAME : RB_RS_WZ_DRAFT_SAVED, GREEN);
-    sequence();
+    draft_sequence();
     text(18, 4, RB_RS_WZ_DRAFT_LIMIT, NORMAL);
     text(20, 4, RB_RS_WZ_PLAN_OFFER, CYAN);
     marker(review.unchanged ? "RB INSTALLER DRAFT SAME" : "RB INSTALLER DRAFT SAVED");
@@ -383,7 +406,7 @@ static rb_u16 save_draft(void)
     mode(RB_RS_WZ_DRAFT_WRITE);
     identity();
     text(7, 4, RB_RS_WZ_IDENTIFY, BRIGHT);
-    sequence();
+    draft_sequence();
     text(18, 4, RB_RS_WZ_PLAN_TITLE, GOLD);
     marker("RB INSTALLER PLAN CHECK");
     attempted = 1;

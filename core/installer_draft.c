@@ -1,4 +1,4 @@
-/* Pre-installation RBCFG v2 drafts and the RBSTATE v1 preparation history. */
+/* Installer RBCFG v2/v3 drafts and RBSTATE v1/v2 preparation history. */
 #include "installer_draft.h"
 #include "config.h"
 #include "ide_pair.h"
@@ -43,47 +43,28 @@ static void seal(rb_u8 *record)
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
-/* The fixture codecs supply the fixed fields. Each distinct save reserves
-   fresh IDs by putting its generation in the upper half of each ID. */
-static void encode(rb_u8 *record, rb_u32 gen, const rb_u16 *items, rb_u16 count)
-{
-    rb_u16 i;
-    rb_copy_bytes(record, blank, 512);
-    rb_copy_bytes(record + 16, (const rb_u8 *)&gen, 4);
-    record[36] = (rb_u8)count;
-    for (i = 0; i < count; ++i) {
-        rb_u8 *entry = record + 64 + 52 * i;
-#ifdef RB_COMPACT_CHOICES
-        rb_u16 slot = choices[items[i]].slot;
-        rb_copy_bytes(entry, slot_data[slot].prefix, 18);
-        rb_copy_bytes(entry + 18, name_code[choices[items[i]].os], 28);
-        entry[46] = (rb_u8)(slot + 1);
-#else
-        rb_copy_bytes(entry, choices[items[i]].bytes, 48);
-#endif
-        rb_copy_bytes(entry + 48, (const rb_u8 *)&gen, 4);
-    }
-    seal(record);
-}
+#include "installer_identity.h"
 
-/* Only entry zero can leave planned. Only READY may carry a VBR claim. */
+/* A committed plan always refers to the original draft, including after
+   approval. Record generations and installation revisions are independent. */
 static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
 {
     static const rb_u8 generations[] = {0, 2, 4, 5, 6, 7, 8, 3};
+    const rb_u8 *cfg = d->record[d->source];
     rb_u16 i;
     rb_copy_bytes(record, empty_state, 512);
     record[16] = generations[phase];
     record[36] = (rb_u8)d->count;
+    if (cfg[8] == CURRENT) {
+        record[8] = 2;
+        rb_copy_bytes(record + 38, cfg + 16, 4);
+    }
     for (i = 0; i < d->count; ++i) {
         rb_u8 *entry = record + 64 + 64 * i;
-#ifdef RB_COMPACT_CHOICES
-        rb_u16 item = d->choice[i];
-        rb_copy_bytes(entry, slot_data[choices[item].slot].planned, 20);
-        rb_copy_bytes(entry, name_code[choices[item].os] + 26, 2);
-#else
-        rb_copy_bytes(entry, choices[d->choice[i]].planned, 20);
-#endif
-        rb_copy_bytes(entry + 4, (const rb_u8 *)&d->generation, 4);
+        const rb_u8 *source = cfg + 64 + stride(cfg) * i;
+        rb_copy_bytes(entry, source + ID, 8);
+        rb_copy_bytes(entry + 8, slot_data[choices[d->choice[i]].slot].planned, 12);
+        if (cfg[8] == CURRENT) { rb_copy_bytes(entry + 24, source + REVISION, 6); }
     }
     record[64 + 19] = (rb_u8)phase;
     if (phase == RB_INSTALL_READY) {
@@ -104,70 +85,56 @@ static void approved_config(rb_u8 *record, const draft *d)
     seal(record);
 }
 
-#define CHOICES (sizeof(choices) / sizeof(choices[0]))
-
-static int canonical(const rb_u8 *record, rb_u16 file, rb_u16 *items)
+static int valid_crc(const rb_u8 *record)
 {
-    rb_u8 expected[512];
-    rb_u16 count = record[36], i, j, seen = 0;
-    rb_u32 gen = generation(record);
-    if (gen == 1) { return equal(record, blank, 512); }
-    if (!gen || !count || count > RB_SETUP_SLOTS || (gen & 1) == file) { return 0; }
-    for (i = 0; i < count; ++i) {
-        for (j = 0; j < CHOICES; ++j) {
-#ifdef RB_COMPACT_CHOICES
-            /* Locate by slot and code. The comparison below still checks
-               the entire regenerated sector including the immutable name. */
-            const rb_u8 *id = record + 64 + 52 * i + 44;
-            if (id[2] == choices[j].slot + 1 && equal(id, name_code[choices[j].os] + 26, 2)) { break; }
-#else
-            if (equal(record + 64 + 52 * i, choices[j].bytes, 48)) { break; }
-#endif
-        }
-        if (j == CHOICES || (seen & (1U << choices[j].slot))) { return 0; }
-        seen |= 1U << choices[j].slot;
-        items[i] = j;
-    }
-    encode(expected, gen, items, count);
-    return equal(record, expected, 512);
+    rb_u32 crc = rb_crc32(record, 508);
+    return equal(record + 508, (const rb_u8 *)&crc, 4);
 }
 
 static const char *select_draft(draft *d)
 {
     const rb_partition_scan *scan = rb_draft_scan();
-    rb_config_result selected;
-    rb_u16 i, items[RB_SETUP_SLOTS];
-    if (scan->status || scan->count != 7 || scan->entries[5].start != DRAFT_START) {
-        return RB_RS_IP_LAYOUT;
-    }
-    rb_config_select(&selected, d->record[0], d->record[1], 3, scan, &scan->entries[5]);
-    if (selected.status) { return RB_RS_WZ_DRAFT_BAD; }
-    d->source = selected.source;
-    d->generation = selected.config.generation;
-    d->count = selected.config.count;
-    d->degraded = 0;
-    d->staged = selected.config.count && selected.config.entries[0].approved;
+    rb_u8 expected[512];
+    const rb_u8 *current, *prior;
+    rb_u16 other, items[RB_SETUP_SLOTS];
+    int a, b;
+    rb_u32 layout;
+    if (scan->status || scan->count != 7 || scan->entries[5].start != DRAFT_START
+            || scan->disk_id != rb_install_disk_id) { return RB_RS_IP_LAYOUT; }
+    layout = rb_layout_crc(scan);
+    if (!equal(blank + 24, (const rb_u8 *)&layout, 4)) { return RB_RS_IP_LAYOUT; }
+    a = valid_crc(d->record[0]);
+    b = valid_crc(d->record[1]);
+    if (!a && !b) { return RB_RS_WZ_DRAFT_BAD; }
+    d->degraded = !a || !b;
+    d->source = !a || (b && generation(d->record[1]) > generation(d->record[0]));
+    current = d->record[d->source];
+    d->staged = current[36] && current[64 + 16];
     if (d->staged) {
-        rb_u8 expected[512];
         /* The unmodified draft remains the identity anchor after approval. */
         d->source = 1 - d->source;
-        d->generation = generation(d->record[d->source]);
-        if (selected.copies[0] || selected.copies[1] || d->generation < 2
-                || d->generation == 0xffffffffUL
-                || !canonical(d->record[d->source], d->source, d->choice)) {
+        current = d->record[d->source];
+    }
+    other = 1 - d->source;
+    prior = d->record[other];
+    d->generation = generation(current);
+    d->count = current[36];
+    if (!canonical(current, d->source, d->choice)) { return RB_RS_WZ_DRAFT_BAD; }
+    if (d->staged) {
+        if (d->degraded || d->generation < 2 || d->generation == 0xffffffffUL) {
             return RB_RS_WZ_DRAFT_BAD;
         }
         approved_config(expected, d);
-        return equal(expected, d->record[1 - d->source], 512) ? 0 : RB_RS_WZ_DRAFT_BAD;
+        return equal(expected, prior, 512) ? 0 : RB_RS_WZ_DRAFT_BAD;
     }
-    for (i = 0; i < 2; ++i) {
-        if (selected.copies[i] == RB_CONFIG_CRC) {
-            d->degraded = 1;
-        } else if (selected.copies[i] || !canonical(d->record[i], i, i == d->source ? d->choice : items)) {
-            return RB_RS_WZ_DRAFT_BAD;
-        }
+    if (d->degraded) { return 0; } /* Only load for display. No save or plan. */
+    if (!canonical(prior, other, items) || d->generation - generation(prior) > 1) {
+        return RB_RS_WZ_DRAFT_BAD;
     }
-    if (!d->degraded && d->generation - generation(d->record[1 - d->source]) > 1) {
+    if (current[8] == LEGACY) {
+        return prior[8] == LEGACY ? 0 : RB_RS_WZ_DRAFT_BAD;
+    }
+    if (!next_draft(expected, prior, d->choice, d->count) || !equal(expected, current, 512)) {
         return RB_RS_WZ_DRAFT_BAD;
     }
     return 0;
@@ -337,7 +304,20 @@ const char *rb_draft_load(rb_setup_plan *plan, const char **message)
 }
 #endif
 
-static const char *build(const rb_setup_plan *plan, rb_u32 gen, rb_u8 *record)
+static int matches(const rb_setup_plan *plan, const draft *d)
+{
+    rb_u16 i, item;
+    if (plan->count != d->count) { return 0; }
+    for (i = 0; i < d->count; ++i) {
+        item = d->choice[i];
+        if (choices[item].slot != plan->order[i] ||
+                choices[item].os != plan->targets[plan->order[i]].os) { return 0; }
+    }
+    return 1;
+}
+
+#ifndef RB_SETUP_RESTART
+static const char *build(const rb_setup_plan *plan, rb_u8 *record)
 {
     rb_u16 i, j, slot, items[RB_SETUP_SLOTS];
     for (i = 0; i < plan->count; ++i) {
@@ -348,11 +328,9 @@ static const char *build(const rb_setup_plan *plan, rb_u32 gen, rb_u8 *record)
         if (j == CHOICES) { return RB_RS_WZ_DRAFT_BAD; }
         items[i] = j;
     }
-    encode(record, gen, items, plan->count);
-    return 0;
+    return next_draft(record, shown.record[shown.source], items, plan->count) ? 0 : RB_RS_WZ_DRAFT_MAX;
 }
 
-#ifndef RB_SETUP_RESTART
 const char *rb_draft_prepare(rb_setup_plan *plan, rb_draft_review *r)
 {
     const char *error;
@@ -361,17 +339,15 @@ const char *rb_draft_prepare(rb_setup_plan *plan, rb_draft_review *r)
     if (error) { return error; }
     if (shown.phase) { return RB_RS_WZ_PLAN_LOCKED; }
     if (shown.degraded) { return RB_RS_WZ_DRAFT_BAD; }
-    error = build(plan, shown.generation, proposed);
-    if (error) { return error; }
     r->generation = shown.generation;
-    r->unchanged = equal(proposed, shown.record[shown.source], 512);
+    r->unchanged = matches(plan, &shown);
     if (r->unchanged) { return 0; }
     if (shown.generation == 0xffffffffUL) { return RB_RS_WZ_DRAFT_MAX; }
     r->file = 1 - shown.source;
     r->lba = file_lbas[r->file];
     r->previous = generation(shown.record[r->file]);
     r->generation = shown.generation + 1;
-    error = build(plan, r->generation, proposed);
+    error = build(plan, proposed);
     if (error) { return error; }
     if (!rb_ide_can_flush()) { return RB_RS_FW_FLUSH; }
     pending = SAVE_DRAFT;
@@ -394,6 +370,18 @@ const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *r)
     return 0;
 }
 
+/* Display the exact proposed or observed bytes. Legacy drafts implicitly
+   start at revision one. The plan confirmation reuses the saved selection. */
+rb_u32 rb_draft_identity(rb_u16 index, rb_u8 *id)
+{
+    const rb_u8 *record = pending == SAVE_DRAFT ? proposed : shown.record[shown.source];
+    const rb_u8 *entry = record + 64 + stride(record) * index;
+    rb_u32 revision = 1;
+    rb_copy_bytes(id, entry + ID, 8);
+    if (record[8] == CURRENT) { rb_copy_bytes((rb_u8 *)&revision, entry + REVISION, 4); }
+    return revision;
+}
+
 void rb_draft_cancel(void)
 {
     pending = NONE;
@@ -403,9 +391,9 @@ static const char *revalidate(rb_setup_plan *plan, int planning)
 {
     rb_u8 actual[512];
     const char *error = observe(plan, &live, 1);
-    if (!error) { error = build(plan, planning ? shown.generation : shown.generation + 1, actual); }
+    if (!error && !planning) { error = build(plan, actual); }
     if (error) { return error; }
-    if (live.phase || !equal(actual, planning ? shown.record[shown.source] : proposed, 512)
+    if (live.phase || (planning ? !matches(plan, &shown) : !equal(actual, proposed, 512))
             || !equal((const rb_u8 *)live.record,
             (const rb_u8 *)shown.record, sizeof(shown.record))) { return RB_RS_IP_CHANGED; }
     if (planning) {
@@ -445,6 +433,7 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress)
             || !equal(live.record[shown.source], shown.record[shown.source], 512)) {
         return RB_RS_WZ_DRAFT_IO;
     }
+    shown = live; /* The saved review displays the verified on-disk identities. */
     return 0;
 }
 
@@ -455,13 +444,11 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress)
    master remain immutable, including throughout a resumed preparation. */
 const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase)
 {
-    rb_u8 actual[512];
     const char *error = rb_setup_reprobe(plan);
     if (!error) { error = records(plan, &live); }
-    if (!error) { error = build(plan, shown.generation, actual); }
     if (error) { return error; }
     if (!phase || live.phase != phase || live.vbr_crc != shown.vbr_crc
-            || !equal(actual, shown.record[shown.source], 512)
+            || !matches(plan, &shown)
             || !equal((const rb_u8 *)shown.record, (const rb_u8 *)live.record, sizeof(shown.record))) {
         return RB_RS_IP_CHANGED;
     }

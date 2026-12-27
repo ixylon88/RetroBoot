@@ -119,12 +119,32 @@ file alone has no effect on a CD or on an installed HDD loader.
 
 ### Saved identities and compatibility
 
-The [loader](../tools/installer_profiles.py) validates both sources.
-The [draft generator](../tools/installer_draft.py) derives configuration
-and state fields from the existing codecs. The 64-bit installation ID has
-the draft generation in the upper 32 bits, the one-based primary number
-in the next 16 bits and the permanent profile code in the low 16 bits.
-Saving a changed draft still reserves a fresh generation.
+An installation is identified by the **media ID and a 64-bit number**
+allocated on that medium. The number has no OS, slot, sector, volume serial
+or generation fields. The [allocator](../core/installer_identity.h) issues
+numbers in selection order, beginning at 1. The saved counter also covers
+retired numbers. A new selection starts at revision 1.
+
+| Change to an uncommitted draft | Installation ID | Revision |
+| --- | --- | --- |
+| Reorder two entries, even with identical OS profiles | Retained for each primary | Unchanged |
+| Change the profile code of one retained primary | Retained | Increases once for that entry |
+| Change a display label or menu key in the catalog | Retained | Unchanged |
+| Save the removal of one entry, then add it again | Fresh | 1 |
+| Approve the first target or advance Setup | Retained | Unchanged |
+
+The editor reconciles selections with the last saved draft on empty
+targets. Clearing and reselecting a primary before saving counts as one
+edit. Saving an unchanged draft leaves both copies intact. Only a
+confirmed save persists newly allocated IDs. A draft generation counts
+configuration writes. A state generation identifies a Setup transition.
+Neither is an installation revision. Counters never wrap.
+
+The [record formats](InstallationState.md#wizard-identities-and-revisions)
+retain the exact binding to the target. An installed system remains locked.
+A future explicit upgrade or move would keep the ID and increment its
+revision once. A clone or replacement installation would receive a new
+identity. A matching extent or profile alone cannot establish continuity.
 
 The stored configuration name is the original supplied title for codes
 1–3 and `base/id` for private copies. A display rename, alias change or
@@ -153,7 +173,9 @@ introduce another version of a released HDD menu.
   The host read back exactly the two inserted bytes with all other CP437
   bytes and CRLF endings preserved. This was an editor test only.
 - The [QEMU installer campaign](../tools/test_installer.py) checks all nine
-  OS/slot choices in both languages on the reference disk. It saves three
+  OS/slot choices in both languages on the reference disk. It verifies
+  saved IDs and revisions across reordering, editing, removal and reuse,
+  checks legacy plans and rejects inconsistent resealed copies. It saves three
   OSR2 entries in German, compares the complete target with the expected
   disk and reloads the order after an English cold start.
 - [Alternate test disks](InstallerLayouts.md) preserve all three boundaries.
