@@ -233,6 +233,12 @@ noch eine erfolgreiche Installation.
 
 ## Kontrollierter Setup-Neustart
 
+**Bekannte Sperre bei MS-DOS 6.22.** Im [P1-Test mit der selbst erstellten
+CD](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
+änderte Setup die FAT16-Seriennummer. **F5** hielt vor der Bestätigung an.
+Den Stand nach Setup unverändert aufbewahren. Die Seriennummer weder
+zurücksetzen noch das Ziel neu formatieren.
+
 **F5** ist für einen angeforderten Start von der Festplatte während
 eines laufenden Setups vorgesehen. Der automatisierte Test verwendet
 dafür vorbereitete Testkopien. Das leere Ziel direkt nach **H** bleibt
@@ -582,6 +588,11 @@ visible. Inconsistent records block the operation. The marker establishes
 neither an external boot nor an installation result.
 
 ## Controlled Setup restart
+
+**Known MS-DOS 6.22 block.** In the [P1 test with a custom bootable
+CD](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md),
+Setup changed the FAT16 serial and **F5** stopped before confirmation.
+Preserve the post-Setup disk. Do not reset the serial or reformat the target.
 
 **F5** handles a hard disk boot requested by an external Setup. Automated
 tests use disposable disks with system files already in place. The empty
