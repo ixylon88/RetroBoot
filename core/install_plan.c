@@ -33,6 +33,11 @@ rb_u16 __cdecl rb_install_plan_run(rb_u16 drive)
     (void)drive;
     line(RB_RS_IP_TITLE); line(RB_RS_IP_SCOPE);
     for (;;) {
+#ifdef RB_IP_LIST
+        for (os = 0; os < RB_INSTALL_UNASSIGNED; ++os) {
+            rb_putc('1' + os); print("  "); line(rb_install_systems[os]);
+        }
+#endif
         os = choose(RB_RS_IP_OS, '1', '0' + RB_INSTALL_UNASSIGNED);
         if (os == 27) { return 0; }
         os -= '1';

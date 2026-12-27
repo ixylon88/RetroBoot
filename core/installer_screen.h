@@ -109,7 +109,7 @@ static void sequence(void)
             bar(row, 4, 33, TAB);
             text(row, 6, ">", HOT);
             slot(row, 11, i, HOT);
-            text(row, 17, rb_install_systems[plan.targets[i].os], HOT);
+            text(row, 17, RB_INSTALL_NAME(i, plan.targets[i].os), HOT);
             continue;
         }
         text(row, 40, RB_RS_WZ_HD_PLANNED, CYAN);
@@ -117,7 +117,7 @@ static void sequence(void)
         number(row, 6, step + 1, 0, CYAN);
 #endif
         slot(row, 11, i, BRIGHT);
-        text(row, 17, rb_install_systems[plan.targets[i].os], BRIGHT);
+        text(row, 17, RB_INSTALL_NAME(i, plan.targets[i].os), BRIGHT);
     }
 }
 

@@ -21,7 +21,10 @@ auch lokal ausführbar sind.
 
 Im Installer-Workflow prüft `installer` die bisherige Belegung 16/32/32.
 `installer-layouts` prüft 16/16/16 und bereitet P2 und P3 auf je einer
-eigenen Kopie vor. Hosttests prüfen die übrigen Belegungen rechnerisch.
+eigenen Kopie vor. Der Job `installer-profiles` prüft mit Beispieldaten
+eigene Profile, doppelte Installationen, geänderte Anzeigenamen und die
+Zuordnung gespeicherter IDs nach dem Umsortieren. Er veröffentlicht keine
+privaten Testmedien. Hosttests prüfen die übrigen Belegungen rechnerisch.
 Der Job `primary-isolation` führt weiterhin die historische P3-Probe aus.
 Die Bezeichnung von Testmedien wie `retroboot-win98-p3` beschreibt dieses
 Szenario. Die [Kompatibilitätsmatrix](InstallerCompatibility.md) führt

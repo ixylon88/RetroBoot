@@ -10,10 +10,12 @@ import subprocess
 import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
+from build_inputs import check_build_inputs
 from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
 from installer_draft import SERIALS, fixture
 from installer_layout import DEFAULT_LAYOUT
+from installer_profiles import catalog_id, preview
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from state_records import encode as encode_state
@@ -35,7 +37,7 @@ STATE_A, STATE_B = 11518961, 11518965
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
 
 
-def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT):
+def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT, *, user_profiles=None):
     size, extents, _, _ = fixture(disk_layout)
     raw, disk = work / 'clean.raw', work / 'base.vdi'
     write_fixture(raw, size, extents)
@@ -56,9 +58,19 @@ def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT):
             'images/installer/09-verified.png', 'images/installer/10-exit.png',
         ):
             members[name] = (ROOT / 'docs' / name).read_bytes()
+    catalog = None
+    if user_profiles is not None:
+        catalog = catalog_id(user_profiles)
+        members['PROFILES.TXT'] = (preview(user_profiles, disk_layout) + '\n').replace('\n', '\r\n').encode('cp437')
     for lang, folder in LANGUAGES.items():
         directory = builds_by_lang[lang][0]
         manifest = json.loads((directory / 'manifest.json').read_bytes())
+        if manifest.get('installer_catalog') != catalog:
+            raise ValueError('Installer CD and profile catalog differ')
+        if catalog:
+            check_build_inputs(manifest, ROOT)
+            if sha256(directory / 'installer.img') != manifest['artifacts']['installer.img']['sha256']:
+                raise ValueError('Installer image changed after build')
         if manifest['installer_fat'] != list(disk_layout.bits) or manifest['ui']['language'] != lang:
             raise ValueError('Installer CD and disk layout differ')
         image = paired_floppy((directory / 'installer.img').read_bytes(), disk_layout.serials, size // SECTOR)
@@ -68,7 +80,7 @@ def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT):
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
         members[f'{folder}/{CD}'] = iso
-    name = KIT.removesuffix('.zip') + disk_layout.suffix + '.zip'
+    name = KIT.removesuffix('.zip') + disk_layout.suffix + ('-user.zip' if catalog else '.zip')
     kit, shipped = write_kit(work, name, members)
     return kit, shipped, raw, extents
 

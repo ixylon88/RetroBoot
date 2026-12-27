@@ -8,13 +8,13 @@ import subprocess
 import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
-from build_rescue import build
+from build_profile_kit import build_pair
 from config_records import encode
 from install_reference import DISK_ID
 from installer_draft import fixture
 from installer_layout import InstallerLayout
 from package_mbr_recovery import set_fixture_identity
-from rescue_text import load_catalog, output_name
+from rescue_text import load_catalog
 from setup_toolchain import sha256
 from state_records import encode as encode_state
 from test_dos_countdown import compare
@@ -186,13 +186,7 @@ def main():
     disk = InstallerLayout(tuple(options.fat))
     if not disk.suffix:
         parser.error('The reference layout is covered by tools/test_installer.py')
-    binaries = {}
-    for lang in LANGUAGES:
-        manifest = build(language=lang, installer_disk=disk)
-        directory = ROOT / 'build' / (output_name('rescue', lang) + disk.suffix)
-        binaries[lang] = directory, dict(binary=(directory / 'installer.bin').read_bytes(),
-                                         memory=manifest['memory']['installer'])
-    campaign(options, disk, binaries)
+    campaign(options, disk, build_pair(disk))
 
 
 if __name__ == '__main__':

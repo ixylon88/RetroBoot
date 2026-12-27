@@ -78,33 +78,17 @@ unchanged. This avoids repeating every cross-product of neighboring systems.
 1. **Dependencies.** The rules and the eight filesystem assignments are
    covered above. Arbitrary partition sizes, other translations and live
    repartitioning remain outside the current 8 GB fixtures.
-2. **Profile format.** [Version 1](InstallerProfiles.md) covers the three
-   built-ins. An extensible catalog still needs stable codes for additional
-   profiles and migration of saved names and IDs.
-3. **Supplied and custom profiles.** The shipped JSON files are build
-   inputs. The proposed customization model below awaits implementation.
+2. **Profile format.** [Version 1](InstallerProfiles.md) separates the
+   stored profile code and identity from names and menu positions. Existing
+   drafts retain their original bytes. A new boot family still needs an
+   implementation and its own qualification.
+3. **Supplied and custom profiles.** A separate optional JSON catalog
+   supplies overrides, private copies and installation aliases. The
+   [host editor](../tools/profile_editor.py) and the installer build share
+   one validator. Profile selection remains a build-time operation.
 4. **Qualification.** Update the matrix with a link to each exact setup
    report. Open cells, repeated original installations and setup beyond the
    first target remain tracked by #51 and #54.
 5. **CI responsibilities.** [Workflow ownership](CI.md) separates disk
    layouts and setup from filesystem, boot, recovery and host checks. Keep
    the original-media evidence outside automated fixture results.
-
-### Proposed customization model
-
-- Keep supplied definitions immutable. Store optional user changes in a
-  separate JSON document keyed by a base profile ID and format version.
-  Missing fields inherit the base values. Removing an override restores
-  the default. Unknown fields, unsupported versions and incompatible
-  combinations must produce diagnostics before any media are generated.
-- Allow a private copy to have its own profile identifier. Keep a separate
-  alias on each installation, for example “Win95 CAD” and “Win95 Office”.
-  Changing an alias must preserve the identity of the installation. The
-  present record contains the title and therefore needs a migration rule.
-- Preview the effective settings and explain incompatible targets. Profile
-  preferences may narrow the supported filesystems. Disk ownership, size,
-  geometry, formatter limits and confirmations remain independent checks.
-- Keep the editor optional and separate from the boot programs. Both the
-  editor and the command-line build should call the same validator. Direct
-  editing under DOS needs a tested 8.3 filename and encoding round trip.
-  The current BIOS binaries contain the build-time values.

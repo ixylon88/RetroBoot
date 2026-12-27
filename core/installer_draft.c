@@ -53,7 +53,14 @@ static void encode(rb_u8 *record, rb_u32 gen, const rb_u16 *items, rb_u16 count)
     record[36] = (rb_u8)count;
     for (i = 0; i < count; ++i) {
         rb_u8 *entry = record + 64 + 52 * i;
+#ifdef RB_COMPACT_CHOICES
+        rb_u16 slot = choices[items[i]].slot;
+        rb_copy_bytes(entry, slot_data[slot].prefix, 18);
+        rb_copy_bytes(entry + 18, name_code[choices[items[i]].os], 28);
+        entry[46] = (rb_u8)(slot + 1);
+#else
         rb_copy_bytes(entry, choices[items[i]].bytes, 48);
+#endif
         rb_copy_bytes(entry + 48, (const rb_u8 *)&gen, 4);
     }
     seal(record);
@@ -69,7 +76,13 @@ static void encode_plan(rb_u8 *record, const draft *d, rb_u16 phase)
     record[36] = (rb_u8)d->count;
     for (i = 0; i < d->count; ++i) {
         rb_u8 *entry = record + 64 + 64 * i;
+#ifdef RB_COMPACT_CHOICES
+        rb_u16 item = d->choice[i];
+        rb_copy_bytes(entry, slot_data[choices[item].slot].planned, 20);
+        rb_copy_bytes(entry, name_code[choices[item].os] + 26, 2);
+#else
         rb_copy_bytes(entry, choices[d->choice[i]].planned, 20);
+#endif
         rb_copy_bytes(entry + 4, (const rb_u8 *)&d->generation, 4);
     }
     record[64 + 19] = (rb_u8)phase;
@@ -102,7 +115,14 @@ static int canonical(const rb_u8 *record, rb_u16 file, rb_u16 *items)
     if (!gen || !count || count > RB_SETUP_SLOTS || (gen & 1) == file) { return 0; }
     for (i = 0; i < count; ++i) {
         for (j = 0; j < CHOICES; ++j) {
+#ifdef RB_COMPACT_CHOICES
+            /* Locate by slot and code. The comparison below still checks
+               the entire regenerated sector including the immutable name. */
+            const rb_u8 *id = record + 64 + 52 * i + 44;
+            if (id[2] == choices[j].slot + 1 && equal(id, name_code[choices[j].os] + 26, 2)) { break; }
+#else
             if (equal(record + 64 + 52 * i, choices[j].bytes, 48)) { break; }
+#endif
         }
         if (j == CHOICES || (seen & (1U << choices[j].slot))) { return 0; }
         seen |= 1U << choices[j].slot;

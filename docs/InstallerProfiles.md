@@ -1,4 +1,4 @@
-# Built-in installer profiles
+# Installer profiles and installation names
 
 The [BIOS wizard](Installer.md) assigns **one installation per selected primary**.
 Each compatible profile can appear on any number of those primaries, in any
@@ -24,22 +24,115 @@ shares its DOS installation's boot target. The current media only prepare
 and start the first target. The [support matrix](Baseline.md) records
 the separate evidence for real installations.
 
-## Build and compatibility
+## Private catalog
 
-[The host loader](../tools/installer_profiles.py) reads version 1 UTF-8
-JSON. The built-in ID matches the filename stem. The fixed ID list preserves
-the original menu keys and the low 16 bits of the installation ID across
-builds. Directory order has no effect. The remaining fields are the CP437
-display title (up to 18 bytes on the preparation screen), distinct FAT
-widths in `allowed_fat` and a `preferred_fat` from that list.
+The supplied files remain unchanged. The optional [host editor](../tools/profile_editor.py)
+edits a separate JSON document. The [example](../profiles/examples/custom.json)
+adds DOS 6.22 with Windows 3.11 and a Windows 95 C experiment. The latter
+uses the OSR2 family's filesystem checks. Neither choice implies a tested
+installation or includes operating system files.
 
-The build emits C constants, localized prompts and the canonical
-[configuration and state prefixes](../tools/installer_draft.py) for each
-compatible target. The title is part of the stored draft. Renaming a
-built-in title or renumbering a profile therefore needs a compatibility
-plan. The templates carry no partition numbers, installation IDs or boot
-approvals. The 16-bit programs use the generated data directly. Runtime
-editing and per-installation aliases remain separate work.
+With Python 3.12 from the repository root, an example preview requires no
+compiler, emulator or disk image.
+
+```sh
+python3 tools/profile_editor.py --file profiles/examples/custom.json --fat 16 16 32 show
+```
+
+The following commands create a private `build/PROFILES.JSN` and show
+the effective settings after each change. The file is outside the supplied
+templates and ignored by Git. A separate copy preserves edits if the build
+directory is removed.
+
+```sh
+python3 tools/profile_editor.py init
+python3 tools/profile_editor.py copy win95osr2 win95c --code 950 --title "Windows 95 C"
+python3 tools/profile_editor.py alias win95c P2 --title "Win95 CAD"
+python3 tools/profile_editor.py alias win95c P3 --title "Win95 Office"
+python3 tools/profile_editor.py set win95osr2 --prefer 16
+python3 tools/profile_editor.py copy dos622 dos622win311 --code 311 --title "DOS 6.22 + Win3.11"
+python3 tools/profile_editor.py --fat 16 16 16 show
+```
+
+`set win95c --allow 16 --prefer 16` narrows this copy to FAT16.
+`alias win95c P2 --clear` removes one display alias. `reset win95osr2`
+removes all overrides on the supplied profile. Private copies inherit directly
+from the shipped definition, so a change to an override never changes a copy.
+A private field can also be removed in JSON to restore its inherited value.
+
+### File format
+
+| JSON field | Meaning |
+| --- | --- |
+| `format_version` | Required integer 1 |
+| `overrides` | Optional object keyed by a shipped ID. Only the settings below can change. |
+| `profiles` | Optional array of copies. Each requires `base`, `id`, `code` and `title`. |
+| `menu` | Optional ordered list of up to six distinct private IDs for this build. Defaults to all copies in file order. Keys 1–3 stay reserved. |
+
+A private `base` is one shipped ID. A private `id` starts with a lowercase
+ASCII letter and has at most 14 characters including lowercase letters,
+digits, underscores and hyphens. The permanent `code` is a distinct integer
+from 4 through 65535. Codes and IDs remain reserved while any saved draft
+refers to them. Extra definitions can stay in the document outside the
+selected `menu`. The BIOS wizard accepts one digit per choice, with 0 for
+clearing an assignment.
+
+| Setting | Validation and effect |
+| --- | --- |
+| `title` | Distinct printable CP437 display text of 1–18 bytes without surrounding whitespace |
+| `allowed_fat` | A nonempty subset of the supplied FAT widths, without repetitions |
+| `preferred_fat` | A member of that set. An omitted preference falls back to the remaining width if necessary. |
+| `aliases` | Optional display labels keyed by P1, P2 or P3. The same length limit applies. Effective labels must be distinct within each slot. |
+
+A slot alias applies whenever this profile occupies that slot. It neither
+reserves the slot nor moves an installation. The chooser lists profile
+titles. The inventory, review and sequence pages display the matching
+aliases. Duplicate keys, unsupported versions, unknown settings and
+invalid combinations are errors. No profile can change approval,
+partition geometry, formatter limits or the required confirmations.
+
+### Building personal test media
+
+After `make toolchain` and `make iso-deps` on the Linux build host with
+`qemu-img`, the builder reads the file explicitly. The standard build
+never discovers a private file automatically.
+
+```sh
+python3 tools/build_profile_kit.py --file build/PROFILES.JSN --fat 16 16 16
+```
+
+This creates `build/installer-16-16-16-user/RetroBoot-Installer-16-16-16-user.zip`.
+Omitting `--fat` selects 16/32/32 and `build/installer-user/RetroBoot-Installer-user.zip`.
+Each kit includes two CDs, two blank test VDIs and a CP437 summary in
+`PROFILES.TXT`. Names on the CDs and in the summary are visible to anyone
+with the kit. The private document and inactive profiles are excluded.
+The VDIs retain the same VirtualBox identities as the corresponding
+layout. For a changed catalog on an existing test pair, only the matching
+CD needs replacing. Registering another pair with the same UUIDs can cause
+conflicts. The original VDIs must remain intact.
+
+The editor reads and writes `.json` as UTF-8 and `.JSN` as CP437, using
+CRLF when saving. Both contain JSON. `EDIT PROFILES.JSN` works with an
+8.3 filename. The file must return to the host for validation and a new
+build. The BIOS programs contain the generated values. Editing the
+file alone has no effect on a CD or on an installed HDD loader.
+
+### Saved identities and compatibility
+
+The [loader](../tools/installer_profiles.py) validates both sources.
+The [draft generator](../tools/installer_draft.py) derives configuration
+and state fields from the existing codecs. The 64-bit installation ID has
+the draft generation in the upper 32 bits, the one-based primary number
+in the next 16 bits and the permanent profile code in the low 16 bits.
+Saving a changed draft still reserves a fresh generation.
+
+The stored configuration name is the original supplied title for codes
+1–3 and `base/id` for private copies. A display rename, alias change or
+reordered menu preserves the stored bytes. Reusing a code for another ID
+or base fails the full-sector comparison. A missing or newly incompatible
+entry blocks loading. Restoring the previous catalog and layout recovers
+the original mapping without rewriting the disk. Previously installed
+HDD programs keep their compiled labels.
 
 The older OSR2/P2 rehearsal and the installed HDD menus use the fixed
 labels of the [reference disk](../tools/disk_measure.py). Their recovery
@@ -51,6 +144,14 @@ introduce another version of a released HDD menu.
 - `make check` checks the original keys, titles, draft and state bytes,
   DOS limits and hidden partition types. Synthetic tables move FAT16 to
   each primary and exercise three instances of the same OS.
+- The [private catalog campaign](../tools/test_installer_profiles.py)
+  saves two Win95 C instances and a DOS/Windows 3.11 entry, reloads the
+  draft with renamed labels and reordered keys, rejects an ID mismatch
+  and checks a separately seeded committed plan. No original media are used.
+- A separate local QEMU run with German MS-DOS 6.22 and EDIT changed
+  `Win95 Büro` to `Win95 Büro 2` in `PROFILES.JSN` on a FAT12 floppy.
+  The host read back exactly the two inserted bytes with all other CP437
+  bytes and CRLF endings preserved. This was an editor test only.
 - The [QEMU installer campaign](../tools/test_installer.py) checks all nine
   OS/slot choices in both languages on the reference disk. It saves three
   OSR2 entries in German, compares the complete target with the expected

@@ -10,7 +10,7 @@ import zlib
 
 try:
     from .installer_layout import DEFAULT_LAYOUT
-    from .installer_profiles import load_profiles, render_profiles
+    from .installer_profiles import catalog_id, load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
     from .installer_hdd import SOURCE as HDD_SOURCE
     from .osr2_loader import build_osr2
@@ -38,7 +38,7 @@ try:
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
     from installer_layout import DEFAULT_LAYOUT
-    from installer_profiles import load_profiles, render_profiles
+    from installer_profiles import catalog_id, load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
     from installer_hdd import SOURCE as HDD_SOURCE
     from osr2_loader import build_osr2
@@ -201,10 +201,16 @@ def hdd_fixture(name):
         ebr[466]=5;struct.pack_into('<II',ebr,470,0,128520)
     return size,{0:bytes(mbr),63*512:bytes(ebr)}
 
-def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT):
+def installer_suffix(disk, user_profiles):
+    return disk.suffix + ('' if user_profiles is None else '-user')
+
+
+def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_profiles=None):
     if kind not in ('rescue','rescue-repeat'):raise ValueError('Unsupported rescue build output')
     inputs = source_hashes(ROOT)
-    destination = ROOT / 'build' / (output_name(kind, language) + installer_disk.suffix)
+    profiles = load_profiles() if user_profiles is None else user_profiles
+    suffix = installer_suffix(installer_disk, user_profiles)
+    destination = ROOT / 'build' / (output_name(kind, language) + suffix)
     prepare_output(destination)
     lock=json.loads(LOCK.read_text());nasm=TOOLCHAIN/('nasm-'+lock['nasm']['version'])/'nasm'
     wcc,wlink=(TOOLCHAIN/'watcom'/name for name in ('wcc','wlink'))
@@ -215,7 +221,6 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT):
         r=subprocess.run([str(a) for a in args],cwd=ROOT,env=env,capture_output=True,text=True)
         if r.returncode or 'Warning!' in r.stdout+r.stderr:raise ValueError('Build failed: '+r.stdout+r.stderr)
     write_visibility_reference(destination)
-    profiles = load_profiles()
     (destination/'installer_profiles.h').write_text(render_profiles(profiles), encoding='ascii')
     write_draft_reference(destination, profiles, installer_disk)
     (destination/'installer_reference.h').write_text(reference_header(installer_disk.plan()), encoding='ascii')
@@ -295,6 +300,9 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT):
             target_flags = ['-dRB_REFERENCE_MENU=1']
         if name.startswith('installer-'):
             size_flags = ['-os']
+            if user_profiles is not None and name in ('installer-layout', 'installer-ui', 'installer-draft'):
+                # Keep the 16-bit stack reserve with the expanded catalog.
+                size_flags.append('-oe=0')
         if name in ('installer-layout', 'installer-ide'):
             target_flags = ['-dRB_INSTALLER_DRAFT=1']
         if name.startswith('restart-'):
@@ -606,6 +614,8 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT):
     manifest['backup_boot_model']=dict(cases=boot_cases(),assertions=6*len(boot_cases()),
         scope='saved FAT reserved areas and READY VBR consistency; no live media match or restore')
     manifest['installer_fat'] = list(installer_disk.bits)
+    if user_profiles is not None:
+        manifest['installer_catalog'] = catalog_id(profiles)
     check_build_inputs(manifest, ROOT)
     (destination/'manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf-8')
     print(f'Built {destination.name}: FAT12 1440 KiB, payload {len(payload)} bytes',flush=True)

@@ -29,7 +29,7 @@ static void inventory(rb_u16 edit, const char *message)
         } else if (t->os == RB_INSTALL_UNASSIGNED) {
             text(row, 33, RB_RS_WZ_NONE, NORMAL);
         } else {
-            text(row, 33, rb_install_systems[t->os], BRIGHT);
+            text(row, 33, RB_INSTALL_NAME(i, t->os), BRIGHT);
             for (j = 0; j < plan.count; ++j) {
                 if (plan.order[j] == i) { number(row, 62, j + 1, 0, GREEN); }
             }
@@ -41,8 +41,14 @@ static void inventory(rb_u16 edit, const char *message)
         slot(17, 5, edit, GOLD);
         text(17, 10, RB_RS_WZ_CHOOSE, BRIGHT);
         for (i = 0; i < RB_INSTALL_UNASSIGNED; ++i) {
+#if RB_INSTALL_MENU_SIZE > 3
+            row = 19 + i / 3;
+            number(row, 5 + 24 * (i % 3), i + 1, 0, GOLD);
+            text(row, 8 + 24 * (i % 3), rb_install_systems[i], BRIGHT);
+#else
             number(19, 5 + 24 * i, i + 1, 0, GOLD);
             text(19, 8 + 24 * i, rb_install_systems[i], BRIGHT);
+#endif
         }
     } else {
         text(17, 5, RB_RS_WZ_ORDER, BRIGHT);
@@ -99,7 +105,7 @@ static void review(rb_u16 step)
     number(4, 4, step, 0, CYAN);
     text(4, 6, "/", NORMAL);
     number(4, 8, plan.count + 1, 0, CYAN);
-    text(4, 13, restore ? RB_RS_WZ_RESTORE : rb_install_systems[t->os], BRIGHT);
+    text(4, 13, restore ? RB_RS_WZ_RESTORE : RB_INSTALL_NAME(index, t->os), BRIGHT);
     slot(4, 52, index, GOLD);
     text(4, 58, t->fat.bits == 16 ? "FAT16" : "FAT32", NORMAL);
     if (restore) {
@@ -205,7 +211,7 @@ static int review_first(const rb_preparation *r)
     mode(RB_RS_WZ_DRAFT_TITLEBAR);
     text(4, 4, handoff ? RB_RS_WZ_MEDIA_TITLE : (held ? RB_RS_WZ_PREP_RESUME : RB_RS_WZ_PREP_TITLE), GOLD);
     slot(4, 47, index, BRIGHT);
-    text(4, 51, rb_install_systems[t->os], BRIGHT);
+    text(4, 51, RB_INSTALL_NAME(index, t->os), BRIGHT);
     text(4, 70, t->fat.bits == 16 ? "FAT16" : "FAT32", GOLD);
     text(5, 4, RB_RS_WZ_ISOLATE, CYAN);
     partition_range(t);

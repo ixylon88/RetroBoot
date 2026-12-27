@@ -44,7 +44,7 @@ KEYS += tuple('FW_' + key for key in (
     'PARTIAL', 'FORMAT', 'RESTORE', 'CONFIRM', 'CANCEL', 'WRITING', 'RESTORING', 'IO'))
 KEYS += ('FW_LIMIT', 'FW32_TITLE', 'FW32_FORMAT', 'FW32_WRITING', 'FW32_EXISTING')
 KEYS += tuple('IP_' + key for key in (
-    'TITLE', 'SCOPE', 'OS', 'SLOT', 'GEOMETRY', 'DISK', 'LAYOUT', 'SYSTEM_SLOT', 'DOS_FAT',
+    'TITLE', 'SCOPE', 'OS', 'SLOT', 'GEOMETRY', 'DISK', 'LAYOUT', 'SYSTEM_SLOT', 'DOS_FAT', 'ONLY_FAT16', 'ONLY_FAT32',
     'OCCUPIED', 'BOOT_CLEAR', 'VIEW', 'COLUMNS', 'BYTES', 'SECTORS', 'REPEAT', 'CHANGED'))
 KEYS += tuple('IV_' + key for key in (
     'TITLE', 'BACKUP', 'FOREIGN', 'PARTIAL', 'ORIGINAL', 'RESTORE', 'APPLY', 'IO'))
@@ -149,19 +149,31 @@ def validate(strings):
         if len(data)>WIDTHS[key]:raise ValueError('Rescue text exceeds field: '+key)
     return strings
 
-def load_catalog(language, profiles=None):
+def _catalog(language, profiles):
     if profiles is None:
         profiles = load_profiles()
     strings = validate(json.loads(catalog_path(language).read_text(encoding='utf-8'), object_pairs_hook=unique_keys))
     systems = '    '.join(f'{i}  {p.title}' for i, p in enumerate(profiles, 1))
     if strings['IP_OS'].count('{systems}') != 1:
         raise ValueError('IP_OS requires one {systems} placeholder')
-    strings['IP_OS'] = strings['IP_OS'].replace('{systems}', systems)
-    return validate(strings)
+    if strings['WZ_EDIT'].count('{last}') != 1:
+        raise ValueError('WZ_EDIT requires one {last} placeholder')
+    strings['WZ_EDIT'] = strings['WZ_EDIT'].replace('{last}', str(len(profiles)))
+    prompt = strings['IP_OS'].replace('{systems}', systems)
+    multiline = len(prompt) > WIDTHS['IP_OS']
+    if multiline:
+        # The read-only preview prints each choice separately in this case.
+        prompt = strings['IP_OS'].replace('{systems}', '').strip()
+    strings['IP_OS'] = prompt
+    return validate(strings), multiline
+
+def load_catalog(language, profiles=None):
+    return _catalog(language, profiles)[0]
 
 def render_header(language, profiles=None):
-    strings=load_catalog(language, profiles)
+    strings, multiline = _catalog(language, profiles)
     return ('/* Generated rescue catalog; CP437 bytes. */\n#define RB_RS_LANGUAGE "'+language+'"\n'
+            + ('#define RB_IP_LIST 1\n' if multiline else '')
             +'\n'.join('#define RB_RS_'+key+' '+c_literal(strings[key]) for key in KEYS)+'\n')
 
 def metadata(language):
