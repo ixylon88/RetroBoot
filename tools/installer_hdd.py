@@ -4,19 +4,21 @@ from zlib import crc32
 
 try:
     from .build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from .installer_draft import SERIALS, fixture
+    from .installer_draft import fixture
+    from .installer_layout import DEFAULT_LAYOUT
 except ImportError:
     from build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from installer_draft import SERIALS, fixture
+    from installer_draft import fixture
+    from installer_layout import DEFAULT_LAYOUT
 
 # Contiguous FAT12 file on the same emulated floppy as the F6 program.
 SOURCE = 512
 MODEL = 'VBOX HARDDISK'
 
 
-def release(admin, template, bootstrap, stage):
+def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
     """Grow the existing four-file management FAT16, retaining clusters 2..5."""
-    _, original, binding, records = fixture()
+    _, original, binding, records = fixture(disk)
     start, count = admin['start_lba'], admin['sectors']
     spf, spc = (admin['fat'][k] for k in ('sectors_per_fat', 'sectors_per_cluster'))
     root = start + 1 + 2 * spf
@@ -50,7 +52,7 @@ def release(admin, template, bootstrap, stage):
     return saved, sorted(sectors.items()), meta
 
 
-def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload):
+def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload, disk):
     flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
     common = ['partitions', 'config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
@@ -61,16 +63,16 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # actual metadata checksums and fail the build if the length changes.
     stage = bytes(1)
     for _ in range(2):
-        saved, _, meta = release(admin, vbr, bootstrap, stage)
+        saved, _, meta = release(admin, vbr, bootstrap, stage, disk)
         header = (f'#define SETUP_SAVED {saved}UL\n'
-                  f'#define SETUP_MODEL "{MODEL:<40}"\n#define SETUP_SERIAL "{SERIALS[0]:<20}"\n'
+                  f'#define SETUP_MODEL "{MODEL:<40}"\n#define SETUP_SERIAL "{disk.serials[0]:<20}"\n'
                   'static const struct { rb_u32 lba, crc; } deployed[] = {\n')
         header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
         (dest / 'setup_hdd.h').write_text(header, encoding='ascii')
         compile_c('setup-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
         stage = link('setup-stage2', ['osr2-start', 'osr2-stage', 'setup-stage-ui', *common, 'fat-copy-io'],
                      seal_stage2)
-    saved, chunks, final = release(admin, vbr, bootstrap, stage)
+    saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
     if final != meta or 'rb_ata_install_write' in (dest / 'setup-stage2.map').read_text():
         raise ValueError('HDD stage size changed or a writer entered the read-only build')
 
@@ -81,7 +83,7 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
             or any(lba <= saved + 1 for lba, data in chunks)):
         raise ValueError('Invalid setup HDD write set')
     # Every gap in the data area, including A/B cluster slack, must be zero.
-    files = fixture()[3]
+    files = fixture(disk)[3]
     first = files[0]
     gaps = []
     for lba in [*files, *lbas[:-len(meta)], end]:

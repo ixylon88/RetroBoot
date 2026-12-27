@@ -10,7 +10,13 @@ typedef struct {
     rb_u32 lba;
     rb_u8 roles[4], entries[64];
 } install_table;
+/* Only the wizard and its F5/F6/HDD stages follow the selected disk.
+   The original media rehearsals retain their exact partition tables. */
+#ifdef RB_INSTALLER_DRAFT
+#include "installer_reference.h"
+#else
 #include "install_reference.h"
+#endif
 
 typedef char table_count_check[(sizeof(reference) / sizeof(reference[0]) == RB_INSTALL_TABLES) ? 1 : -1];
 static rb_partition_scan scan;

@@ -2,26 +2,27 @@
 import struct
 
 try:
-    from .build_hdd import ROOT, SECTOR, directory_entry, layout
+    from .build_hdd import SECTOR, directory_entry, layout
     from .config_records import encode, layout_crc
     from .install_reference import DISK_ID, initial_mbr
-    from .retroboot_layout import load_plan, validate_plan
+    from .installer_layout import DEFAULT_LAYOUT
+    from .retroboot_layout import validate_plan
     from .state_records import encode as encode_state
 except ImportError:
-    from build_hdd import ROOT, SECTOR, directory_entry, layout
+    from build_hdd import SECTOR, directory_entry, layout
     from config_records import encode, layout_crc
     from install_reference import DISK_ID, initial_mbr
-    from retroboot_layout import load_plan, validate_plan
+    from installer_layout import DEFAULT_LAYOUT
+    from retroboot_layout import validate_plan
     from state_records import encode as encode_state
 
 MEDIA_ID = b'RB-SETUP-PLAN-01'
-UUIDS = ('52425105-d413-4b6c-a351-000055555555', '52425106-d413-4b6c-a351-000066666666')
-SERIALS = ('VB52425105-55555555', 'VB52425106-66666666')
+UUIDS, SERIALS = DEFAULT_LAYOUT.uuids, DEFAULT_LAYOUT.serials
 NAMES = (b'RBCFG   A  ', b'RBCFG   B  ', b'RBSTATE A  ', b'RBSTATE B  ')
 
 
-def fixture():
-    size, admin, extents = layout(True)
+def fixture(disk=DEFAULT_LAYOUT):
+    size, admin, extents = layout(True, plan=disk.plan())
     extents[0] = initial_mbr(extents[0])
     start, length = admin['start_lba'], admin['sectors']
     spc, spf = admin['fat']['sectors_per_cluster'], admin['fat']['sectors_per_fat']
@@ -69,8 +70,8 @@ def draft_choices(mbr, binding, profiles):
             yield index, os, record[64:112], state[64:84]
 
 
-def write_reference(destination, profiles):
-    _, extents, binding, files = fixture()
+def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
+    _, extents, binding, files = fixture(disk)
     start = binding['admin_start']
     end = start + binding['admin_sectors']
     tables = sorted(offset for offset in extents if not start <= offset // SECTOR < end)
@@ -112,7 +113,7 @@ def write_reference(destination, profiles):
     (destination / 'installer_draft_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
     # Only listed primary-master LBAs are addressable. There is no arbitrary
     # sector argument at the assembly boundary, even during interrupted setup.
-    report = validate_plan(load_plan(ROOT / 'profiles/rb-8g-chs255.json'))
+    report = validate_plan(disk.plan())
     lbas = [files[0], files[1], files[3], files[2]]
     rows = []
     for volume in report['volumes']:

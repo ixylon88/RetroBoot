@@ -64,9 +64,10 @@ def media_states(*, formatted=False):
     return tuple(state_record(**binding, generation=n, installations=[dict(entry, phase=n + 1)]) for n in (1, 2))
 
 
-def reference_header():
-    plan = json.loads((ROOT / 'profiles/rb-8g-chs255.json').read_bytes())
-    size, _, extents = layout(True)
+def reference_header(plan=None):
+    if plan is None:
+        plan = json.loads((ROOT / 'profiles/rb-8g-chs255.json').read_bytes())
+    size, _, extents = layout(True, plan=plan)
     roles = {'system': 'SYSTEM', 'extended': 'KEEP', 'retroboot': 'ADMIN', 'shared': 'SHARED'}
     tables = [(0, [roles[p['role']] for p in plan['primary']])]
     tables.extend((p['ebr_lba'], [roles[p['role']], 'KEEP', 'KEEP', 'KEEP']) for p in plan['logical'])

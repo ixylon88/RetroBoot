@@ -148,9 +148,9 @@ def partition_entry(ptype, start, count, relative=None):
                        start if relative is None else relative, count)
 
 
-def layout(reference, *, compact_admin_sectors=None):
+def layout(reference, *, compact_admin_sectors=None, plan=None):
     """Return fixture size, admin geometry, and MBR/EBR metadata extents."""
-    report = validate_plan(load_plan(ROOT / "profiles/rb-8g-chs255.json"))
+    report = validate_plan(load_plan(ROOT / "profiles/rb-8g-chs255.json") if plan is None else plan)
     admin = next(v for v in report["volumes"] if v["role"] == "retroboot")
     mbr = bytearray(512)
     struct.pack_into("<I", mbr, 440, 0x52425431)
