@@ -9,12 +9,12 @@ from zlib import crc32
 
 from build_hdd import ROOT, SECTOR, write_fixture
 from config_records import encode, seal
+from installer_identity import draft_record, plan_record
 from install_reference import DISK_ID
 from installer_draft import UUIDS, fixture
 from package_mbr_recovery import set_fixture_identity
 from rescue_text import load_catalog
 from setup_toolchain import sha256
-from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, START, SYSTEMS
@@ -35,23 +35,34 @@ def records(work, slot, generation=2, dos=False):
     order = PLANS[slot]
 
     def entries(gen):
-        return [dict(install_id=(gen << 32) | (i << 16) | os, slot=i, start=START[i],
-                     sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11)
-                for i, os in order]
+        result = [dict(install_id=n, revision=1, profile_code=os, slot=i, start=START[i],
+                       sectors=END[i] - START[i] + 1, type=6 if i == 1 else 11)
+                  for n, (i, os) in enumerate(order, 1)]
+        # A previous draft on P2 selected Win98. Exercise a non-default
+        # revision through verification, approval and HDD deployment.
+        if generation > 2 and slot == 2:
+            if gen == generation:
+                result[0]['revision'] = 2
+            else:
+                result[0]['profile_code'] = 3
+        return result
 
     def config(gen, approved=False):
-        profiles = [] if gen == 1 else [
-            dict(item, id=i, name=SYSTEMS[os - 1]) for item, (i, os) in zip(entries(gen), order, strict=True)]
+        if gen == 1:
+            return encode(**binding)
+        profiles = [dict(item, id=item['slot'], name=SYSTEMS[item['profile_code']-1])
+                    for item in entries(gen)]
         if approved:
             profiles[0].update(installed=2, approved=1)
-        return encode(**binding, profiles=profiles, generation=gen + int(approved))
+        return draft_record(**binding, profiles=profiles, last_id=len(order),
+                            generation=gen + int(approved))
 
     vbr = crc32(base[START[slot] * SECTOR][:SECTOR])
 
     def state(gen, phase):
         items = [dict(e, phase=1) for e in entries(generation)]
         items[0].update(phase=phase, vbr_crc=vbr if phase == 6 else 0)
-        return encode_state(**binding, generation=gen, installations=items)
+        return plan_record(**binding, generation=gen, installations=items, draft_generation=generation)
 
     older = CONFIG[generation & 1]
     base[older * SECTOR] = config(generation - 1)
@@ -232,6 +243,10 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
     refused('torn staged profile', altered(staged, older, 80, 0), 'WZ_PLAN_BAD')
     refused('torn final state', altered(ready, STATE_B, 83, 4), 'WZ_PLAN_BAD')
     refused('altered installation ID', altered(staged, older, 112, 5, True), 'WZ_DRAFT_BAD')
+    refused('altered staged revision', altered(staged, older, 116, 2, True), 'WZ_DRAFT_BAD')
+    refused('altered state revision', altered(ready, STATE_B, 88, 2, True), 'WZ_PLAN_BAD')
+    refused('altered state profile code', altered(ready, STATE_B, 92, 3, True), 'WZ_PLAN_BAD')
+    refused('altered draft reference', altered(ready, STATE_B, 38, 3, True), 'WZ_PLAN_BAD')
     refused('changed ready VBR', altered(altered(ready, START[2], 71, 33), START[2] + 6, 71, 33), 'WZ_TRIAL_CRC')
     write_fixture(raw, size, records(work, 2, 0xffffffff)[2])
     with case('generation limit') as (page, ui):

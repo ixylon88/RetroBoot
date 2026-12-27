@@ -96,7 +96,9 @@ identities, and a slot does not imply an operating-system version.
 
 ## Version 2 installation binding
 
-New generated images use version `2`. The common fields and validation rules
+Reference images and blank installer pairs use version `2`.
+The [wizard records](InstallationState.md#wizard-identities-and-revisions)
+use a separate version 3 for changed drafts. The common fields and validation rules
 above remain, with these explicit changes:
 
 | Offset | Version 2 field |

@@ -12,10 +12,10 @@ result at the next boot. [Saving a DOS boot block](#saving-a-dos-boot-block)
 
 ## First installation on the installer CD
 
-The [installation wizard](Installer.md#commit-a-plan) uses the existing
-configuration v2 and state v1 formats on a separate staging disk. Its
-hidden FAT16 volume initially has no HDD loader. The first state transition has
-one permitted predecessor and one permitted result.
+The [installation wizard](Installer.md#commit-a-plan) starts with the
+original empty configuration v2 and state v1 files on a separate staging
+disk. Its hidden FAT16 volume initially has no HDD loader. The first
+changed draft uses configuration v3. A plan for that draft uses state v2.
 
 | L2 file | LBA | Initial contents | Permitted change |
 | --- | --- | --- | --- |
@@ -24,13 +24,50 @@ one permitted predecessor and one permitted result.
 | `RBSTATE.A` | `0x00AFC3F1` | Empty generation 1 | Generation 3 with a recovery hold, 5 for `media_handoff`, 7 for `verification_required` |
 | `RBSTATE.B` | `0x00AFC3F5` | Empty generation 1 | Generation 2 with all entries `planned`, 4 for `prepared`, 6 for `setup_in_progress`, 8 for `ready` |
 
-Within this test pair, a changed draft reserves one synthetic installation
-ID per entry. The upper 32 bits hold the draft generation, the next 16 bits
-the primary number and the last 16 bits the OS choice (1 for DOS, 2 for
-Windows 95 OSR2 and 3 for Windows 98 SE). An unchanged draft retains its IDs.
-This binds the edition even for two Windows profiles using the same FAT type.
-The configuration keeps both installation and approval flags clear until
-the explicit approval operation.
+### Wizard identities and revisions
+
+The [draft rules](InstallerProfiles.md#saved-identities-and-compatibility)
+apply to P1–P3. Each installation has its own ID and revision. The permanent
+OS profile code may repeat. The medium, layout, slot, start LBA, sector
+count and normalized type remain independently checked. The inclusive end
+is the start plus the count minus one. Neither a FAT volume serial nor an
+OS name determines installation identity.
+
+Both formats use little-endian fields, a 64-byte header and the CRC32 of
+bytes 0–507 at offset 508. Entry offsets below are relative to each 64-byte
+entry starting at offset 64. File offsets are absolute. Unused bytes and
+unused entries are zero.
+
+| File | Location | Meaning |
+| --- | --- | --- |
+| RBCFG v3 | Header | Same binding as [v2](Configuration.md#version-2-installation-binding), version 3 and one to three entries |
+| RBCFG v3 | Entry 0–43 | Original target, flags and stored profile name |
+| RBCFG v3 | Entry 44–51 | Opaque nonzero installation ID, unique on this medium |
+| RBCFG v3 | Entry 52–55 | Nonzero 32-bit installation revision |
+| RBCFG v3 | Entry 56–57 | Nonzero permanent OS profile code |
+| RBCFG v3 | File 256–263 | Highest ID issued, including removed entries |
+| RBSTATE v2 | File 38–41 | Generation of the committed draft, retained after approval |
+| RBSTATE v2 | Entry 0–23 | State v1 fields, including ID, target, phase and VBR CRC |
+| RBSTATE v2 | Entry 24–29 | Revision and profile code copied from the committed draft |
+
+Each save writes the allocation counter and the complete ordered selection
+in the same sector. Where two consecutive drafts exist, the wizard replays
+the edit against the preceding copy and compares every byte. A damaged
+checksum permits inspection of the surviving draft only. A committed plan
+pins the original draft and all later phases compare every entry. The
+approval copy may change only the generation, first entry flags and CRC.
+
+**Compatibility.** Earlier wizard drafts packed the generation, primary
+and OS code into 32, 16 and 16 bits respectively. The legacy reader checks
+that exact encoding. Loading, saving an unchanged draft and resuming a
+committed v2/v1 plan preserve its format. The first changed draft retains
+each surviving legacy ID in full, starts from implicit revision 1 and
+allocates above the largest previous ID. Old generations occupy lower
+ranges. Only the matching wizard, F5, F6 and wizard HDD loader understand
+the new records. The separate reference menu and generic recovery codecs
+retain their original formats. An older CD cannot continue a new draft.
+
+### Committing a draft
 
 **P** requires the exact saved selection. After separate confirmation, the
 wizard checks the two enrolled disks, all four records and their allocation
@@ -201,8 +238,8 @@ the observed startup of the intended system and record it in the test log.
 
 The newer configuration must equal the committed draft plus exactly one
 generation, the first profile's installed value of 2 and approval flag of 1,
-and the recomputed record CRC. All installation IDs retain the original
-draft generation. The unchanged draft remains available for comparison.
+and the recomputed record CRC. All IDs, revisions and profile codes remain
+unchanged. The original draft remains available for comparison.
 Only A7 permits these flags, and A7/B6 continues to block every start.
 The final B8 is valid only with that exact profile and the full VBR CRC.
 All later entries remain planned. F5 compares the live sector against the
@@ -313,7 +350,8 @@ The configuration's Entry ID identifies an editable menu profile. A nonzero
 ID identifies one installation on that medium. Renaming a profile, changing
 its Entry ID, or independently advancing its configuration generation does
 not change installation identity. Reinstalling into the same slot requires a
-new installation ID. A future installer must allocate fresh, non-reused IDs.
+new installation ID. The wizard allocation rules above cover draft changes
+on the enrolled test pair. Reinstallation is a separate future operation.
 
 The reproducible test builder uses fixed **synthetic** IDs. They are not an
 allocation algorithm for real media. CRC32, disk signatures and stored IDs

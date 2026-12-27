@@ -55,7 +55,7 @@ def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
 def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload, disk):
     flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
-    common = ['partitions', 'config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
+    common = ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
               'installer-layout', 'fat-plan-core', 'fat-image', 'geometry', 'restart-check', 'installer-zero',
               'media-devices', 'fat-copy-identity', 'setup-hdd-draft', 'restart-fat16', 'restart-fat32',
               'saved-volume', 'fingerprint', 'vbr-handoff']

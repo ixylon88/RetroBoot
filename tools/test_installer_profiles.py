@@ -6,13 +6,12 @@ import tempfile
 
 from build_hdd import ROOT, SECTOR, write_fixture
 from build_profile_kit import build_pair
-from config_records import encode
+from installer_identity import draft_record, plan_record
 from installer_draft import fixture
 from installer_layout import DEFAULT_LAYOUT
 from installer_profiles import read_profiles
 from profile_editor import save
 from rescue_text import load_catalog
-from state_records import encode as encode_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES
 from test_installer import BACKUP, CD, DISK, STATE_B, boot, package
@@ -59,7 +58,7 @@ def campaign(options, work):
     order = entries(disk, [(3, 950), (1, 311), (2, 950)])
     records = [dict(e, id=e['slot'], name='dos622/dos622win311' if e['slot'] == 1 else 'win95osr2/win95c')
                for e in order]
-    extents[files[1] * SECTOR] = encode(**binding, profiles=records, generation=2)
+    extents[files[1] * SECTOR] = draft_record(**binding, last_id=3, profiles=records, generation=2)
     write_fixture(expected, size, extents)
     compare(target, expected)
     compare(shipped / DISK, clean)
@@ -102,12 +101,12 @@ def campaign(options, work):
     # A matching code with a different wire ID is rejected even with a
     # valid CRC. An independently seeded state must match in full.
     foreign = [dict(records[0], name='win95osr2/other'), *records[1:]]
-    bad = encode(**binding, profiles=foreign, generation=2)
+    bad = draft_record(**binding, last_id=3, profiles=foreign, generation=2)
     write_fixture(expected, size, {**extents, files[1] * SECTOR: bad})
     with case('en', 'reused profile code', expected) as page:
         page(None, 'SLOTS')
         page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
-    extents[STATE_B * SECTOR] = encode_state(**binding, generation=2,
+    extents[STATE_B * SECTOR] = plan_record(**binding, draft_generation=2, generation=2,
                                              installations=[dict(e, phase=1) for e in order])
     write_fixture(expected, size, extents)
     with case('en', 'reload committed plan', expected) as page:

@@ -56,18 +56,27 @@ def fixture(disk=DEFAULT_LAYOUT):
     return size, extents, binding, files
 
 
-def draft_choices(mbr, binding, profiles):
-    """Match each primary independently. Repeated OS choices get distinct IDs."""
+def _choice_fields(mbr, binding, profiles, *, legacy):
     for index in range(3):
         kind, first, count = struct.unpack_from('<B3xII', mbr, 450 + 16 * index)
         for os, profile in enumerate(profiles):
             if not profile.accepts(kind, count):
                 continue
-            entry = dict(slot=index + 1, type=kind & ~0x10, start=first, sectors=count,
-                         install_id=((index + 1) << 16) | profile.code)
+            # The state codec needs a nonzero placeholder. Drop it before
+            # generating any native table. Only old fixture vectors use a key.
+            iid = ((index + 1) << 16) | profile.code if legacy else 1
+            entry = dict(slot=index + 1, type=kind & ~0x10, start=first, sectors=count, install_id=iid)
             record = encode(**binding, profiles=[dict(entry, id=index + 1, name=profile.record_title)])
             state = encode_state(**binding, generation=2, installations=[dict(entry, phase=1)])
-            yield index, os, record[64:112], state[64:84]
+            if legacy:
+                yield index, os, record[64:112], state[64:84]
+            else:
+                yield index, os, record[64:108], state[72:84]
+
+
+def draft_choices(mbr, binding, profiles):
+    """Frozen v2/v1 vectors for reading drafts from earlier CDs."""
+    return _choice_fields(mbr, binding, profiles, legacy=True)
 
 
 def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
@@ -104,38 +113,28 @@ def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     header.append('};')
     header.append('static const rb_u8 blank[512] = ' + array(encode(**binding)) + ';')
     header.append('static const rb_u8 empty_state[512] = ' + array(encode_state(**binding)) + ';')
-    # The low half of each synthetic ID identifies the slot and OS. The guest
-    # fills the high half with the saved draft generation in BOTH formats.
-    choices = list(draft_choices(extents[0], binding, profiles))
+    # Factor the two record formats by target and catalog key. Identity is
+    # allocated on the target disk. No ID bytes enter these lookup tables.
+    choices = list(_choice_fields(extents[0], binding, profiles, legacy=False))
     if not choices:
         raise ValueError('No profile is compatible with this layout')
-    if len(profiles) <= 3:
-        # Keep the released binaries identical.
-        header.append('static const struct { rb_u16 slot, os; rb_u8 bytes[48], planned[20]; } choices[] = {')
-        for index, os, record, state in choices:
-            header.append('    {' + f'{index},{os},' + array(record) + ',' + array(state) + '},')
-    else:
-        # Factor the same codec output by slot and profile. Sharing these
-        # fields saves over 1 KiB in the largest 16-bit installer build.
-        slots = [(bytes(18), bytes(20))] * 3
-        names = [bytes(28)] * len(profiles)
-        for index, os, record, state in choices:
-            slots[index] = record[:18], state
-            names[os] = record[18:46]
-        header.append('#define RB_COMPACT_CHOICES 1')
-        header.append('static const struct { rb_u8 prefix[18], planned[20]; } slot_data[] = {')
-        header.extend('    {' + array(prefix) + ',' + array(state) + '},' for prefix, state in slots)
-        header.append('};')
-        header.append('static const rb_u8 name_code[][28] = {')
-        header.extend('    ' + array(name) + ',' for name in names)
-        header.append('};')
-        header.append('static const struct { rb_u8 slot, os; } choices[] = {')
-        for index, os, record, state in choices:
-            prefix, planned = slots[index]
-            if (record != prefix + names[os] + bytes([index + 1, 0]) or
-                    state != names[os][26:] + planned[2:]):
-                raise ValueError('Cannot factor installer choice without loss')
-            header.append(f'    {{{index},{os}}},')
+    slots = [(bytes(18), bytes(12))] * 3
+    names = [bytes(28)] * len(profiles)
+    for index, os, record, state in choices:
+        slots[index] = record[:18], state
+        names[os] = record[18:44] + struct.pack('<H', profiles[os].code)
+    header.append('static const struct { rb_u8 prefix[18], planned[12]; } slot_data[] = {')
+    header.extend('    {' + array(prefix) + ',' + array(planned) + '},' for prefix, planned in slots)
+    header.append('};')
+    header.append('static const rb_u8 name_code[][28] = {')
+    header.extend('    ' + array(name) + ',' for name in names)
+    header.append('};')
+    header.append('static const struct { rb_u8 slot, os; } choices[] = {')
+    for index, os, record, state in choices:
+        prefix, planned = slots[index]
+        if record != prefix + names[os][:26] or state != planned:
+            raise ValueError('Cannot factor installer choice without loss')
+        header.append(f'    {{{index},{os}}},')
     header.append('};')
     (destination / 'installer_draft_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
     # Only listed primary-master LBAs are addressable. There is no arbitrary
