@@ -231,7 +231,9 @@ Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 verfügbar ist, mit `VOL C:` die Seriennummer vergleichen und mit `DIR C:\`
 das leere Ziel prüfen. Beispielsweise entspricht `5272-42F5` auf P2 der
 Anzeige `0x527242F5`. Keine Partitionierung oder Formatierung bestätigen
-und Setup noch nicht fortsetzen. Das ist weiterhin die Grenze des manuellen Tests.
+und Setup noch nicht fortsetzen. Hier endet die reine Übergabeprüfung.
+Der [separate Test mit MS-DOS 6.22 auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
+beschreibt die anschließende Installation auf einer Testkopie.
 
 Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
 RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
@@ -291,10 +293,9 @@ Wiederholung, Freigabe oder Vorbereitung des nächsten Ziels.
 ## Prüfstart und Freigabe
 
 Dieser Ablauf gilt für eine fertig eingerichtete Testkopie nach einem
-bestätigten Setup-Neustart. Beim manuellen Test mit Originalmedien gilt
-weiterhin die Grenze am DOS-Prompt oder ersten Setup-Bild. **V** ist
-erst nach Abschluss von Setup vorgesehen. Solange Setup noch Neustarts
-anfordert, gilt der [normale Ablauf mit F5](#kontrollierter-setup-neustart).
+bestätigten Setup-Neustart. **V** ist erst nach Abschluss von Setup
+vorgesehen. Solange Setup noch Neustarts anfordert, gilt der
+[normale Ablauf mit F5](#kontrollierter-setup-neustart).
 
 1. Vor dem Prüfstart eine unveränderte Kopie der ausgeschalteten VM
    aufbewahren. Nur die Zielplatte bleibt angeschlossen. Von der CD
@@ -332,8 +333,8 @@ Stands vor dem Prüfstart möglich.
 
 ## Festplattenstart und MBR-Reparatur
 
-**Nur für die vorbereiteten Testfälle.** Der Test mit Originalmedien endet
-weiterhin am DOS-Prompt oder ersten Setup-Bild. Ein leerer Startcode und
+**Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
+war der MBR-Startcode vor **F6** leer. Ein leerer Startcode und
 die beiden projektspezifischen Testprogramme sind bekannt. Bei fremdem
 MBR-Code, auch nach einem echten Windows-Setup, bleibt der Einbau gesperrt.
 Die Erkennung eines Betriebssystems genügt dafür nicht.
@@ -603,7 +604,9 @@ cannot repair sectors or start an OS.
 **Stop at the DOS prompt or first Setup screen.** At a prompt, compare
 the serial reported by `VOL C:` and check the empty root with `DIR C:\`.
 On P2, for example, `5272-42F5` corresponds to `0x527242F5`. Decline
-partitioning and formatting. This remains the limit of manual testing.
+partitioning and formatting. This completes the handoff check.
+The [separate MS-DOS 6.22 test on P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md)
+documents the subsequent installation on a disposable copy.
 
 If a write is uncertain, reboot the RetroBoot CD with only the target.
 An intact prepared state offers **H** again. A complete handoff stays
@@ -658,9 +661,8 @@ the next CD boot. No retry, approval or next target preparation is automatic.
 ## Verification boot and approval
 
 This procedure covers a completed installation on a disposable test copy
-after a confirmed Setup restart. Manual testing with original media still
-stops at the DOS prompt or first Setup screen. **V** is for use after
-Setup finishes. For further Setup restarts, continue with the
+after a confirmed Setup restart. Use **V** only after Setup finishes.
+For further Setup restarts, continue with the
 [ordinary F5 procedure](#controlled-setup-restart).
 
 1. Retain a copy of the powered-off VM from before the trial. Keep only
@@ -695,8 +697,8 @@ attempt can use a separate copy of the pre-trial disk.
 
 ## HDD startup and MBR repair
 
-**Disposable fixtures only.** The original-media test still ends at the DOS
-prompt or first Setup screen. Only a blank bootstrap and the two project
+**Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
+blank MBR bootstrap before **F6**. Only a blank bootstrap and the two project
 test bootstraps are recognized. Unknown MBR code, including an unregistered
 Windows bootstrap, blocks installation even after a successful trial.
 
@@ -799,7 +801,11 @@ binding through trial, approval and cold readback.
 `python3 tools/test_installer_hdd.py --freedos` checks the **F6** write
 order, independent HDD starts on P1 through P3, the FreeDOS drive identity
 on P2 and recovery after write and flush failures. Whole-disk comparisons
-cover the initial installation, HDD-only boot and code-only repair.
+cover the initial installation, HDD-only boot and code-only repair. One
+legacy P1 draft uses the same VDI from the one-time trial through approval,
+F6 and HDD startup. Before the test boot sector draws its own screen it
+checks the cleared text page and the visible cursor at the origin on both
+the CD and HDD paths.
 
 `python3 tools/test_installer_prepare.py --targets 3 --handoff --resume --faults`
 also prepares P3, tests its handoff, continues an interrupted P2 and

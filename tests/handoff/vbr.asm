@@ -72,6 +72,27 @@ entry:
     mov cx, 8
     repe cmpsw
     jne failed
+%ifdef RB_TEST_CONSOLE
+    ; Inspect the guest's first screen before this fixture resets mode 3.
+    ; The wizard hides the cursor. DOS can start printing on this same page.
+    cmp byte [0x0449], 3       ; BIOS video mode
+    jne failed
+    cmp byte [0x0462], 0       ; active page
+    jne failed
+    cmp word [0x0450], 0       ; cursor at the origin on page zero
+    jne failed
+    test byte [0x0461], 0x20   ; cursor disable bit
+    jnz failed
+    mov ax, 0xB800
+    mov es, ax
+    xor di, di
+    mov ax, 0x0720
+    mov cx, 80 * 25
+    repe scasw
+    jne failed
+    push ds
+    pop es
+%endif
     mov word [RB_HANDOFF_RECEIPT + 26], 0
     mov si, passed
     jmp display

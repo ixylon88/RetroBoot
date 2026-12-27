@@ -2,12 +2,12 @@
 
 [Deutsch](InstallerDos622.de.md) · [Compatibility](InstallerCompatibility.md) · [Installer task #51](https://github.com/ixylon88/RetroBoot/issues/51)
 
-**27 December 2026 · Setup and two F5 restarts reached MS-DOS 6.22.**
-Setup on a custom German CD assigned a new serial to the FAT16 primary
-prepared by the [wizard](Installer.md). The first F5 restart recorded the
-confirmed change on L2. A second cold start via F5 reached DOS without
-a write. The working copy is at `setup_in_progress`. The verification
-boot, approval and F6 remain open for this installation.
+**28 December 2026 · MS-DOS 6.22 boots from the RetroBoot HDD menu.**
+After installation from a custom German CD, the [wizard](Installer.md)
+accepted the confirmed FAT16 serial change on P1. The verification boot
+reached DOS, approval marked the first installation `ready` and **F6**
+installed the HDD loader on a copy. The final cold boots used the hard
+disk alone. The result covers this QEMU disk and one planned system.
 
 ## Test conditions and sequence
 
@@ -107,7 +107,62 @@ MS-DOS 6.22 as reported by `VER`. `VOL` reported `MS-DOS_6` and
 After `SMARTDRV /C` and power-off the second boot left the entire
 disk unchanged and the trace showed zero writes.
 
+## HDD startup
+
+On 28 December 2026 the test continued from a copy of the powered-off
+post-Setup disk. The first and repeat F5 restarts reproduced the saved
+[restart state from #153](https://github.com/ixylon88/RetroBoot/pull/153).
+A separate host check followed the FAT16 chains of all three system files
+and reproduced the displayed trial code. The code was recorded before the
+trial and entered only after the intended DOS system had started.
+
+| Action on a fresh boot | Observed result | 512-byte writes |
+| --- | --- | ---: |
+| German CD, F5 then V and disk ID | `RBSTATE.A` advanced from 5 to 7. The checked P1 boot sector reached MS-DOS 6.22 | 1 |
+| English CD, F5 then trial code, Enter and Y | `RBCFG.A` generation 3 followed by `RBSTATE.B` generation 8. P1 reached `ready` | 2 |
+| German CD, F5 | Read-only confirmation of the approved boot sector | 0 |
+| German CD, F6 then disk ID, Enter and J | 77 sectors on L2, then LBA 0 | 78 |
+| Same CD, F6 | Complete installation recognized on cold return | 0 |
+| Hard disk only, Enter on P1 | Two separate cold starts reached the DOS prompt | 0 on each |
+
+Cancellation at the trial, approval and F6 confirmations left separate
+copies byte-identical. An incorrect trial code and an F6 attempt before
+approval also produced zero writes. The installation ID
+`0x0000000200010001` and revision 1 survived the entire sequence.
+
+The IDE trace matched the expected write order. F6 saved the complete
+original MBR on L2 before installing the loader. It changed only the
+first 440 bytes of LBA 0. Bytes 440–511, including the disk ID and
+partition table, remained intact. The four L2 configuration and state
+records matched the approved copy. A comparison of all 8,000,000,000
+guest bytes against the first F5 restart found exactly 81 changed
+sectors, 80 on L2 and the MBR. All system and shared volumes matched.
+
+Without a CD or floppy, the menu waited for **Enter**. Keys **0**, **2**,
+**3** and **V** left the selection unchanged. **Esc** halted a separate
+run. The trial and both HDD starts passed the same `VER`, `VOL` and
+`EDIT.COM` checks as F5. After `SMARTDRV /C` and power-off the complete
+VDI still matched its pre-boot copy on both HDD starts.
+
+### Console at the handoff
+
+The first run with #153 reached DOS with parts of the HDD menu still on
+screen. The BIOS cursor remained hidden after both F5 and HDD transfers.
+The installer now restores text mode 3 with a visible cursor immediately
+before passing control to the checked boot sector. Both paths reached
+a clean DOS prompt. The [test boot sector](../tests/handoff/vbr.asm)
+checks the page and cursor before its own display code can hide a regression.
+The [HDD test](../tools/test_installer_hdd.py) carries one synthetic legacy
+draft through trial, approval and deployment on the same virtual disk.
+
+For a repeat of this test, use a copy saved before F6 and keep the exact
+CD used for deployment. A new ISO alone leaves an installed loader unchanged.
+A foreign MBR bootstrap and a second wizard installation remain outside
+the tested path.
+
 ## SHA-256 measurements
+
+These hashes cover the original Setup session, before the first F5 write.
 
 | Extent | SHA-256 |
 | --- | --- |

@@ -61,9 +61,9 @@ sequence requires review on a fresh CD boot.
 After power-off, detach the backup and boot the RetroBoot CD again.
 **H** [reviews the handoff to original media](docs/Installer.md#handoff-to-original-media).
 It checks the isolated target, records `media_handoff` on L2 and displays
-the expected volume serial for `C:`. The external boot is manual. Testing
-stops at the DOS prompt or first Setup screen. The disk pairs from #140
-through #145 work with the new ISO.
+the expected volume serial for `C:`. The external boot is manual. The
+handoff check ends at the DOS prompt or first Setup screen. The disk
+pairs from #140 through #145 work with the new ISO.
 
 The **F5** test path requires the first isolated target, a recorded handoff
 and a populated system volume. Each restart requires a fresh disk ID and
@@ -84,8 +84,13 @@ MBR on L2, adds the loader beside the four existing records and switches
 the MBR last. On the next HDD-only boot, **Enter** starts the first approved
 system. A matching CD can restore just the RetroBoot code if a known test
 bootstrap replaced it. Unrecognized code, including unregistered original
-OS bootstraps, blocks the operation. The original-media test still stops
-at the first prompt or Setup screen.
+OS bootstraps, blocks the operation.
+
+The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
+followed the installation from a custom German CD through verification,
+approval and F6. With the CD removed, the RetroBoot menu started DOS
+on the first approved partition. This result covers the QEMU reference
+disk with an initially blank MBR bootstrap.
 
 ## From the BIOS to the three-system menu
 

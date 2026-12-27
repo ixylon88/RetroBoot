@@ -2,13 +2,13 @@
 
 [English](InstallerDos622.md) · [Kompatibilität](InstallerCompatibility.md) · [Installationsassistent #51](https://github.com/ixylon88/RetroBoot/issues/51)
 
-**27. Dezember 2026 · Setup und zwei F5-Neustarts mit MS-DOS 6.22 erfolgreich.**
-Das deutsche Setup von der selbst erstellten CD vergab eine neue
-Seriennummer für die vom [Assistenten](Installer.md) vorbereitete
-FAT16-Partition. Der erste F5-Neustart speicherte die bestätigte Änderung
-auf L2. Der zweite erreichte DOS ohne Schreibzugriff. Die Arbeitskopie
-steht auf `setup_in_progress`. Prüfstart, Freigabe und F6 sind für diese
-Installation noch offen.
+**28. Dezember 2026 · MS-DOS 6.22 startet über das RetroBoot-Festplattenmenü.**
+Nach der Installation von einer selbst erstellten deutschen CD übernahm
+der [Assistent](Installer.md) die bestätigte FAT16-Seriennummer auf P1.
+Der Prüfstart erreichte DOS. Die Freigabe setzte das erste System auf
+`ready`. Anschließend richtete **F6** den Festplattenstart auf einer Kopie
+ein. Die abschließenden Kaltstarts erfolgten allein von der Festplatte.
+Der Befund gilt für diese QEMU-Testplatte mit einem geplanten System.
 
 ## Testumgebung und Ablauf
 
@@ -122,3 +122,60 @@ Bei beiden Starts meldete `VER` MS-DOS 6.22 und `VOL` das Volume
 `C:\DOS\EDIT.COM`. Nach `SMARTDRV /C` und Ausschalten war die gesamte
 Platte beim zweiten Durchlauf unverändert. Das Protokoll verzeichnete
 keinen Schreibzugriff.
+
+## Festplattenstart
+
+Am 28. Dezember 2026 ging der Test auf einer Kopie der nach Setup
+ausgeschalteten VM weiter. Der erste und der zweite F5-Neustart ergaben
+wieder den [gesicherten Stand aus #153](https://github.com/ixylon88/RetroBoot/pull/153).
+Eine unabhängige Prüfung auf dem Host folgte den FAT16-Ketten der drei
+Systemdateien und bestätigte den angezeigten Prüfcode. Der Code wurde
+vor dem Prüfstart notiert und erst nach dem erfolgreichen Start des
+vorgesehenen DOS-Systems eingegeben.
+
+| Aktion nach Kaltstart | Ergebnis | Schreibzugriffe zu je 512 Bytes |
+| --- | --- | ---: |
+| Deutsche CD, F5, V und Platten-ID | `RBSTATE.A` wechselte von Generation 5 auf 7. Der geprüfte Startsektor von P1 startete MS-DOS 6.22 | 1 |
+| Englische CD, F5, Prüfcode, Enter und Y | Zuerst `RBCFG.A` mit Generation 3, dann `RBSTATE.B` mit Generation 8. P1 erreichte `ready` | 2 |
+| Deutsche CD, F5 | Schreibgeschützte Kontrolle des freigegebenen Startsektors | 0 |
+| Deutsche CD, F6, Platten-ID, Enter und J | 77 Sektoren auf L2, zuletzt LBA 0 | 78 |
+| Dieselbe CD, F6 | Vollständigen Einbau nach Kaltstart erkannt | 0 |
+| Nur Festplatte, Enter auf P1 | Zwei getrennte Kaltstarts bis zum DOS-Prompt | Je 0 |
+
+Abbrüche bei den Bestätigungen für Prüfstart, Freigabe und F6 ließen
+die jeweiligen Kopien bytegenau unverändert. Auch ein falscher Prüfcode
+und ein F6-Versuch vor der Freigabe führten zu keinem Schreibzugriff.
+Die Installations-ID `0x0000000200010001` und Revision 1 blieben erhalten.
+
+Das IDE-Protokoll bestätigte die erwartete Schreibreihenfolge. F6 sicherte
+zuerst den vollständigen ursprünglichen MBR auf L2. Beim Einbau änderte
+RetroBoot auf LBA 0 nur den Bereich der ersten 440 Bytes. Die Bytes
+440–511 einschließlich Platten-ID und Partitionstabelle blieben erhalten.
+Die vier Konfigurations- und Zustandsdateien auf L2 entsprachen dem Stand
+nach der Freigabe. Der Vergleich aller 8.000.000.000 Bytes mit dem Stand
+nach dem ersten F5-Neustart ergab genau 81 geänderte Sektoren, davon 80
+auf L2 und den MBR. Alle System- und Datenpartitionen blieben unverändert.
+
+Ohne CD und ohne Diskette wartete das Menü auf **Enter**. Die Tasten
+**0**, **2**, **3** und **V** änderten die Auswahl nicht. **Esc** hielt
+einen separaten Durchlauf an. Beim Prüfstart und beiden Festplattenstarts
+bestätigten `VER`, `VOL` und die Kontrolle von `EDIT.COM` dieselben Ergebnisse
+wie bei F5. Nach `SMARTDRV /C` und dem Ausschalten stimmte die gesamte
+VDI bei beiden Festplattenstarts mit der Kopie vor dem Start überein.
+
+### Bildschirm bei der Übergabe
+
+Beim ersten Durchlauf mit #153 standen noch Teile des Festplattenmenüs
+zwischen den DOS-Zeilen. Der Cursor blieb sowohl nach F5 als auch nach
+dem Festplattenstart ausgeblendet. Der Assistent stellt jetzt direkt vor
+der Übergabe an den geprüften Startsektor den Textmodus 3 mit sichtbarem
+Cursor wieder her. Beide Wege erreichten einen sauberen DOS-Prompt.
+Der [Teststartsektor](../tests/handoff/vbr.asm) prüft Bildschirm und
+Cursor vor der eigenen Ausgabe. Der [Festplattentest](../tools/test_installer_hdd.py)
+verwendet vom Prüfstart über die Freigabe bis zum Festplattenstart
+dieselbe virtuelle Platte mit einem synthetischen Entwurf im alten Format.
+
+Für eine Wiederholung eignet sich die Kopie vor F6. Die beim Einbau
+verwendete CD bleibt für spätere Kontrollen erforderlich. Eine neue ISO
+allein aktualisiert den eingebauten Loader nicht. Ein fremder MBR-Startcode
+und die Installation eines zweiten Systems mit dem Assistenten sind offen.

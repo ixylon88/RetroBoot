@@ -41,7 +41,7 @@ open even when a related edition passed.
 
 | Release | Target filesystem in phase 1 | Wizard selection | Original-media evidence |
 | --- | --- | --- | --- |
-| MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md) installed DOS from a custom CD. First and repeat F5 restarts reached DOS after explicit FAT16 serial confirmation. Real trial, approval, F6 and P2/P3 open |
+| MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md#hdd-startup) in QEMU with a custom German CD. Setup, confirmed FAT16 serial, repeat F5, trial, approval, F6 and HDD-only DOS boot passed. P2/P3 open |
 | Windows 3.1 or 3.11 on DOS | DOS volume | DOS plus Windows installation step | Open for each release |
 | Windows for Workgroups 3.11 | DOS volume | DOS plus Windows installation step | Open, including 32-bit disk access |
 | Windows 95 RTM | FAT16 below 2 GiB | Pending | Open |

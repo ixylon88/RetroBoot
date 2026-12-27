@@ -318,6 +318,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
     for name,source in (('ui','bios/ui.asm'),('disk','bios/disk.asm'),('probe','bios/rescue.asm'),('abi','runtime/abi.asm'),('arith','runtime/arith.asm'),('end','runtime/end.asm')):
         obj=destination/(name+'.obj');run(nasm,'-Werror','-f','obj','-I','./',source,'-o',obj);objects.append(obj)
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_GEOMETRY_ONLY=1','bios/dos.asm','-o',destination/'geometry.obj')
+    run(nasm,'-Werror','-f','obj','-I','./','-DRB_DOS_READ_ONLY=1','bios/dos.asm','-o',destination/'setup-geometry.obj')
     run(nasm,'-Werror','-f','obj','-DRB_FORMAT_COPY=1','bios/ata.asm','-o',destination/'fat-copy-io.obj')
     run(nasm,'-Werror','-f','obj','-DRB_ZERO_PAIR=1','bios/zero_span.asm','-o',destination/'installer-zero.obj')
     run(nasm,'-Werror','-f','obj','-DRB_FORMAT_COPY=1','-DRB_FORMAT_WRITE=1','bios/ata.asm','-o',destination/'fat-write-io.obj')
@@ -448,7 +449,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
                 'installer-prepare', 'installer-draft-io', 'floppy')]
         if name == 'setup-restart':
             extra = [destination / (n + '.obj') for n in ('restart-ui', 'installer-plan', 'installer-layout',
-                'fat-plan-core', 'fat-image', 'geometry', 'restart-check', 'installer-zero',
+                'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-check', 'installer-zero',
                 'installer-ide', 'media-devices', 'fat-copy-identity', 'restart-draft', 'restart-io',
                 'floppy', 'restart-fat16', 'restart-fat32', 'saved-volume', 'fingerprint', 'vbr-handoff')]
         if name in ('install-view', 'install-target-view'):

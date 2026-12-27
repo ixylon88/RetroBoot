@@ -4,6 +4,7 @@
 #define RB_INSTALLER_FIRST_H
 #include "installer_draft.h"
 #include "installer_screen.h"
+#include "dos_boot.h"
 #include "dual_view.h"
 #include "fingerprint.h"
 #include "ide_pair.h"
