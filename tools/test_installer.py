@@ -333,9 +333,21 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
     with case('baseline', inventory() + scan()) as page:
         page(None, 'SLOTS', ui['WZ_TITLE'], ui['READ_ONLY'], '0x52424931', ui['WZ_LIMIT'])
         page('ret', 'SLOTS', ui['WZ_EMPTY'])
-        page('2', 'CHOOSE')
-        page('1', 'CHOOSE', ui['IP_DOS_FAT'])
-        page('esc', 'SLOTS')
+        # The shipped disk has one FAT16 and two FAT32 targets. Exercise all
+        # nine pairs against independent UI expectations in both languages.
+        for slot in (1, 2, 3):
+            for system in (1, 2, 3):
+                if system == 1 and slot != 1:
+                    page(str(slot), 'CHOOSE')
+                    page('1', 'CHOOSE', ui['IP_DOS_FAT'])
+                    page('esc', 'SLOTS')
+                else:
+                    rows = assign(page, slot, system)
+                    row = rows[6 + 2 * slot]
+                    if row[33:55].strip() != SYSTEMS[system - 1] or row[62] != '1':
+                        raise ValueError('Wrong OS or order after single assignment')
+                    page(str(slot), 'CHOOSE')
+                    page('0', 'SLOTS', ui['WZ_NONE'])
         for slot in (1, 2, 3):
             assign(page, slot, slot)
         review(page, ui, (1, 1), HIDE_SHARED)
@@ -569,6 +581,18 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
             row = rows[6 + 2*slot]
             if row[33:55].strip() != SYSTEMS[os - 1] or row[62].strip() != str(n):
                 raise ValueError('Draft OS or installation order lost')
+
+    # One edition on every compatible primary, with P1 installed last.
+    repeated = [(3, 2), (2, 2), (1, 2)]
+    repeated_disk = work / 'repeated.vdi'
+    shutil.copyfile(shipped / DISK, repeated_disk)
+    with case('same OS three times', 'de', target=repeated_disk, writes=(b,)) as (page, ui):
+        preview(page, repeated)
+        confirm(page, ui, b)
+    sample(expected, (b, record(2, repeated)))
+    compare(repeated_disk, expected)
+    with case('same OS cold load', target=repeated_disk) as (page, ui):
+        load(page, ui, repeated)
 
     with case('first save after correction', 'de', writes=(b,)) as (page, ui):
         page('l', 'SLOTS', ui['WZ_DRAFT_EMPTY'])

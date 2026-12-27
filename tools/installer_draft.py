@@ -15,7 +15,6 @@ except ImportError:
     from state_records import encode as encode_state
 
 MEDIA_ID = b'RB-SETUP-PLAN-01'
-SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE')
 UUIDS = ('52425105-d413-4b6c-a351-000055555555', '52425106-d413-4b6c-a351-000066666666')
 SERIALS = ('VB52425105-55555555', 'VB52425106-66666666')
 NAMES = (b'RBCFG   A  ', b'RBCFG   B  ', b'RBSTATE A  ', b'RBSTATE B  ')
@@ -56,7 +55,21 @@ def fixture():
     return size, extents, binding, files
 
 
-def write_reference(destination):
+def draft_choices(mbr, binding, profiles):
+    """Match each primary independently. Repeated OS choices get distinct IDs."""
+    for index in range(3):
+        kind, first, count = struct.unpack_from('<B3xII', mbr, 450 + 16 * index)
+        for os, profile in enumerate(profiles):
+            if not profile.accepts(kind, count):
+                continue
+            entry = dict(slot=index + 1, type=kind & ~0x10, start=first, sectors=count,
+                         install_id=((index + 1) << 16) | (os + 1))
+            record = encode(**binding, profiles=[dict(entry, id=index + 1, name=profile.title)])
+            state = encode_state(**binding, generation=2, installations=[dict(entry, phase=1)])
+            yield index, os, record[64:112], state[64:84]
+
+
+def write_reference(destination, profiles):
     _, extents, binding, files = fixture()
     start = binding['admin_start']
     end = start + binding['admin_sectors']
@@ -93,16 +106,8 @@ def write_reference(destination):
     # The low half of each synthetic ID identifies the slot and OS. The guest
     # fills the high half with the saved draft generation in BOTH formats.
     header.append('static const struct { rb_u16 slot, os; rb_u8 bytes[48], planned[20]; } choices[] = {')
-    for index in range(3):
-        kind, first, count = struct.unpack_from('<B3xII', extents[0], 450 + 16 * index)
-        for os, name in enumerate(SYSTEMS):
-            if not os and index:
-                continue
-            entry = dict(slot=index + 1, type=kind & ~0x10, start=first, sectors=count,
-                         install_id=((index + 1) << 16) | (os + 1))
-            record = encode(**binding, profiles=[dict(entry, id=index + 1, name=name)])
-            state = encode_state(**binding, generation=2, installations=[dict(entry, phase=1)])
-            header.append('    {' + f'{index},{os},' + array(record[64:112]) + ',' + array(state[64:84]) + '},')
+    for index, os, record, state in draft_choices(extents[0], binding, profiles):
+        header.append('    {' + f'{index},{os},' + array(record) + ',' + array(state) + '},')
     header.append('};')
     (destination / 'installer_draft_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
     # Only listed primary-master LBAs are addressable. There is no arbitrary

@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "id": "win95osr2",
+  "title": "Windows 95 OSR2",
+  "allowed_fat": [16, 32],
+  "preferred_fat": 32
+}

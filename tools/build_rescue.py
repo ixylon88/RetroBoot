@@ -9,6 +9,7 @@ import sys
 import zlib
 
 try:
+    from .installer_profiles import load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
     from .installer_hdd import SOURCE as HDD_SOURCE
     from .osr2_loader import build_osr2
@@ -35,6 +36,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
+    from installer_profiles import load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
     from installer_hdd import SOURCE as HDD_SOURCE
     from osr2_loader import build_osr2
@@ -210,9 +212,11 @@ def build(kind='rescue',language='en'):
         r=subprocess.run([str(a) for a in args],cwd=ROOT,env=env,capture_output=True,text=True)
         if r.returncode or 'Warning!' in r.stdout+r.stderr:raise ValueError('Build failed: '+r.stdout+r.stderr)
     write_visibility_reference(destination)
-    write_draft_reference(destination)
+    profiles = load_profiles()
+    (destination/'installer_profiles.h').write_text(render_profiles(profiles), encoding='ascii')
+    write_draft_reference(destination, profiles)
     (destination/'install_reference.h').write_text(reference_header(), encoding='ascii')
-    (destination/'rescue_text.h').write_text(render_header(language),encoding='ascii')
+    (destination/'rescue_text.h').write_text(render_header(language, profiles),encoding='ascii')
     (destination/'backup_vectors.h').write_text(model_header(),encoding='ascii')
     (destination/'backup_encode_vectors.h').write_text(encode_header(),encoding='ascii')
     (destination/'backup_stream_vectors.h').write_text(stream_header(),encoding='ascii')
