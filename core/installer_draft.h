@@ -4,6 +4,13 @@
 #include "installer_plan.h"
 #include "state.h"
 
+/* Only a confirmed DOS Setup serial change uses this extension.
+   The stable file evidence excludes access dates and unrelated FAT links. */
+typedef struct {
+    rb_u32 serial, boot_crc, trial[2], sizes[3];
+} rb_setup_volume;
+typedef char rb_check_setup_volume[(sizeof(rb_setup_volume) == 28) ? 1 : -1];
+
 typedef struct {
     rb_u16 file, unchanged;
     rb_u32 lba, previous, generation;
@@ -36,8 +43,10 @@ typedef struct {
     rb_u32 config_lba, generation, config_crc, vbr_crc;
 } rb_trial_info;
 void rb_trial_get(rb_trial_info *info);
+const rb_setup_volume *rb_trial_volume(void);
 const char *rb_trial_stage(rb_setup_plan *plan);
-const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc);
+const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc,
+                             const rb_setup_volume *adopt);
 #else
 const char *rb_draft_advance(rb_setup_plan *plan, rb_u16 phase);
 #endif

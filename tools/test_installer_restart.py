@@ -25,9 +25,9 @@ PASS = 'RB HANDOFF PASS'
 PLANS = {**ORDERS, 3: [(3, 3), (1, 1), (2, 2)]}
 
 
-def target(work, slot):
+def target(work, slot, order=None):
     """Add test boot code and three short system files to an actual A5/B4 layout."""
-    size, base, steps = history(slot, restart=True, order=PLANS[slot])
+    size, base, steps = history(slot, restart=True, order=order or PLANS[slot])
     for lba, data in steps[:-1]:
         base[lba * SECTOR] = data
     mbr = bytearray(base[0])
@@ -61,6 +61,14 @@ def target(work, slot):
     base[ref.root * SECTOR] = bytes(root)
     base[fat1 * SECTOR] = base[fat2 * SECTOR] = bytes(fat)
     return size, base, steps[-1][1]
+
+
+def volume_prompt(page, ui, serial):
+    rows = page(None, 'VOLUME CONFIRM', ui['WZ_VOLUME_NOTICE'], ui['WZ_VOLUME_KEYS'],
+                ui['WZ_VOLUME_ASK'], ui['WZ_RESTART_FIRST'])
+    if (rows[17][4:34].strip() != ui['WZ_VOLUME_PAIR'] or
+            rows[17][34:].split() != [f'0x{DISK_ID ^ START[1]:08X}', '->', f'0x{serial:08X}']):
+        raise ValueError('Missing prepared or observed FAT16 volume serial')
 
 
 def review(page, ui, slot, first=True):
@@ -136,11 +144,50 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page('ret', 'RESTART BOOT')
         compare(vdi, expected)
         if slot == 1:
-            # Only the FAT16 serial differs from the accepted fixture. The sample
-            # from docs/InstallerDos622.md must never grant a restart on its own.
-            change(raw, START[1], 39, struct.pack('<I', 0x5D9B9C0F))
+            # The measured number must never grant a restart on its own.
+            serial = 0x5D9B9C0F
+            change(raw, START[1], 39, struct.pack('<I', serial))
             for lang in LANGUAGES:
-                blocked('unconfirmed DOS Setup serial', 'WZ_RESTART_VOLUME', lang=lang)
+                with case('cancel changed serial', lang) as (page, ui):
+                    volume_prompt(page, ui, serial)
+                    for key in ('ret', 'v', 'y' if lang == 'de' else 'j'):
+                        page(key, None)
+                    page(ui['WZ_TRIAL_KEY'].lower(), None)
+                    review(page, ui, 1)
+            with case('decline serial') as (page, ui):
+                volume_prompt(page, ui, serial)
+            with case('serial changed after confirmation') as (page, ui):
+                volume_prompt(page, ui, serial)
+                page(ui['WZ_TRIAL_KEY'].lower(), None)
+                review(page, ui, 1)
+                change(raw, START[1], 39, struct.pack('<I', serial + 1))
+                page('ret', 'BLOCKED', ui['IP_CHANGED'])
+            for fault in ('write', 'flush'):
+                write_fixture(raw, size, base)
+                change(raw, START[1], 39, struct.pack('<I', serial))
+                with case('adoption ' + fault, writes=(STATE_B,), fault=fault) as (page, ui):
+                    volume_prompt(page, ui, serial)
+                    page(ui['WZ_TRIAL_KEY'].lower(), None)
+                    review(page, ui, 1)
+                    page('ret', 'BLOCKED', ui['WZ_RESTART_IO'])
+                with case('cold after adoption ' + fault) as (page, ui):
+                    if fault == 'write':
+                        volume_prompt(page, ui, serial)
+                    else:
+                        review(page, ui, 1, first=False)
+            for name, lba, offset, reason in (
+                    ('DOS bad BPB', START[1], 28, 'WZ_RESTART_VOLUME'),
+                    ('DOS file missing', REFS[1].root, 32, 'WZ_RESTART_FILES'),
+                    ('DOS FAT mismatch', 257, 10, 'WZ_RESTART_FILES')):
+                write_fixture(raw, size, base)
+                change(raw, START[1], 39, struct.pack('<I', serial))
+                change(raw, lba, offset, bytes(1))
+                blocked(name, reason)
+            _, windows, _ = target(work, 1, [(1, 2)])
+            write_fixture(raw, size, windows)
+            change(raw, START[1], 39, struct.pack('<I', serial))
+            blocked('Windows on FAT16 with DOS serial', 'WZ_RESTART_VOLUME')
+            write_fixture(raw, size, base)
             change(raw, START[1], 39, bytes(4))
             blocked('foreign FAT16 volume', 'WZ_RESTART_VOLUME')
             write_fixture(raw, size, base)

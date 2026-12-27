@@ -15,7 +15,9 @@ result at the next boot. [Saving a DOS boot block](#saving-a-dos-boot-block)
 The [installation wizard](Installer.md#commit-a-plan) starts with the
 original empty configuration v2 and state v1 files on a separate staging
 disk. Its hidden FAT16 volume initially has no HDD loader. The first
-changed draft uses configuration v3. A plan for that draft uses state v2.
+changed draft uses configuration v3. A plan for that draft starts with
+state v2. Only explicit [DOS volume adoption](#changed-dos-volume-serial)
+introduces state v3.
 
 | L2 file | LBA | Initial contents | Permitted change |
 | --- | --- | --- | --- |
@@ -171,7 +173,8 @@ planned primary. The normal wizard cannot advance either history.
 | A5/B6, `setup_in_progress` | None | A5/B6, `setup_in_progress` |
 
 Both records must equal the canonical encodings, including later `planned`
-entries and zero VBR CRCs. A Setup restart can write only state B.
+entries and zero approval CRCs at entry offset 20. A Setup restart can
+write only state B.
 The F5 ATA writer limits all operations, including verification and
 approval, to the four preallocated L2 record sectors.
 A failed write, failed flush or failed post-write inspection stops
@@ -196,6 +199,51 @@ partition entry and BIOS drive `0x80`. Control then belongs to the guest.
 No boot permission survives a reset. B6 records a confirmed restart
 attempt, even if power is lost before the guest starts. It neither records
 success nor advances the next entry or enables a normal menu boot.
+
+### Changed DOS volume serial
+
+Only the first **F5** inspection of an isolated A5/B4 target with a
+DOS-family profile and FAT16 may discover a different nonzero volume
+serial. The matching disk, installation ID, profile, geometry, loader,
+FAT copies for the visited chains and three readable system files remain
+mandatory. A change to an ATA serial, disk ID or Windows target still
+blocks the restart. The value in the [P1 measurement](InstallerDos622.md)
+has no special status.
+
+The CD displays both serials. **Y** in English or **J** in German proceeds
+to the existing disk-ID prompt. Neither that key nor entering the ID writes
+anything. **Esc** cancels. **Enter** with the correct disk ID triggers a
+fresh comparison. Only an unchanged observation may replace B4 with B6.
+The sector is flushed, read back and checked again before transfer.
+Neither the serial on the system partition nor its installation ID or
+revision is rewritten. This completes one step in the same installation.
+
+A confirmed change uses **RBSTATE v3**. The v2 state fields, draft
+generation and 64-byte entry stride remain in place. For a legacy v2
+configuration the original installation IDs and OS codes are retained
+with implicit revision 1. The first entry adds the following fields.
+
+| Entry offset | Bytes | Little-endian value |
+| --- | ---: | --- |
+| 32 | 4 | Confirmed FAT16 serial |
+| 36 | 4 | Observed boot sector CRC32 |
+| 40 | 8 | Two stable file fingerprint words in trial order |
+| 48 | 12 | Lengths of `IO.SYS`, `MSDOS.SYS` and `COMMAND.COM` |
+
+Bytes 60–63 remain zero. All later entries retain zeroes at offsets 32–63.
+The observed boot CRC grants no boot approval. Only B8 carries the separate
+approval CRC at offset 20 and both values must then agree. The original
+A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
+A7's. Replacing A5 during the trial still requires its original v1 or v2
+bytes. F5, F6 and the installed HDD stage check the live volume against
+the confirmed observation. File access dates and unrelated FAT entries
+remain outside that fingerprint. A second change blocks the operation
+without another adoption prompt. A torn sector blocks continuation.
+A complete B6 after an interrupted flush is inspected on cold return.
+
+Unchanged serials retain the previous v1/v2 history and prompts. An older
+CD cannot continue a v3 history. General external changes after installation
+are tracked separately in [#152](https://github.com/ixylon88/RetroBoot/issues/152).
 
 ### Verifying and approving the first installation
 

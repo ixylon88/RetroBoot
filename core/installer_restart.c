@@ -2,13 +2,26 @@
    partition or treat a request to restart as installation success. */
 #include "installer_first.h"
 
-static int confirm_restart(int first)
+static int confirm_restart(int first, int changed)
 {
+    rb_u16 key;
     review_target(first ? RB_RS_WZ_RESTART_FIRST : RB_RS_WZ_RESTART_NEXT);
     text(16, 4, "L2  RBSTATE.B", CYAN);
     number(16, 19, rb_draft_state_lba(1), 8, BRIGHT);
     text(16, 31, first ? "4 -> 6" : "6", GOLD);
     text(18, 4, RB_RS_WZ_RESTART_DIRECT, NORMAL);
+    if (changed) {
+        text(8, 4, RB_RS_WZ_VOLUME_NOTICE, GOLD);
+        text(17, 4, RB_RS_WZ_VOLUME_PAIR, CYAN);
+        number(17, 34, rb_install_disk_id ^ plan.base.start, 8, BRIGHT);
+        text(17, 45, "->", CYAN);
+        number(17, 48, observed.serial, 8, GOLD);
+        text(20, 4, RB_RS_WZ_VOLUME_ASK, GOLD);
+        key_bar(RB_RS_WZ_VOLUME_KEYS);
+        marker("RB INSTALLER VOLUME CONFIRM");
+        do { key = rb_console_key(); } while (key != 27 && key != RB_RS_WZ_TRIAL_KEY[0]);
+        if (key == 27) { return 0; }
+    }
     if (!first) { text(19, 4, RB_RS_WZ_TRIAL_OFFER, GOLD); }
     return confirm_hex("RB INSTALLER RESTART CONFIRM", RB_RS_WZ_RESTART_CONFIRM,
                        RB_RS_WZ_RESTART_READY, "RB INSTALLER RESTART READY",
@@ -102,7 +115,7 @@ static rb_u16 approve(const rb_trial_info *info, const rb_installed_reference *r
         error = recheck(RB_INSTALL_VERIFY, review);
         if (error) { return blocked(error); }
     }
-    error = rb_trial_advance(&plan, RB_INSTALL_READY, rb_crc32(boot.sector, 512));
+    error = rb_trial_advance(&plan, RB_INSTALL_READY, rb_crc32(boot.sector, 512), 0);
     if (error) { return blocked(RB_RS_WZ_RESTART_IO); }
     error = recheck(RB_INSTALL_READY, review);
     return error ? blocked(error) : approved();
@@ -113,7 +126,7 @@ static rb_u16 run(rb_u16 drive)
     rb_installed_reference review;
     rb_trial_info info;
     rb_u16 phase = 0, next;
-    int action;
+    int action, changed;
     const char *error;
     rb_video_init();
     page(CHECK, "");
@@ -137,7 +150,9 @@ static rb_u16 run(rb_u16 drive)
     }
     review = evidence;
     if (phase == RB_INSTALL_VERIFY) { return approve(&info, &review); }
-    action = confirm_restart(phase == RB_INSTALL_MEDIA_HANDOFF);
+    changed = phase == RB_INSTALL_MEDIA_HANDOFF && plan.base.fat.bits == 16
+        && observed.serial != (rb_install_disk_id ^ plan.base.start);
+    action = confirm_restart(phase == RB_INSTALL_MEDIA_HANDOFF, changed);
     if (!action) { return 0; }
     if (action == 'V') {
         if (info.generation == 0xffffffffUL) { return blocked(RB_RS_WZ_TRIAL_MAX); }
@@ -152,7 +167,7 @@ static rb_u16 run(rb_u16 drive)
         next = action == 'V' ? RB_INSTALL_VERIFY : RB_INSTALL_SETUP;
         mode(RB_RS_WZ_DRAFT_WRITE);
         text(11, 4, action == 'V' ? RB_RS_WZ_TRIAL_MARK : RB_RS_WZ_RESTART_FIRST, GOLD);
-        error = rb_trial_advance(&plan, next, 0);
+        error = rb_trial_advance(&plan, next, 0, changed ? &observed : 0);
         if (error) { return blocked(RB_RS_WZ_RESTART_IO); }
         mode(RB_RS_READ_ONLY);
         bar(11, 4, 72, NORMAL);

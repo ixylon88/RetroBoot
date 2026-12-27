@@ -26,9 +26,9 @@ L2, ROOT_LBA, SAVED = 11518668, 11518921, 11518969
 BOOT, STAGE = SAVED + 4, SAVED + 20
 
 
-def installation(work, build, slot, generation=2, dos=False):
+def installation(work, build, slot, generation=2, dos=False, serial=None):
     """Build the expected complete HDD from independent file and sector layouts."""
-    size, _, base, pending, staged, ready = records(work, slot, generation, dos)
+    size, _, base, pending, staged, ready = records(work, slot, generation, dos, serial)
     if slot == 1:
         base[0] = ready[0] = bytes(440) + base[0][440:]
     elif slot == 3:
@@ -103,9 +103,9 @@ def campaign(exe, bios, work, shipped, freedos):
                 page(key, None)
             page('ret', 'HDD BOOT')
 
-    def cycle(slot, lang, generation=2, dos=False):
-        size, _, _, ready, steps = installation(work, programs[lang][0], slot, generation, dos)
-        name = 'FreeDOS' if dos else f'P{slot}'
+    def cycle(slot, lang, generation=2, dos=False, serial=None):
+        size, _, _, ready, steps = installation(work, programs[lang][0], slot, generation, dos, serial)
+        name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
         write_fixture(raw, size, ready)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
@@ -121,6 +121,7 @@ def campaign(exe, bios, work, shipped, freedos):
         compare(vdi, expected)
 
     cycle(1, 'de')
+    cycle(1, 'en', serial=0x8A012345)
     cycle(3, 'de', 3)
     cycle(2, 'en')
     if freedos:

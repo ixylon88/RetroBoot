@@ -354,7 +354,8 @@ const char *rb_installed_fat16(rb_install_snapshot *s, rb_handoff_buffer *boot,
     if (probe.clusters != s->fat.clusters || probe.fat_sectors != s->fat.sectors_per_fat
             || probe.data_lba != s->fat.data || vbr[13] != s->fat.spc || word(vbr + 14) != s->fat.reserved
             || vbr[21] != 0xf8 || vbr[36] != 0x80 || vbr[38] != 0x29
-            || dword(vbr + 39) != (rb_install_disk_id ^ s->start)) { return VOLUME_ERROR; }
+            || !dword(vbr + 39) || (ref->serial && dword(vbr + 39) != ref->serial)) { return VOLUME_ERROR; }
+    ref->serial = dword(vbr + 39);
 #endif
     s->fat.bits = 16;
     s->fat.spc = vbr[13];

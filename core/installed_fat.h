@@ -9,6 +9,9 @@ typedef struct {
     /* Stable boot and file data, excluding unrelated FAT entries, access
        dates and the changing free-space hints of a running DOS volume. */
     rb_u32 trial[2], sizes[3];
+    /* Expected FAT16 serial on input, observed serial on success.
+       Only the initial DOS handoff can request discovery with zero. */
+    rb_u32 serial;
 #endif
 } rb_installed_reference;
 
