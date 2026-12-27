@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "id": "win98se",
+  "title": "Windows 98 SE",
+  "allowed_fat": [16, 32],
+  "preferred_fat": 32
+}

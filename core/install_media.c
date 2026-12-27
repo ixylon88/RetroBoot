@@ -9,7 +9,7 @@
 #include "install_approval.h"
 #include "install_media.h"
 
-enum { OSR2 = 1, P2 = 2 };
+enum { P2 = 2 };
 static rb_install_snapshot disk;
 static rb_install_tables desired;
 static rb_u8 sector[512];
@@ -22,7 +22,7 @@ static const char *inspect_target(void)
     disk.error_lba = RB_INSTALL_NO_LBA;
     error = rb_install_single_disk(serial);
     if (error) { return error; }
-    error = rb_install_observe(&disk, OSR2, P2);
+    error = rb_install_observe(&disk, RB_INSTALL_WIN95OSR2, P2);
     if (error) { return error; }
     rb_install_render(desired, approved, P2);
     for (t = 0; t < RB_INSTALL_TABLES; ++t) {
@@ -66,7 +66,7 @@ rb_u16 __cdecl rb_install_media_run(rb_u16 drive)
 #else
     line(RB_RS_IM_TITLE);
 #endif
-    print(rb_install_systems[OSR2]); line("  P2");
+    print(rb_install_systems[RB_INSTALL_WIN95OSR2]); line("  P2");
     error = phase(&drive, &pending);
     if (error) { return blocked(error); }
     if (pending) { line("RB MEDIA HANDOFF PENDING"); }

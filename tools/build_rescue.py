@@ -9,6 +9,7 @@ import sys
 import zlib
 
 try:
+    from .installer_profiles import load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
     from .installer_hdd import SOURCE as HDD_SOURCE
     from .osr2_loader import build_osr2
@@ -35,6 +36,7 @@ try:
     from .rescue_match_fixtures import disk as match_disk, floppy as match_floppy, specs as match_specs, backup as match_backup, resealed_original
     from .rescue_plan_fixtures import disk as plan_disk, specs as plan_specs, stream_reference
 except ImportError:
+    from installer_profiles import load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
     from installer_hdd import SOURCE as HDD_SOURCE
     from osr2_loader import build_osr2
@@ -210,9 +212,11 @@ def build(kind='rescue',language='en'):
         r=subprocess.run([str(a) for a in args],cwd=ROOT,env=env,capture_output=True,text=True)
         if r.returncode or 'Warning!' in r.stdout+r.stderr:raise ValueError('Build failed: '+r.stdout+r.stderr)
     write_visibility_reference(destination)
-    write_draft_reference(destination)
+    profiles = load_profiles()
+    (destination/'installer_profiles.h').write_text(render_profiles(profiles), encoding='ascii')
+    write_draft_reference(destination, profiles)
     (destination/'install_reference.h').write_text(reference_header(), encoding='ascii')
-    (destination/'rescue_text.h').write_text(render_header(language),encoding='ascii')
+    (destination/'rescue_text.h').write_text(render_header(language, profiles),encoding='ascii')
     (destination/'backup_vectors.h').write_text(model_header(),encoding='ascii')
     (destination/'backup_encode_vectors.h').write_text(encode_header(),encoding='ascii')
     (destination/'backup_stream_vectors.h').write_text(stream_header(),encoding='ascii')
@@ -252,6 +256,7 @@ def build(kind='rescue',language='en'):
             ('installed-boot-ui','core/installed_boot.c'),('installed-mbr-ui','core/installed_mbr.c'),
             ('installed-saved','core/installed_saved.c'),('installed-proof','core/installed_proof.c'),('installed-fat','core/installed_fat.c'),
             ('install-device','core/install_device.c'),('install-layout','core/install_layout.c'),('install-view-ui','core/install_view.c'),
+            ('preview-layout','core/install_layout.c'),
             ('installer-plan','core/installer_plan.c'),('installer-ui','core/installer.c'),
             ('installer-check','core/installer_check.c'),('installer-ide','core/ide_pair.c'),
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
@@ -280,6 +285,10 @@ def build(kind='rescue',language='en'):
         if name in ('journal-recovery-ui', 'profile-recovery-ui'):
             size_flags.append('-oe=0')
         target_flags = ['-dRB_INSTALL_FORMATTED=1'] if name in ('install-target-ui','install-target-view-ui') else []
+        # Keep the fixed P2 rehearsal and its released HDD recovery images
+        # independent of the planner and the wizard's selectable profiles.
+        if name == 'install-layout':
+            target_flags = ['-dRB_REFERENCE_MENU=1']
         if name.startswith('installer-'):
             size_flags = ['-os']
         if name in ('installer-layout', 'installer-ide'):
@@ -416,7 +425,7 @@ def build(kind='rescue',language='en'):
                 'backup-plan', 'backup-target', 'backup-links', 'fat-boot', 'target-audit',
                 'saved-state', 'saved-record-io', 'saved-volume')]
         if name == 'install-plan':
-            extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'install-layout', 'fat-plan-core', 'geometry')]
+            extra = [destination / (n + '.obj') for n in ('install-plan-ui', 'preview-layout', 'fat-plan-core', 'geometry')]
         if name == 'installer':
             extra = [destination / (n + '.obj') for n in ('installer-ui', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'geometry', 'installer-check', 'installer-zero',

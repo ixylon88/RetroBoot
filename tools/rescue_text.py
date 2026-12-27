@@ -3,8 +3,10 @@ import hashlib
 import json
 
 try:
+    from .installer_profiles import load_profiles
     from .ui_text import ROOT, LANGUAGES, c_literal, unique_keys
 except ImportError:
+    from installer_profiles import load_profiles
     from ui_text import ROOT, LANGUAGES, c_literal, unique_keys
 
 KEYS = ('TITLE','READ_ONLY','SCOPE','LIMIT','READY','OK','BAD_LAYOUT','NO_DISK',
@@ -147,11 +149,18 @@ def validate(strings):
         if len(data)>WIDTHS[key]:raise ValueError('Rescue text exceeds field: '+key)
     return strings
 
-def load_catalog(language):
-    return validate(json.loads(catalog_path(language).read_text(encoding='utf-8'),object_pairs_hook=unique_keys))
+def load_catalog(language, profiles=None):
+    if profiles is None:
+        profiles = load_profiles()
+    strings = validate(json.loads(catalog_path(language).read_text(encoding='utf-8'), object_pairs_hook=unique_keys))
+    systems = '    '.join(f'{i}  {p.title}' for i, p in enumerate(profiles, 1))
+    if strings['IP_OS'].count('{systems}') != 1:
+        raise ValueError('IP_OS requires one {systems} placeholder')
+    strings['IP_OS'] = strings['IP_OS'].replace('{systems}', systems)
+    return validate(strings)
 
-def render_header(language):
-    strings=load_catalog(language)
+def render_header(language, profiles=None):
+    strings=load_catalog(language, profiles)
     return ('/* Generated rescue catalog; CP437 bytes. */\n#define RB_RS_LANGUAGE "'+language+'"\n'
             +'\n'.join('#define RB_RS_'+key+' '+c_literal(strings[key]) for key in KEYS)+'\n')
 

@@ -251,7 +251,7 @@
   "FW32_EXISTING": "FAT32-Backup-Bootsektor im Original belegt. Formatierung gesperrt.",
   "IP_TITLE": "RetroBoot Installationsplanung",
   "IP_SCOPE": "Schreibgeschützte Vorschau. Betriebssystem und Primärplatz auswählen.",
-  "IP_OS": "1  MS-DOS 6.22    2  Windows 95 OSR2    3  Windows 98 SE    Esc  Ende",
+  "IP_OS": "{systems}    Esc  Ende",
   "IP_SLOT": "1-4  Primärplatz wählen    Esc  Zurück",
   "IP_GEOMETRY": "Die BIOS-Geometrie deckt das Referenzlayout mit 255/63 nicht ab.",
   "IP_DISK": "Disk-ID oder Kapazität passt nicht zur Installations-Testplatte.",

@@ -1,12 +1,12 @@
 #ifndef RB_INSTALL_LAYOUT_H
 #define RB_INSTALL_LAYOUT_H
 #include "fat_plan.h"
+#include "installer_profiles.h"
 
 #define RB_INSTALL_TABLES 4
 #define RB_INSTALL_NO_LBA 0xffffffffUL
-enum { RB_INSTALL_DOS, RB_INSTALL_WIN95, RB_INSTALL_WIN98, RB_INSTALL_UNASSIGNED };
 /* Shared expression keeps the released boot and recovery binaries reproducible. */
-#define RB_INSTALL_DOS_UNSUPPORTED(type, sectors) (((type) & ~0x10U) != 0x06 || (sectors) >= 0x400000UL)
+#define RB_INSTALL_DOS_UNSUPPORTED(type, sectors) (((type) & ~0x10U) != 0x06 || (sectors) >= RB_INSTALL_DOS_SECTOR_LIMIT)
 
 typedef rb_u8 rb_install_tables[RB_INSTALL_TABLES][512];
 typedef struct {
@@ -39,5 +39,5 @@ void rb_install_error(const char *message, rb_u32 lba);
 void rb_install_hex(rb_u32 value, rb_u16 digits);
 extern const rb_u32 rb_install_capacity;
 extern const rb_u32 rb_install_disk_id;
-extern const char *const rb_install_systems[3];
+extern const char *const rb_install_systems[RB_INSTALL_UNASSIGNED];
 #endif

@@ -87,7 +87,10 @@ def initial_mbr(sector):
     """Start with P1 active and visible and the other two system slots hidden."""
     mbr = bytearray(sector)
     struct.pack_into('<I', mbr, 440, DISK_ID)
-    mbr[446], mbr[466], mbr[482] = 0x80, 0x1b, 0x1b
+    mbr[446] = 0x80
+    # Keep the layout's FAT type when hiding the other system partitions.
+    for offset in (466, 482):
+        mbr[offset] |= 0x10
     return bytes(mbr)
 
 

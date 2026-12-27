@@ -31,6 +31,7 @@
 | [Checked-profile test](ProfileTest.md) | F9 from F7, fresh records and visibility, exact owned T07 target |
 | [Partition visibility](Visibility.md) | F7 current/intended primary types and active flags; read-only preview |
 | [Installationsassistent](Installer.md) | Bis zu drei Systeme einplanen, das erste Ziel vorbereiten und [die Übergabe an das Originalmedium vormerken](Installer.md#übergabe-an-das-originalmedium). |
+| [Installer OS profiles](InstallerProfiles.md) | JSON templates, FAT compatibility, repeated installations and stable draft IDs |
 | [Rettungsstart von der Installations-CD](Installer.md#unabhängiger-rettungsstart) | **F8** startet die Diagnose auch ohne Festplatte oder mit beschädigtem MBR. |
 | [Kontrollierter Setup-Neustart](Installer.md#kontrollierter-setup-neustart) | **F5** prüft das erste isolierte Ziel. Jeder Start über den Partitionsbootsektor benötigt eine eigene Bestätigung. |
 | [Prüfstart und Freigabe](Installer.md#prüfstart-und-freigabe) | **V** unter **F5** bietet einen Prüfstart an. Nach der Rückkehr zur CD sind Prüfcode und ausdrückliche Bestätigung erforderlich. |

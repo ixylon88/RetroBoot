@@ -439,7 +439,7 @@ static rb_u16 edit_sequence(void)
         key = rb_console_key();
         if (edit < RB_SETUP_SLOTS) {
             if (key == 27) { edit = RB_SETUP_SLOTS; }
-            else if (key >= '0' && key <= '3') {
+            else if (key >= '0' && key <= '0' + RB_INSTALL_UNASSIGNED) {
                 message = rb_setup_assign(&plan, edit, key == '0' ? RB_INSTALL_UNASSIGNED : key - '1');
                 if (!message) { edit = RB_SETUP_SLOTS; }
             }

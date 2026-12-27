@@ -8,7 +8,7 @@
 #include "install_write_order.h"
 
 #define STEPS (sizeof(write_order) / sizeof(write_order[0]))
-enum { WIN95_OSR2 = 1, TARGET_SLOT = 2 };
+enum { TARGET_SLOT = 2 };
 rb_u16 __cdecl rb_ata_install_write(rb_u16 step, const rb_u8 *sector);
 
 static rb_install_snapshot disk;
@@ -30,7 +30,7 @@ static const char *check_target(void)
 static const char *inspect(rb_u16 *done)
 {
     rb_u16 t, step;
-    const char *error = rb_install_observe(&disk, WIN95_OSR2, TARGET_SLOT);
+    const char *error = rb_install_observe(&disk, RB_INSTALL_WIN95OSR2, TARGET_SLOT);
     if (error) { return error; }
     /* The ATA identities carry the full sector count even with cylinder-rounded BIOS CHS. */
     error = rb_ide_check_pair(rb_install_capacity, 0);
@@ -89,7 +89,7 @@ rb_u16 __cdecl rb_install_view_run(rb_u16 drive)
 
     disk.error_lba = RB_INSTALL_NO_LBA;
     line(RB_RS_IV_TITLE);
-    print(rb_install_systems[WIN95_OSR2]); line("  P2");
+    print(rb_install_systems[RB_INSTALL_WIN95OSR2]); line("  P2");
     if (rb_ide_load_pair(drive) != 1) { return blocked(RB_RS_FR_PROFILE); }
     error = inspect(&done);
     if (error) { return blocked(error); }

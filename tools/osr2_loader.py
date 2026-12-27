@@ -256,7 +256,7 @@ def build_osr2(dest, nasm, wcc, wlink, run, seal_payload, make_image, language):
     assemble('dual-writer', 'bios/ata.asm', '-I', str(dest) + '/',
              '-DRB_DOS_P1_SETUP=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     assemble('dual-start', 'core/rescue_start.asm', '-DRB_RESCUE_DOS_P1=1')
-    compile_c('dual-layout', 'core/install_layout.c', '-dRB_DUAL_TABLES=1')
+    compile_c('dual-layout', 'core/install_layout.c', '-dRB_DUAL_TABLES=1', '-dRB_REFERENCE_MENU=1')
     compile_c('dual-proof', 'core/installed_proof.c', '-dRB_DUAL_TABLES=1')
     compile_c('dual-fat16', 'core/installed_fat.c', '-dRB_INSTALLED_FAT16=1')
     compile_c('dual-view', 'core/dual_view.c', '-dRB_DOS_FIRST=1')

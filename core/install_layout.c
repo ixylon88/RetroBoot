@@ -23,7 +23,7 @@ const rb_partition_scan *rb_draft_scan(void)
 #endif
 const rb_u32 rb_install_capacity = INSTALL_CAPACITY;
 const rb_u32 rb_install_disk_id = INSTALL_DISK_ID;
-const char *const rb_install_systems[] = {"MS-DOS 6.22", "Windows 95 OSR2", "Windows 98 SE"};
+const char *const rb_install_systems[] = RB_INSTALL_TITLES;
 
 rb_u32 rb_install_table_lba(rb_u16 table)
 {
@@ -108,7 +108,8 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
     status = rb_plan_primary_fat(&s->fat, target, s->tables[0] + 446 + (slot - 1) * 16,
                                  &s->disk, s->geometry, 0);
     if (status) { return RB_RS_IP_LAYOUT; }
-    if (os == RB_INSTALL_DOS && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
+    if (RB_INSTALL_EXCLUDES_FAT(os, s->fat.bits)) { return RB_RS_IP_LAYOUT; }
+    if (os == RB_INSTALL_DOS622 && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
         return RB_RS_IP_DOS_FAT;
     }
     s->start = target->start;
@@ -123,7 +124,7 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
 
 const char *rb_install_observe_osr2(rb_install_snapshot *s)
 {
-    return observe(s, 1, 2, 1);
+    return observe(s, RB_INSTALL_WIN95OSR2, 2, 1);
 }
 
 const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
