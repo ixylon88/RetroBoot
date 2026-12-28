@@ -56,7 +56,7 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
     common = ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
-              'installer-layout', 'fat-plan-core', 'fat-image', 'geometry', 'restart-check', 'installer-zero',
+              'installer-layout', 'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-check', 'installer-zero',
               'media-devices', 'fat-copy-identity', 'setup-hdd-draft', 'restart-fat16', 'restart-fat32',
               'saved-volume', 'fingerprint', 'vbr-handoff']
     # The directory contains the linked file length. Relink once with its
@@ -73,7 +73,8 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         stage = link('setup-stage2', ['osr2-start', 'osr2-stage', 'setup-stage-ui', *common, 'fat-copy-io'],
                      seal_stage2)
     saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
-    if final != meta or 'rb_ata_install_write' in (dest / 'setup-stage2.map').read_text():
+    stage_map = (dest / 'setup-stage2.map').read_text()
+    if final != meta or 'rb_ata_install_write' in stage_map or 'rb_dos_write_' in stage_map:
         raise ValueError('HDD stage size changed or a writer entered the read-only build')
 
     steps = [*chunks, *meta]

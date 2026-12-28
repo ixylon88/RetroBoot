@@ -47,7 +47,7 @@ _rb_dos_geometry:
     ret
 
 %ifndef RB_GEOMETRY_ONLY
-global _rb_video_console, _rb_dos_write_record, _rb_dos_write_mbr
+global _rb_video_console
 
 ; Restore the visible BIOS text cursor and clear the menu before DOS takes over.
 _rb_video_console:
@@ -62,6 +62,9 @@ _rb_video_console:
     pop ds
     popf
     ret
+
+%ifndef RB_DOS_READ_ONLY
+global _rb_dos_write_record, _rb_dos_write_mbr
 
 ; The record entry point continues to reject sector zero. The MBR entry
 ; point takes no address and preserves the complete loader/disk identity.
@@ -139,4 +142,5 @@ dos_write_done:
     popf
     pop bp
     ret
-%endif
+%endif ; RB_DOS_READ_ONLY
+%endif ; RB_GEOMETRY_ONLY

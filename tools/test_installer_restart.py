@@ -38,7 +38,7 @@ def target(work, slot, order=None):
     (work / 'handoff_fixture.inc').write_text(f'%define RB_TEST_ENTRY_BYTES {entry}\n', encoding='ascii')
     ref = REFS[slot]
     flags = ['-DRB_TEST_FAT32'] if ref.bits == 32 else [f'-DRB_TEST_LBA={ref.start}']
-    subprocess.run([nasm_path(), *flags, '-I', str(ROOT) + '/', '-f', 'bin',
+    subprocess.run([nasm_path(), *flags, '-DRB_TEST_CONSOLE=1', '-I', str(ROOT) + '/', '-f', 'bin',
                     ROOT / 'tests/handoff/vbr.asm', '-o', 'restart.bin'], cwd=work, check=True)
     vbr = bytearray((work / 'restart.bin').read_bytes())
     header = 62 if ref.bits == 16 else 90

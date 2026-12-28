@@ -131,6 +131,7 @@ void __cdecl rb_menu_run(void)
         if (!error) { error = check_saved(0); }
     }
     if (error) { blocked(error); return; }
+    rb_video_console();
     marker("RB INSTALLER HDD BOOT");
     rb_handoff(&boot);
 }

@@ -174,7 +174,7 @@ static rb_u16 run(rb_u16 drive)
         error = recheck(next, &review);
         if (error) { return blocked(error); }
     }
-    rb_video_init();
+    rb_video_console();
     marker(action == 'V' ? "RB INSTALLER TRIAL BOOT" : "RB INSTALLER RESTART BOOT");
     rb_handoff(&boot);
     return 1;

@@ -19,20 +19,21 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
 from test_installer_restart import PASS, PLANS, change
-from test_installer_verify import CONFIG, boot_fields, enter, records
+from test_installer_verify import CONFIG, boot_fields, consent, enter, records, reference_code, trial
 
 # Explicit offsets on the enrolled 8 GB disk, independent of the writer table.
 L2, ROOT_LBA, SAVED = 11518668, 11518921, 11518969
 BOOT, STAGE = SAVED + 4, SAVED + 20
 
 
-def installation(work, build, slot, generation=2, dos=False, serial=None):
+def installation(work, build, slot, generation=2, dos=False, serial=None, legacy=False):
     """Build the expected complete HDD from independent file and sector layouts."""
-    size, _, base, pending, staged, ready = records(work, slot, generation, dos, serial)
+    size, _, base, pending, staged, ready = records(work, slot, generation, dos, serial, legacy)
     if slot == 1:
-        base[0] = ready[0] = bytes(440) + base[0][440:]
+        base[0] = bytes(440) + base[0][440:]
     elif slot == 3:
-        base[0] = ready[0] = (build / 'setup-native.bin').read_bytes() + base[0][440:]
+        base[0] = (build / 'setup-native.bin').read_bytes() + base[0][440:]
+    pending[0] = staged[0] = ready[0] = base[0]
     config, mbr, *rest = boot_fields(base, slot, dos)
     proof = seal(struct.pack('<8s9I', b'RBHDD001', mbr, config, *rest, generation).ljust(SECTOR, b'\0'))
     steps = [(SAVED, ready[0]), (SAVED + 1, proof)]
@@ -61,20 +62,20 @@ def installation(work, build, slot, generation=2, dos=False, serial=None):
     if (len(dict(steps)) != len(steps) or set(CONFIG + (STATE_A, STATE_B)) & dict(steps).keys()
             or any(not L2 <= lba < L2 + 128457 for lba, _ in steps[:-1])):
         raise ValueError('Invalid or overlapping write list')
-    return size, pending, staged, ready, steps
+    return size, base, pending, staged, ready, steps
 
 
 def campaign(exe, bios, work, shipped, freedos):
-    programs, stages = builds('setup-hdd', embedded=True), builds('setup-stage2', embedded=True)
+    programs = {source: builds(stem, embedded=True) for source, stem in
+                (('F5', 'setup-restart'), ('F6', 'setup-hdd'), ('HDD', 'setup-stage2'))}
     raw, expected, vdi = (work / name for name in ('hdd.raw', 'expected.raw', 'hdd.vdi'))
     original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
 
     @contextmanager
-    def case(name, lang='en', path=raw, *, hdd=False, medium=None, **options):
-        cd = None if hdd else medium or shipped / LANGUAGES[lang] / CD
-        build = (stages if hdd else programs)[lang][1]
-        with boot(exe, bios, work, cd, path, build, lang + (' HDD ' if hdd else ' F6 ') + name,
-                  None, deploy=not hdd, **options) as page:
+    def case(name, lang='en', path=raw, *, source='F6', medium=None, **options):
+        cd = None if source == 'HDD' else medium or shipped / LANGUAGES[lang] / CD
+        with boot(exe, bios, work, cd, path, programs[source][lang][1], f'{lang} {source} {name}',
+                  None, restart=source == 'F5', deploy=source == 'F6', **options) as page:
             yield page, load_catalog(lang)
 
     def review(page, ui, title, remaining, before, after):
@@ -93,7 +94,7 @@ def campaign(exe, bios, work, shipped, freedos):
             page(None, 'BLOCKED', ui['WZ_HD_HOLD'], ui[reason] if reason else ui['READ_ONLY'])
 
     def transfer(name, lang, slot, dos=False, path=raw):
-        with case(name, lang, path, hdd=True, guest='RB P2 DOS PASS' if dos else PASS) as (page, ui):
+        with case(name, lang, path, source='HDD', guest='RB P2 DOS PASS' if dos else PASS) as (page, ui):
             rows = page(None, 'HDD MENU', ui['WZ_HD_MENU'], ui['WZ_HD_START'], ui['READ_ONLY'])
             if (rows[10][:40].split() != ['>', f'P{slot}', *SYSTEMS[PLANS[slot][0][1] - 1].split()]
                     or rows[10].split()[-1] != f'0x{START[slot]:08X}'
@@ -103,12 +104,35 @@ def campaign(exe, bios, work, shipped, freedos):
                 page(key, None)
             page('ret', 'HDD BOOT')
 
-    def cycle(slot, lang, generation=2, dos=False, serial=None):
-        size, _, _, ready, steps = installation(work, programs[lang][0], slot, generation, dos, serial)
+    def verify_legacy(size, base, pending, ready):
+        # Keep the same VDI from A5/B6 through the first CD-free boot.
+        with case('legacy DOS trial', 'de', vdi, source='F5', writes=(STATE_A,),
+                  trial=True, guest=PASS) as (page, ui):
+            code = trial(page, ui)
+            if code != reference_code(base, 1):
+                raise ValueError('Wrong trial code for the legacy DOS draft')
+            page('ret', 'TRIAL BOOT')
+        write_fixture(expected, size, pending)
+        compare(vdi, expected)
+        blocked('legacy DOS awaiting approval', 'WZ_HD_NEED', path=vdi)
+        compare(vdi, expected)
+        with case('legacy DOS approval', 'en', vdi, source='F5',
+                  writes=(CONFIG[0], STATE_B)) as (page, ui):
+            consent(page, ui, code, CONFIG[0])
+            page(ui['WZ_TRIAL_KEY'].lower(), 'APPROVED', ui['WZ_TRIAL_DONE'])
+        write_fixture(expected, size, ready)
+        compare(vdi, expected)
+
+    def cycle(slot, lang, generation=2, dos=False, serial=None, legacy=False):
+        size, base, pending, _, ready, steps = installation(
+            work, programs['F6'][lang][0], slot, generation, dos, serial, legacy)
         name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
-        write_fixture(raw, size, ready)
+        write_fixture(raw, size, base if legacy else ready)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
+        if legacy:
+            name = 'legacy DOS'
+            verify_legacy(size, base, pending, ready)
         with case(name + ' install', lang, vdi, writes=tuple(dict(steps)), minimum_reads=256000) as (page, ui):
             review(page, ui, 'INSTALL', len(steps) - 1, ready[0], steps[-1][1])
             page(ui['WZ_TRIAL_KEY'].lower(), 'HDD DONE', ui['WZ_HD_DONE'], ui['WZ_HD_NEXT'])
@@ -119,16 +143,21 @@ def campaign(exe, bios, work, shipped, freedos):
         compare(vdi, expected)
         transfer(name, lang, slot, dos, vdi)
         compare(vdi, expected)
+        if legacy:
+            # The serial originally prepared by RetroBoot is now stale.
+            change(expected, START[1], 39, struct.pack('<I', DISK_ID ^ START[1]))
+            blocked('legacy DOS serial reverted', 'WZ_RESTART_VOLUME', lang=lang, path=expected, source='HDD')
 
     cycle(1, 'de')
     cycle(1, 'en', serial=0x8A012345)
+    cycle(1, 'de', serial=0x5D9B9C0F, legacy=True)
     cycle(3, 'de', 3)
     cycle(2, 'en')
     if freedos:
         cycle(2, 'en', dos=True)
 
-    build = programs['en'][0]
-    size, pending, staged, ready, steps = installation(work, build, 2)
+    build = programs['F6']['en'][0]
+    size, _, pending, staged, ready, steps = installation(work, build, 2)
     order = tuple(dict(steps))
     final = {**ready, **{lba * SECTOR: data for lba, data in steps}}
     native = (build / 'setup-native.bin').read_bytes()
@@ -166,10 +195,10 @@ def campaign(exe, bios, work, shipped, freedos):
         page('j', None)  # wrong language
     reset()
     blocked('other release language', lang='de')
-    with case('no automatic start', hdd=True) as (page, ui):
+    with case('no automatic start', source='HDD') as (page, ui):
         page(None, 'HDD MENU')
         page('esc', 'HDD STOP', ui['WZ_HD_STOP'])
-    with case('changed after menu', hdd=True) as (page, ui):
+    with case('changed after menu', source='HDD') as (page, ui):
         page(None, 'HDD MENU')
         change(raw, SAVED + 1, 42, b'x')
         page('ret', 'BLOCKED', ui['WZ_HD_BIND'])
@@ -188,10 +217,10 @@ def campaign(exe, bios, work, shipped, freedos):
     blocked('overwritten MBR and damaged stage')
     reset()
     change(raw, SAVED + 1, 48, b'x')
-    blocked('changed binding', 'WZ_HD_BIND', hdd=True)
+    blocked('changed binding', 'WZ_HD_BIND', source='HDD')
     reset()
     change(raw, STATE_B, 33, b'x')
-    blocked('lost approval', hdd=True)
+    blocked('lost approval', source='HDD')
     reset()
     change(raw, 0, 0, native)
     with case('changed after review') as (page, ui):
