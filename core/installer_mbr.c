@@ -84,7 +84,8 @@ static void digest(const rb_u8 *sector, rb_u32 *state)
 static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
 {
     /* German CD Setup. All digests cover the zero word at 0xDA. */
-    static const rb_u32 rtm[8] = {
+    /* RTM and OSR1 share the same fixed MBR bytes. */
+    static const rb_u32 early95[8] = {
         0x36645aa7UL, 0x246f89fbUL, 0xb5e50c37UL, 0x85e67a0dUL,
         0xf5d051bdUL, 0x75c43bdeUL, 0xcd4338e5UL, 0xa7161da6UL
     };
@@ -99,7 +100,7 @@ static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
     };
     const rb_u32 *known;
     rb_u16 i;
-    if (bits == 16 && RB_INSTALL_IS_WIN95RTM(os)) { known = rtm; }
+    if (bits == 16 && RB_INSTALL_IS_EARLY_WIN95(os)) { known = early95; }
     else if (bits == 32 && os == RB_INSTALL_WIN95OSR2) { known = osr21; }
     else if (bits == 32 && RB_INSTALL_IS_WIN98(os)) { known = win98; }
     else { return 0; }

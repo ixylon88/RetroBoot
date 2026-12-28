@@ -91,6 +91,12 @@ with **5**. The first restart stalled with the default QEMU clock,
 including on a direct Windows MBR boot. Instruction counting allowed
 Setup to finish. Both HDD menus booted RTM from CHS FAT16.
 
+[German Windows 95 A (OSR1) on P1](docs/InstallerWin95A.md) uses
+**1**, **6**. System Properties displayed `4.00.950a` although `VER`
+still reported `4.00.950`. The two editions shared the same FAT16
+MBR boot code. OSR1 completed Setup with QEMU `-icount shift=4,align=off,sleep=on`.
+Both CDs installed and repaired the loader. Both HDD menus started Windows.
+
 [German Windows 95 B on P2](docs/InstallerWin95B.md) completed two
 **F5** restarts, a trial and approval. Both CDs then verified the measured
 FAT32 bootstrap, drive number and clock and installed the loader on fresh
