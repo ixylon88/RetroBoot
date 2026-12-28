@@ -377,12 +377,12 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
         page(None, 'SLOTS', ui['WZ_TITLE'], ui['READ_ONLY'], '0x52424931', ui['WZ_LIMIT'])
         page('ret', 'SLOTS', ui['WZ_EMPTY'])
         # The shipped disk has one FAT16 and two FAT32 targets. Exercise all
-        # twelve pairs against independent UI expectations in both languages.
+        # fifteen pairs against independent UI expectations in both languages.
         for slot in (1, 2, 3):
             for system in range(1, len(SYSTEMS) + 1):
-                if system == 1 and slot != 1:
+                if system in (1, 5) and slot != 1:
                     page(str(slot), 'CHOOSE')
-                    page('1', 'CHOOSE', ui['IP_DOS_FAT'])
+                    page(str(system), 'CHOOSE', ui['IP_CHS_FAT'])
                     page('esc', 'SLOTS')
                 else:
                     rows = assign(page, slot, system)

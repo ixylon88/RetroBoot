@@ -7,6 +7,11 @@
 #define RB_INSTALL_NO_LBA 0xffffffffUL
 /* Shared expression keeps the released boot and recovery binaries reproducible. */
 #define RB_INSTALL_DOS_UNSUPPORTED(type, sectors) (((type) & ~0x10U) != 0x06 || (sectors) >= RB_INSTALL_DOS_SECTOR_LIMIT)
+#ifdef RB_REFERENCE_MENU
+#define RB_INSTALL_CHS_ERROR RB_RS_IP_DOS_FAT
+#else
+#define RB_INSTALL_CHS_ERROR RB_RS_IP_CHS_FAT
+#endif
 
 typedef rb_u8 rb_install_tables[RB_INSTALL_TABLES][512];
 typedef struct {

@@ -27,7 +27,8 @@ class UserProfiles(unittest.TestCase):
 
     def test_inheritance_and_no_implicit_override(self):
         self.assertEqual(resolve_profiles({'format_version': 1}), load_profiles()[:3])
-        self.assertEqual(resolve_profiles({'format_version': 2}), load_profiles())
+        self.assertEqual(resolve_profiles({'format_version': 2}), load_profiles()[:4])
+        self.assertEqual(resolve_profiles({'format_version': 3}), load_profiles())
         dos, win, win98, dos31, win95c = self.profiles
         self.assertEqual([p.code for p in self.profiles], [1, 2, 3, 311, 950])
         self.assertEqual((win.preferred_fat, win95c.preferred_fat), (16, 32))
@@ -96,6 +97,34 @@ class UserProfiles(unittest.TestCase):
         self.assertEqual(profiles[4].record_title, 'win98fe/copy0')
         self.assertIn('1-9', load_catalog('de', profiles)['WZ_EDIT'])
 
+    def test_version_two_keeps_private_code_five(self):
+        old = dict(format_version=2, profiles=[
+            dict(id='win95rtm', base='win95osr2', code=5, title='Windows 95 RTM')])
+        legacy = resolve_profiles(old)
+        self.assertEqual(legacy[4].record_title, 'win95osr2/win95rtm')
+        self.assertTrue(legacy[4].accepts(11, 3148740))
+        self.assertNotIn('RB_INSTALL_WIN95RTM', render_profiles(legacy))
+        with self.assertRaises(ValueError):
+            resolve_profiles(old | dict(format_version=3))
+        old['profiles'][0].update(id='copy', title='Copy')
+        with self.assertRaises(ValueError):
+            resolve_profiles(old | dict(format_version=3, menu=[]))
+        old['profiles'][0]['base'] = 'win95rtm'
+        with self.assertRaises(ValueError):
+            resolve_profiles(old)
+
+    def test_version_three_copies_inherit_rtm_limits(self):
+        entries = [dict(id=f'copy{n}', base='win95rtm', code=6+n, title=f'Copy {n}') for n in range(5)]
+        doc = dict(format_version=3, profiles=entries)
+        with self.assertRaisesRegex(ValueError, 'up to 4'):
+            resolve_profiles(doc)
+        profiles = resolve_profiles(doc | dict(menu=[p['id'] for p in entries[:4]]))
+        self.assertEqual([p.code for p in profiles], list(range(1, 10)))
+        self.assertEqual(profiles[5].record_title, 'win95rtm/copy0')
+        self.assertFalse(profiles[5].accepts(0x0E, 3148740))
+        self.assertFalse(profiles[5].accepts(0x06, 0x400000))
+        self.assertIn('1-9', load_catalog('de', profiles)['WZ_EDIT'])
+
     def test_private_menu_subset_and_reference_menu(self):
         originals = render_profiles(load_profiles()).split('#else')[0]
         self.assertEqual(render_profiles(self.profiles).split('#else')[0], originals)
@@ -128,7 +157,7 @@ class UserProfiles(unittest.TestCase):
                       dict(title=None), dict(title='A'*19), dict(title='€'), dict(title=' A')):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 resolve_profiles(dict(self.doc, profiles=[dos | field, win]))
-        for changes in (dict(format_version=3), dict(format_version=False), dict(menu=['x']),
+        for changes in (dict(format_version=4), dict(format_version=False), dict(menu=['x']),
                         dict(overrides={'unknown': {}}), dict(overrides={'dos622': {'code': 4}}),
                         dict(profiles={}), dict(menu=['win95c']*2), dict(menu=[{}]), dict(layout={}),
                         dict(menu=[], profiles=[dos | dict(approved=True)])):
@@ -163,7 +192,7 @@ class UserProfiles(unittest.TestCase):
         self.assertEqual(read_profiles(self.path)[0], doc)
 
     def test_editor_round_trip_and_reset(self):
-        self.assertIn('4  Windows 98 FE', self.editor('init'))
+        self.assertIn('5  Windows 95 RTM', self.editor('init'))
         self.editor('copy', 'win95osr2', 'win95c', '--code', '950', '--title', 'Windows 95 C')
         self.editor('set', 'win95osr2', '--title', 'Test', '--allow', '16')
         self.editor('alias', 'win95c', 'P2', '--title', 'Win95 Büro')
@@ -178,12 +207,12 @@ class UserProfiles(unittest.TestCase):
                 self.editor(*cmd)
             self.assertEqual(self.path.read_bytes(), payload)
         self.path.write_bytes(payload.replace(b'B\x81ro', b'B\x81ro 2'))
-        self.assertEqual(read_profiles(self.path)[1][4].label(1), 'Win95 Büro 2')
+        self.assertEqual(read_profiles(self.path)[1][5].label(1), 'Win95 Büro 2')
         self.editor('alias', 'win95c', 'P2', '--clear')
         self.editor('reset', 'win95osr2')
         doc, profiles = read_profiles(self.path)
-        self.assertEqual(profiles[:4], load_profiles())
-        self.assertEqual(profiles[4].label(1), 'Windows 95 C')
+        self.assertEqual(profiles[:5], load_profiles())
+        self.assertEqual(profiles[5].label(1), 'Windows 95 C')
         doc['profiles'][0]['title'] = 'Büro'
         path = self.directory / 'personal.json'
         save(path, doc, create=True)

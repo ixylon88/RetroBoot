@@ -259,6 +259,7 @@
   "IP_SYSTEM_SLOT": "Setup requires a primary system partition.",
   "IP_ONLY_FAT16": "This profile requires FAT16.",
   "IP_ONLY_FAT32": "This profile requires FAT32.",
+  "IP_CHS_FAT": "This profile requires type 0x06 FAT16 below 2 GiB on this layout.",
   "IP_DOS_FAT": "MS-DOS 6.22 requires type 0x06 FAT16 below 2 GiB on this layout.",
   "IP_OCCUPIED": "The boot area contains data. This target is protected.",
   "IP_BOOT_CLEAR": "Checked boot sectors are empty. Remaining volume contents are unexamined.",

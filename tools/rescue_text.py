@@ -44,7 +44,7 @@ KEYS += tuple('FW_' + key for key in (
     'PARTIAL', 'FORMAT', 'RESTORE', 'CONFIRM', 'CANCEL', 'WRITING', 'RESTORING', 'IO'))
 KEYS += ('FW_LIMIT', 'FW32_TITLE', 'FW32_FORMAT', 'FW32_WRITING', 'FW32_EXISTING')
 KEYS += tuple('IP_' + key for key in (
-    'TITLE', 'SCOPE', 'OS', 'SLOT', 'GEOMETRY', 'DISK', 'LAYOUT', 'SYSTEM_SLOT', 'DOS_FAT', 'ONLY_FAT16', 'ONLY_FAT32',
+    'TITLE', 'SCOPE', 'OS', 'SLOT', 'GEOMETRY', 'DISK', 'LAYOUT', 'SYSTEM_SLOT', 'DOS_FAT', 'CHS_FAT', 'ONLY_FAT16', 'ONLY_FAT32',
     'OCCUPIED', 'BOOT_CLEAR', 'VIEW', 'COLUMNS', 'BYTES', 'SECTORS', 'REPEAT', 'CHANGED'))
 KEYS += tuple('IV_' + key for key in (
     'TITLE', 'BACKUP', 'FOREIGN', 'PARTIAL', 'ORIGINAL', 'RESTORE', 'APPLY', 'IO'))

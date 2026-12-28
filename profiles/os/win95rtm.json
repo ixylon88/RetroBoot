@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "id": "win95rtm",
+  "title": "Windows 95 RTM",
+  "allowed_fat": [16],
+  "preferred_fat": 16
+}

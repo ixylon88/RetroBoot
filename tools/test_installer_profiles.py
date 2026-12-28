@@ -40,7 +40,7 @@ def campaign(options, work):
         for slot, key, name in original:
             page(str(slot), 'CHOOSE', '1-5', 'Windows 95 C', 'DOS 6.22 + Win3.11')
             if slot != 1:
-                page('4', 'CHOOSE', ui['IP_DOS_FAT'])
+                page('4', 'CHOOSE', ui['IP_CHS_FAT'])
             page(str(key), 'SLOTS', name)
         for slot, _, name in original:
             rows = page('ret', 'REVIEW', name)

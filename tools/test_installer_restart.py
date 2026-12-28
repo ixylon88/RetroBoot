@@ -133,7 +133,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page(None, 'BLOCKED', ui['WZ_RESTART_HOLD'], ui[reason])
 
     # A release follows the selected edition, even on a different primary.
-    for slot, order in (*PLANS.items(), (3, [(3, 4)]), (2, [(2, 4)]), (3, [(3, 2)])):
+    for slot, order in (*PLANS.items(), (1, [(1, 5)]), (3, [(3, 4)]), (2, [(2, 4)]), (3, [(3, 2)])):
         size, base, state = target(work, slot, order)
         release = order[0][1] in (3, 4)
         label = f'P{slot} {SYSTEMS[order[0][1] - 1]}'
@@ -160,7 +160,10 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page('ret', 'RESTART BOOT')
         check_cd_release(work, release)
         compare(vdi, expected)
-        if slot == 1:
+        if slot == 1 and order[0][1] == 5:
+            change(raw, START[1], 39, struct.pack('<I', 0x5D9B9C0F))
+            blocked('RTM cannot adopt a DOS serial', 'WZ_RESTART_VOLUME')
+        elif slot == 1:
             # The measured number must never grant a restart on its own.
             serial = 0x5D9B9C0F
             change(raw, START[1], 39, struct.pack('<I', serial))

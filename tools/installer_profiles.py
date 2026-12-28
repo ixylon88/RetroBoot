@@ -15,14 +15,17 @@ except ImportError:
 
 # Released codes are permanent. They identify an OS, never a partition.
 V1_IDS = ('dos622', 'win95osr2', 'win98se')
-PROFILE_IDS = (*V1_IDS, 'win98fe')
+V2_IDS = (*V1_IDS, 'win98fe')
+PROFILE_IDS = (*V2_IDS, 'win95rtm')
+CATALOGS = (V1_IDS, V2_IDS, PROFILE_IDS)
+CHS16 = ('dos622', 'win95rtm')
 
 
 def builtin_ids(document):
-    # Version 1 already allocated keys 4..9 and codes 4..65535 to private
+    # Older catalogs already allocated codes starting at 4 or 5 to private
     # profiles. Keep that entire namespace, including inactive definitions.
-    version = integer(document['format_version'], 'format_version', 1, 2)
-    return V1_IDS if version == 1 else PROFILE_IDS
+    version = integer(document['format_version'], 'format_version', 1, len(CATALOGS))
+    return CATALOGS[version - 1]
 
 
 PROFILE_DIR = ROOT / 'profiles/os'
@@ -48,8 +51,7 @@ class Profile:
     def accepts(self, partition_type, sectors):
         if sectors <= 0 or FAT_TYPES.get(partition_type) not in self.allowed_fat:
             return False
-        # The DOS startup path also requires a CHS FAT16 partition below 2 GiB.
-        return self.base != 'dos622' or ((partition_type & ~0x10) == 0x06 and sectors < DOS_SECTOR_LIMIT)
+        return self.base not in CHS16 or ((partition_type & ~0x10) == 0x06 and sectors < DOS_SECTOR_LIMIT)
 
 
 def label(value):
@@ -68,6 +70,7 @@ def profile(item, key, code, base=None):
             len(allowed) == len(set(allowed)), 'expected distinct FAT widths (16 or 32)')
     family = base.id if base else key
     require(family != 'dos622' or allowed == [16], 'DOS 6.22 requires FAT16')
+    require(family != 'win95rtm' or allowed == [16], 'Windows 95 RTM requires FAT16')
     if base:
         require(set(allowed) <= set(base.allowed_fat), 'allowed_fat exceeds the base profile')
     default = base.preferred_fat if base and base.preferred_fat in allowed else allowed[0]
@@ -163,6 +166,8 @@ def preview(profiles, disk):
                 info = p.label(index)
             elif p.base == 'dos622':
                 info = 'blocked (DOS needs CHS FAT16 below 2 GiB)'
+            elif p.base == 'win95rtm':
+                info = 'blocked (RTM needs CHS FAT16 below 2 GiB)'
             else:
                 info = f'blocked (requires {widths})'
             lines.append(f"   {part['id']}  FAT{part['fat']['bits']}  {info}")
@@ -181,10 +186,12 @@ def render_profiles(profiles):
                for n, p in enumerate(profiles, 1)]
     pairs = list(zip(symbols, profiles, strict=True))
     dos = ' || '.join(f'(os) == {s}' for s, p in pairs if p.base == 'dos622')
+    chs16 = ' || '.join(f'(os) == {s}' for s, p in pairs if p.base in CHS16)
+    rtm = next((f'(os) == {s}' for s, p in pairs if p.id == p.base == 'win95rtm'), '0')
     win98 = ' || '.join(f'(os) == {s}' for s, p in pairs
                         if p.id == p.base and p.id in ('win98se', 'win98fe'))
     excluded = ' || '.join(f'((os) == {s} && (bits) != {p.allowed_fat[0]})'
-                           for s, p in pairs if p.base != 'dos622' and len(p.allowed_fat) == 1)
+                           for s, p in pairs if p.base not in CHS16 and len(p.allowed_fat) == 1)
     restriction = f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n' if excluded else ''
 
     def row(names):
@@ -201,12 +208,15 @@ def render_profiles(profiles):
             f'enum {{ {", ".join(builtins)}, RB_INSTALL_UNASSIGNED }};\n'
             f'#define RB_INSTALL_TITLES {row(name for _, name in REFERENCE_SYSTEMS)}\n'
             '#define RB_INSTALL_IS_DOS(os) ((os) == RB_INSTALL_DOS622)\n'
+            '#define RB_INSTALL_NEEDS_CHS16(os) RB_INSTALL_IS_DOS(os)\n'
             '#else\n'
             f'enum {{ {", ".join(symbols)}, RB_INSTALL_UNASSIGNED }};\n'
             f'#define RB_INSTALL_MENU_SIZE {len(profiles)}\n'
             f'#define RB_INSTALL_TITLES {row(p.title for p in profiles)}\n'
             f'{aliases}'
             f'#define RB_INSTALL_IS_DOS(os) ({dos})\n'
+            f'#define RB_INSTALL_NEEDS_CHS16(os) ({chs16})\n'
+            f'#define RB_INSTALL_IS_WIN95RTM(os) ({rtm})\n'
             f'#define RB_INSTALL_IS_WIN98(os) ({win98})\n'
             f'{restriction}'
             '#endif\n')
