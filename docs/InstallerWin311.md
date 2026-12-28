@@ -102,7 +102,8 @@ includes the subsequent F5 and F6 writes.
 | L2 before and after each branch | `402f1bbb3cc7493fecf43cd7b333e6401ff9d8479e265e59171ca70e12aeb18c` |
 
 This result covers one German Windows 3.11 installation on the existing
-`dos622` entry. Windows 3.1, Windows for Workgroups 3.11, new custom
+`dos622` entry. [Windows for Workgroups 3.11](InstallerWfw311.md) has a
+separate test on the same DOS baseline. Windows 3.1, new custom
 profile deployments, P2/P3, VirtualBox and physical hardware remain
 separate tests under [#54](https://github.com/ixylon88/RetroBoot/issues/54)
 and [#56](https://github.com/ixylon88/RetroBoot/issues/56).
