@@ -17,7 +17,7 @@ from setup_toolchain import sha256
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import START, SYSTEMS
-from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
+from test_installer import BACKUP, CD, ORIGINAL, STATE_A, STATE_B, boot, package
 from test_installer_restart import PASS, PLANS, change
 from test_installer_verify import CONFIG, boot_fields, consent, enter, records, reference_code, trial
 
@@ -70,6 +70,9 @@ def campaign(exe, bios, work, shipped, freedos):
                 (('F5', 'setup-restart'), ('F6', 'setup-hdd'), ('HDD', 'setup-stage2'))}
     raw, expected, vdi = (work / name for name in ('hdd.raw', 'expected.raw', 'hdd.vdi'))
     original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
+    with (work / 'clean.raw').open('rb') as clean:
+        if (shipped / ORIGINAL).read_bytes() != clean.read(SECTOR):
+            raise ValueError('Missing pre-Setup MBR in the kit')
 
     @contextmanager
     def case(name, lang='en', path=raw, *, source='F6', medium=None, **options):
@@ -177,6 +180,9 @@ def campaign(exe, bios, work, shipped, freedos):
     blocked('wrong serial', 'FR_SOURCE_BAD', serials=('WRONG', 'WRONG'))
     change(raw, 0, 64, b'x')
     blocked('unknown original', 'WZ_HD_FOREIGN')
+    reset(ready)
+    change(raw, 0, 218, bytes.fromhex('00 00 80 07 16 14'))
+    blocked('valid Windows clock on foreign code', 'WZ_HD_FOREIGN')
     reset(ready)
     change(raw, SAVED + 2, 100, b'x')
     blocked('occupied L2 slack', 'WZ_HD_USED')

@@ -322,6 +322,7 @@
   "WZ_HD_INSTALL": "Festplattenstart für das erste System einrichten",
   "WZ_HD_RESUME": "Unterbrochenen Einbau auf L2 fortsetzen",
   "WZ_HD_REPAIR": "Nur RetroBoot-Startcode im MBR wiederherstellen",
+  "WZ_HD_WINDOWS": "Windows 95 B - Startcode, Laufwerksnummer und Uhrzeit geprüft.",
   "WZ_HD_RANGE": "MBR sichern und Loader einbauen. Offene L2-Sektoren",
   "WZ_HD_TAIL": "LBA 0 zuletzt. Nur Bytes 0 bis 439 ändern. Bytes 440 bis 511 bleiben.",
   "WZ_HD_CONFIRM": "Platten-ID eingeben. Nur am Testlaufwerk mit externer Kopie.",

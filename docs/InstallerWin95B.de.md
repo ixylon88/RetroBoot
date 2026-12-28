@@ -9,12 +9,13 @@ Im früheren [T12-Lauf](T12.de.md#freigabe-von-p2-nach-ms-dos-622) folgte Window
 Damals kamen andere Werkzeuge zur Vorbereitung der Platte zum Einsatz.
 
 **Ergebnis.** Beide Setup-Neustarts über **F5**, der Prüfstart und die
-Freigabe gelangen. Windows startete auch direkt von der Festplatte.
-Der separate Einbau des RetroBoot-Menüs über **F6** blieb gesperrt.
+Freigabe gelangen. Bei `4222208` blieb **F6** ohne Schreibzugriff gesperrt.
+Im [Folgetest](#f6-und-das-retroboot-menü) prüften beide CDs den Windows-MBR
+und installierten das Menü. Über beide Menüs startete Windows von P2.
 
 ## Aufbau und Installation
 
-Getestet wurde `4222208` auf `historical`. QEMU 10.0.13 nutzte TCG,
+Der erste Test verwendete `4222208` auf `historical`. QEMU 10.0.13 nutzte TCG,
 `pc-i440fx-8.2`, einen 486er, VGA, SeaBIOS 1.16.3 und eine IDE-Platte
 mit der eingestellten logischen Geometrie 973/255/63. Der Assistent meldete
 972/255/63. Die VM hatte keinen Netzwerkadapter. Für separate Läufe des
@@ -112,8 +113,8 @@ Clusterketten von `IO.SYS`, `MSDOS.SYS` und `COMMAND.COM` waren gleich.
 Von allen Eingaben der unabhängigen Prüfcodeberechnung unterschied
 sich allein der MBR. Die beiden Prüfcodes waren verschieden. Für die
 Freigabe zählt deshalb der Code des tatsächlichen Prüfstarts auf
-derselben Platte. Zwei Läufe reichen nicht aus, um die Ursache oder
-den möglichen Wertebereich zu bestimmen.
+derselben Platte. Die späteren Versuche mit der Echtzeituhr grenzen
+die Ursache der Abweichung ein.
 
 ## Prüfstart, Freigabe und F6
 
@@ -140,7 +141,7 @@ die ID `0x0000000000000001` und Revision 1.
 
 Die F6-Meldung nannte LBA `0x00AFC3F9`. Dieser für die MBR-Sicherung
 reservierte Sektor enthielt 512 Nullbytes. Deshalb prüfte
-[`known()`](../core/installer_hdd.c) den aktuellen MBR. Der Windows-Code
+die damalige F6-Version den aktuellen MBR. Der Windows-Code
 passte zu keinem der drei zugelassenen Fälle. F6 führte keine Reparatur
 durch und installierte keinen Loader.
 
@@ -151,7 +152,7 @@ Diskette über den unveränderten Windows-MBR. Der Desktop erschien.
 Der Editor öffnete die Prüfdatei mit dem erwarteten Text.
 **Eigenschaften für System** zeigte `4.00.950 B`. Diese Anzeige und
 die DOS-Versionsnummer `4.00.1111` stammen von derselben Installation.
-Der Start belegt den Windows-Startpfad. Das RetroBoot-Menü blieb ungeprüft.
+Dieser erste Lauf prüfte nur den Start über den Windows-MBR.
 
 ## Schreibzugriffe und Endzustand
 
@@ -199,7 +200,68 @@ auf L2 entsprachen jeweils dem unabhängig berechneten Sollzustand.
 | MBR-Bytes 0–439, erster F5-Start | `9f0a9f7a9f9abd3fb5c62516a4531706e5ec01e39dde18eceb1d36f4e0f6f9c3` |
 | MBR-Bytes 0–439, Wiederholung | `c0c02613feb12d026e773d408b4cac00c3f25c7aa648fc1de7945dd78c9d7874` |
 
-Die Hashwerte dokumentieren diesen Lauf. Weitere Steckplätze, FAT16,
-eine zweite Installation und der Einbau des RetroBoot-Menüs über dem
-Windows-MBR bleiben unter [#51](https://github.com/ixylon88/RetroBoot/issues/51)
+## Kontrollversuche mit der Echtzeituhr
+
+Vier weitere Kopien der freigegebenen Platte starteten mit dem Windows-MBR
+vom Ende des CD-Setups. Als Eingabe variierten nur die sechs Bytes an den
+Positionen 218–223. QEMU verwendete eine feste RTC-Startzeit und `clock=vm`.
+Bei sechs Nullbytes betraf jeweils der dritte IDE-Schreibzugriff LBA 0.
+Nur die Bytes 220–223 änderten sich. Beide Kontrollläufe ließen LBA 0
+unberührt.
+
+| RTC-Startzeit | Bytes vor dem Start | Bytes nach dem Start | MBR-Schreibzugriffe |
+| --- | --- | --- | ---: |
+| 14:16:05 | `00 00 00 00 00 00` | `00 00 80 07 16 14` | 1 |
+| 19:47:05 | `00 00 00 00 00 00` | `00 00 80 07 47 19` | 1 |
+| 14:16:05 | `7C B9 00 00 00 00` | `7C B9 00 00 00 00` | 0 |
+| 14:16:05 | `7C B9 00 01 31 D2` | `7C B9 00 01 31 D2` | 0 |
+
+Werden ausschließlich für den Vergleich die vier Bytes für Laufwerk und
+Uhrzeit auf null gesetzt, ergibt sich bei beiden Setup-Neustarts derselbe
+SHA-256-Wert wie nach dem CD-Setup. [F6 prüft diese vier Bytes
+gesondert](InstallationState.md#recognition-before-the-first-write).
+F5 startet weiterhin direkt über den Partitionsbootsektor.
+
+## F6 und das RetroBoot-Menü
+
+Ausgangspunkt waren getrennte Kopien der freigegebenen P2-Installation
+(A7/B8). Beide Sprachversionen sicherten zuerst den vollständigen Windows-MBR
+auf L2 und danach den Vergleichsdatensatz. Der letzte Schreibzugriff
+stellte LBA 0 um. Die Bytes 440–511 stimmten mit dem aktuellen MBR vor
+dem Einbau überein. Beide Platten entsprachen über alle 8.000.000.000 Bytes
+dem jeweils separat berechneten Ergebnis. Die sprachabhängigen Startdateien
+erforderten unterschiedlich viele Schreibzugriffe.
+
+| Schritt | Geschriebene Sektoren | Ergebnis |
+| --- | ---: | --- |
+| F6 auf Deutsch / Englisch | 78 / 76 | Windows-MBR und Vergleichsdaten an LBA 11.518.969 und 11.518.970, Startdateien, Metadaten, zuletzt LBA 0 |
+| F6 nach Kaltstart, beide CDs | je 0 | Einbau intakt |
+| Exakter Windows-MBR zurück auf einer Testkopie, beide CDs | je 1 | Nur LBA 0, Ergebnis identisch mit der Platte nach dem Einbau |
+| Nach Byte 119 unterbrochener Wechsel, Englisch | 1 | Gleiches Ergebnis |
+| Beide Menüs, Enter, ohne CD und Diskette | je 2.109 | Desktop, Prüfdatei im Editor, reguläres Herunterfahren. Alle Schreibzugriffe innerhalb von P2 |
+
+In beiden Läufen wichen nach dem Herunterfahren jeweils 450.139 Bytes in 1.430 Sektoren ab. Beide
+FATs waren gleich und zeigten einen sauberen Abschluss an. Die Startdateien,
+die Prüfdatei, der MBR, L2 und alle weiteren Bytes außerhalb von P2 blieben
+unverändert.
+
+| Vollständiger Sektor oder Datenträgerbereich | SHA-256 |
+| --- | --- |
+| Ursprünglicher MBR im Paket vor der Vorbereitung | `9039f019d5b6d91a18a0027c162df4fccf5b1b9428f9be600fc6859cfbab30e8` |
+| Gesicherter Windows-MBR mit den Bytes `00 00 80 34 29 09` | `fed3488127a13ed6bf792c2cc7f8c0a0596a283c97d7747ab6f39c397465fa0c` |
+| Eingebauter RetroBoot-MBR, beide Sprachen | `acc22cd4bb7f31e45af7105f4812dd3c968597c730978e1e677a642a50a438a8` |
+| P2 nach dem Start über das deutsche Menü | `951ee716a138b9debc68859a0e1cfa339e64c07f173c2eff1740320e84f754f5` |
+| P2 nach dem Start über das englische Menü | `446f3a80afa12cec53a6734e6f7f938a47ec5b1d1a763682fada5a9aae08c149` |
+
+Bei falschem Laufwerk, fehlendem Stempel, 60 Sekunden, ungültigem BCD-Wert,
+Stunde 24 und Änderungen an den Positionen 0, 217, 219, 224 und 439 blieb F6
+ohne Schreibzugriff gesperrt. Mitternacht, 23:59:59 und eine weitere gültige
+Uhrzeit erreichten die Rückfrage. Dort endeten diese Versuche ohne Schreiben.
+Eine nach der Vorschau geänderte gültige Uhrzeit sperrte den Einbau. Auch
+eine abweichende Uhrzeit im zurückgekehrten oder im gesicherten Windows-MBR
+sowie ein leerer Ersatzcode führten zur Sperre.
+
+Geprüft wurde das deutsche Windows 95 B als einziges System auf P2 FAT32
+in QEMU. Weitere Steckplätze, FAT16, andere Startcodes und eine zweite
+Installation bleiben unter [#51](https://github.com/ixylon88/RetroBoot/issues/51)
 und [#54](https://github.com/ixylon88/RetroBoot/issues/54) offen.

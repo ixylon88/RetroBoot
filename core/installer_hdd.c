@@ -138,6 +138,9 @@ void __cdecl rb_menu_run(void)
 #else
 #include "rescue_file.h"
 #include "setup_release.h"
+#include "installer_mbr95.h"
+
+static int windows;
 
 rb_u16 __cdecl rb_pair_zero_span(rb_u32 first, rb_u16 count, rb_u16 drive);
 
@@ -147,9 +150,8 @@ static int empty(const rb_u8 *sector, rb_u16 size)
     return !size;
 }
 
-/* Only the unprogrammed reference and the two owned QEMU fixtures are
-   enrolled here. Approval of an OS never approves arbitrary MBR software. */
-static int known(const rb_u8 *sector)
+/* Unprogrammed reference and the two owned QEMU fixtures. */
+static int fixture_code(const rb_u8 *sector)
 {
     return empty(sector, 440) || equal(sector, native_code, 440)
         || (sector[0] == 0xf4 && sector[1] == 0xeb && sector[2] == 0xfd && empty(sector + 3, 437));
@@ -158,11 +160,14 @@ static int known(const rb_u8 *sector)
 static int repairable(void)
 {
     rb_u16 n = 0;
-    if (known(MBR)) { return 1; }
+    /* A second valid Windows time is still a different original. Never
+       replace the saved sector or borrow a different profile for repair. */
+    if (equal(MBR, saved, 440) || (!windows && fixture_code(MBR))) { return 1; }
     while (n < 440 && MBR[n] == hdd_code[n]) { ++n; }
     if (n >= 436) { return 1; } /* intact code and RBM1, only the L2 pointer differs */
-    return n && (equal(MBR + n, saved + n, 440 - n) || empty(MBR + n, 440 - n)
-                 || equal(MBR + n, native_code + n, 440 - n));
+    if (!n) { return 0; }
+    if (equal(MBR + n, saved + n, 440 - n)) { return 1; }
+    return !windows && (empty(MBR + n, 440 - n) || equal(MBR + n, native_code + n, 440 - n));
 }
 
 static const char *load(rb_u16 i, rb_u16 *drive)
@@ -274,7 +279,14 @@ static const char *deploy(rb_u16 *drive)
     if (!error) { error = read_sector(SETUP_SAVED); }
     if (error) { return error; }
     rb_copy_bytes(saved, empty(live, 512) ? MBR : live, 512);
-    if (!known(saved) || !equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_FOREIGN; }
+    if (!equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_FOREIGN; }
+    windows = !fixture_code(saved);
+    if (windows) {
+        const rb_setup_target *t = &plan.targets[plan.order[0]];
+        if (t->os != RB_INSTALL_WIN95OSR2 || t->fat.bits != 32 || !rb_mbr95_known(saved)) {
+            return RB_RS_WZ_HD_FOREIGN;
+        }
+    }
     error = scan(drive, &done);
     /* Only allocating new files needs a full scan of free data sectors.
        A code-only repair never claims or touches free clusters. */
@@ -289,6 +301,7 @@ static const char *deploy(rb_u16 *drive)
     } else {
         review_target(done == HDD_COUNT ? RB_RS_WZ_HD_REPAIR :
                       done ? RB_RS_WZ_HD_RESUME : RB_RS_WZ_HD_INSTALL);
+        if (windows) { text(15, 4, RB_RS_WZ_HD_WINDOWS, BRIGHT); }
         if (done < HDD_COUNT) {
             text(16, 4, RB_RS_WZ_HD_RANGE, CYAN);
             number(16, 65, HDD_COUNT - done, 0, BRIGHT);

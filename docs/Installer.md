@@ -25,6 +25,12 @@ oder eine vorgemerkte Übergabe bleibt erhalten. Für einen frischen Test beide 
 verwenden. Die älteren VDIs aus #137 und #139 haben andere Kennungen und
 noch keine Zustandsdateien. Die Testplatten getrennt von echten Daten halten.
 
+**Vor dem ersten Start** die Datei `RetroBoot-Original.mbr` getrennt
+aufbewahren. Sie enthält alle 512 Bytes von LBA 0 der unberührten
+Testplatte. Beim Packen wird der Inhalt mit beiden VDIs verglichen.
+Die Datei gehört zur jeweiligen Ausgangsplatte. Nach der Vorbereitung
+würde ein Zurückschreiben auch die alte Partitionstabelle einspielen.
+
 Der [VirtualBox-Durchlauf in zehn Bildern](Installer-VirtualBox.md) beginnt
 mit Windows 95 OSR2 auf P2. Im folgenden Beispiel steht MS-DOS auf P1 am
 Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleich.
@@ -334,10 +340,12 @@ Stands vor dem Prüfstart möglich.
 ## Festplattenstart und MBR-Reparatur
 
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
-war der MBR-Startcode vor **F6** leer. Ein leerer Startcode und
-die beiden projektspezifischen Testprogramme sind bekannt. Bei fremdem
-MBR-Code, auch nach einem echten Windows-Setup, bleibt der Einbau gesperrt.
-Die Erkennung eines Betriebssystems genügt dafür nicht.
+war der MBR-Startcode vor **F6** leer. Neben leerem Code und den beiden
+Testprogrammen erkennt **F6** jetzt den geprüften Windows-95-B-Startcode
+für das erste freigegebene Ziel der OSR2-Familie auf FAT32. Die CD prüft
+den festen Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
+unbekanntem Code oder fehlender bzw. ungültiger Kennzeichnung bleibt
+der Einbau auch nach einem erfolgreichen Prüfstart gesperrt.
 
 1. Vor dem Einbau eine separate Kopie der ausgeschalteten VM aufbewahren.
    Nur die freigegebene Zielplatte am ersten IDE-Anschluss belassen.
@@ -362,8 +370,13 @@ Sind die ersten Schritte vollständig gespeichert, zeigt die CD die noch
 fehlenden Schreibvorgänge zur erneuten Bestätigung an. Bei einer Sperre
 die Platte unverändert lassen. **F8** öffnet die unabhängige Diagnose.
 
-Hat ein bekannter Test-Startcode den RetroBoot-Code ersetzt, bietet **F6**
-nach Prüfung von L2 und System nur die Reparatur von LBA 0 an. Sie benötigt
+Nach einem Wechsel zurück zum gesicherten Windows-MBR muss dieser
+einschließlich der Uhrzeit exakt zur Sicherung in `RBSTART.BIN` auf L2
+passen. Auch bei einer anderen gültigen Uhrzeit bleibt die Reparatur
+gesperrt. In diesem Fall die Ursache über **F8** prüfen.
+
+Bei passendem Windows-MBR oder bekanntem Testcode bietet **F6** nach
+Prüfung von L2 und System nur die Reparatur von LBA 0 an. Sie benötigt
 wieder Platten-ID, **Enter** und **J**. Die Kopie auf L2 dient zum Vergleich.
 Sie ersetzt keine externe Sicherung. Ein beschädigter Datensatz oder eine
 geänderte Partitionstabelle sperrt die Reparatur.
@@ -418,6 +431,11 @@ starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely
 compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
 files. Keep the test pair separate from real data.
+
+**Before the first boot**, keep `RetroBoot-Original.mbr` separately.
+It contains all 512 bytes of the pristine test disk's LBA 0. Packaging
+checks it against both VDIs. It belongs to this initial disk layout.
+Restoring it after preparation would also restore the old partition table.
 
 The [VirtualBox walkthrough in ten screenshots](Installer-VirtualBox.md) puts
 Windows 95 OSR2 on P2 first. The example below puts DOS first. Both use the
@@ -698,9 +716,11 @@ attempt can use a separate copy of the pre-trial disk.
 ## HDD startup and MBR repair
 
 **Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
-blank MBR bootstrap before **F6**. Only a blank bootstrap and the two project
-test bootstraps are recognized. Unknown MBR code, including an unregistered
-Windows bootstrap, blocks installation even after a successful trial.
+blank MBR bootstrap before **F6**. Alongside blank code and two project
+test bootstraps, **F6** recognizes the measured Windows 95 B bootstrap
+for an approved first OSR2-family target on FAT32. The CD checks the fixed
+code, drive number and clock separately. Unknown code or a missing or
+invalid Windows stamp blocks installation even after a successful trial.
 
 1. Keep a separate copy of the powered-off VM. Leave only the approved
    target disk on the primary IDE master. Boot the CD and select **F6**.
@@ -723,8 +743,13 @@ language and select **F6**. An intact installation needs no writes.
 A completed prefix allows a fresh review of only the remaining writes.
 If blocked, preserve the disk. **F8** remains available for diagnosis.
 
-If a known test bootstrap replaced RetroBoot, **F6** checks L2 and the
-approved system again. The repair writes only LBA 0 after another disk ID,
+If the Windows MBR returns, it must match the saved sector in
+`RBSTART.BIN` on L2 exactly, including the clock. Even a different
+valid time blocks repair. Use **F8** for diagnosis in this case.
+
+For a matching Windows MBR or a recognized fixture replacement, **F6**
+checks L2 and the approved system again. The repair writes only LBA 0
+after another disk ID,
 **Enter** and **Y**. The saved MBR is a comparison record. Keep a separate
 external backup. A damaged record or changed partition table blocks repair.
 
@@ -760,7 +785,7 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, reviewing original OS bootstraps
+authorize a boot. Preparing further targets, reviewing further OS bootstraps
 and validating the original Setup sequences remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 

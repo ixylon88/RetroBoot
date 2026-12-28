@@ -46,7 +46,7 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
     if (error) { return error; }
 
     /* Reject boot code on the uninstalled reference even when both disks
-       contain the same bytes. Only F5 allows a replacement MBR bootstrap.
+       contain the same bytes. F5 and F6 pin a replacement for inspection.
        LBA 1 and the last sector must also be clear of GPT headers. */
     for (i = 0; i < RB_INSTALL_TABLES + 2; ++i) {
         const rb_u8 *expected = empty;
@@ -77,6 +77,9 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
     return devices(plan);
 }
 
+#ifndef RB_SETUP_HDD
+/* Only preparation scans empty installation targets. The F6 CD checks
+   occupied volumes and has a separate scan for unused L2 sectors. */
 const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, rb_setup_progress progress)
 {
     const rb_setup_target *s = &plan->targets[plan->order[step]];
@@ -120,3 +123,4 @@ const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress)
     if (!error) { error = rb_setup_scan(plan, 1); }
     return error ? error : rb_setup_check_tables(plan, 0);
 }
+#endif

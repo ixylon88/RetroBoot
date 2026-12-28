@@ -349,20 +349,47 @@ L2 release and live installation before switching LBA 0 and checks them
 again after the switch. Any error ends the attempt. Resume uses the same
 CD release and language with a fresh disk ID and explicit confirmation.
 
+### Recognition before the first write
+
+The kit captures LBA 0 in `RetroBoot-Original.mbr` before any VM writes
+and compares it with both guest disks. This file records the initial
+layout. The sector saved later in `RBSTART.BIN` records the approved
+installation, including its current partition visibility.
+
+F6 accepts blank code, the halted test stub and the project active-partition
+bootstrap. The additional [Windows 95 B case](InstallerWin95B.md) requires
+an approved first `win95osr2` entry on FAT32. The only enrolled fingerprint
+comes from German CD Setup. Matching uses the following zero-based offsets.
+
+| MBR bytes | Check |
+| --- | --- |
+| 0–219, 224–439 | SHA-256 over 440 bytes with 220–223 replaced by zero **only for this calculation**. Bytes at 218–219 must match the measured `00 00`. |
+| 220 | BIOS disk number `0x80` for the sole target. |
+| 221–223 | Packed BCD seconds, minutes, hours. Decimal limits 59, 59, 23. Both nibbles must be decimal. |
+| 440–511 | Exact match with the reviewed tail. The full disk checks still apply. |
+
+The [CD matcher](../core/installer_mbr95.c) contains the fixed digest.
+No Windows code is bundled. The trial, write checks, saved sector and
+comparison record retain the actual stamp. Any change after review
+invalidates the pending operation. The build rejects a RetroBoot MBR with
+six zero bytes at offsets 218–223 to prevent a Windows startup stamp there.
+
 ### Code-only repair
 
 With all L2 files and metadata intact, a matching MBR leads to read-only
-inspection. The enrolled test inputs are zero code, the halted test stub
-and the project active-partition test bootstrap. The repair also accepts a
-prefix of RetroBoot followed by the remaining saved, blank or active-test
-code, or a matching 436-byte RetroBoot prefix with a changed L2 pointer.
-The CD uses its own L2 address. It never follows the damaged pointer.
+inspection. An exact return of the saved bootstrap permits repair. For a
+saved Windows MBR, even a different valid time or blank code blocks this
+path. An interrupted switch can also leave a RetroBoot prefix followed by
+the exact saved suffix. The extra blank and active-test replacements remain
+limited to fixture backups. A matching 436-byte RetroBoot prefix with a
+changed L2 pointer permits repair using the CD's own L2 address. The CD
+never follows the damaged pointer.
 
 After another review, only LBA 0 may be written. The first 440 bytes come
 from the verified release and bytes 440 through 511 come from the rechecked
 live disk. No saved partition table is replayed. An unrecognized bootstrap,
 changed table, foreign disk, missing approval or inconsistent L2 stops the
-operation. Reviewing real Setup code and deploying a second system remain
+operation. Reviewing additional Setup variants and deploying a second system remain
 separate work under [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
 ## Manual check

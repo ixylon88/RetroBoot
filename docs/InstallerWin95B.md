@@ -9,12 +9,14 @@ first and only installation, with P2 as its own `C:` drive. The earlier
 after MS-DOS on a disk prepared with different tools.
 
 **Result.** Both Setup restarts through **F5**, the trial and approval
-passed. Windows also booted directly from the disk. **F6** blocked
-the separate installation of the RetroBoot menu.
+passed. At `4222208`, **F6** blocked installation without writes.
+The [follow-up](#f6-and-the-retroboot-menu) verified the Windows MBR,
+installed the loader and booted Windows from P2 through both language
+versions of the menu.
 
 ## Setup and evidence
 
-The tested revision was `4222208` on `historical`. QEMU 10.0.13 used TCG,
+The initial revision was `4222208` on `historical`. QEMU 10.0.13 used TCG,
 `pc-i440fx-8.2`, a 486, VGA, SeaBIOS 1.16.3 and an IDE disk configured
 with logical CHS 973/255/63. The wizard reported 972/255/63.
 The VM had no network adapter. Standalone wizard and CD checks used 16 MiB.
@@ -99,8 +101,8 @@ The two copies had the same P2 boot sector, both boot extensions, and the
 same contents and cluster chains for `IO.SYS`, `MSDOS.SYS` and
 `COMMAND.COM`. Only the MBR differed among the inputs to the trial code.
 Independent calculations produced two different codes. Approval therefore
-requires the code from the actual trial on the same disk. Two samples do
-not establish which other values Windows can produce or why they vary.
+requires the code from the actual trial on the same disk. The clock tests below
+isolate the variable bytes.
 
 ## Trial, approval and F6
 
@@ -125,7 +127,7 @@ kept ID `0x0000000000000001` and revision 1.
 
 The F6 diagnostic named LBA `0x00AFC3F9`. This is the sector reserved
 for the saved MBR. It contained 512 zero bytes, so
-[`known()`](../core/installer_hdd.c) checked the current MBR. The Windows
+the F6 implementation at `4222208` checked the current MBR. The Windows
 bootstrap matched none of the three allowed cases. No MBR repair or
 loader installation took place.
 
@@ -136,7 +138,7 @@ attached. The unchanged Windows MBR booted the installed system.
 Notepad opened the saved file with the expected text. **System
 Properties** reported `4.00.950 B` on the same installation where
 `VER` reported `4.00.1111`. This verifies the Windows startup path.
-The RetroBoot HDD menu remains unverified for this setup.
+The initial run did not exercise the RetroBoot HDD menu.
 
 ## Write trace and final disk differences
 
@@ -183,7 +185,63 @@ calculated records.
 | MBR bytes 0–439, first F5 | `9f0a9f7a9f9abd3fb5c62516a4531706e5ec01e39dde18eceb1d36f4e0f6f9c3` |
 | MBR bytes 0–439, repeat | `c0c02613feb12d026e773d408b4cac00c3f25c7aa648fc1de7945dd78c9d7874` |
 
-These digests describe this run. Other slots, FAT16, a second installation
-and deployment of the RetroBoot menu over the Windows MBR remain open
-under [#51](https://github.com/ixylon88/RetroBoot/issues/51) and
+## Controlled clock tests
+
+Four further copies of the approved disk started with the Windows MBR
+from CD Setup. Only the six bytes at offsets 218–223 varied in the input.
+QEMU used a fixed RTC base and `clock=vm`. The two six-zero cases each
+wrote LBA 0 once, on the third IDE write. The only changed MBR bytes were
+220–223. Both controls left LBA 0 untouched.
+
+| RTC base | Input bytes | Final bytes | MBR writes |
+| --- | --- | --- | ---: |
+| 14:16:05 | `00 00 00 00 00 00` | `00 00 80 07 16 14` | 1 |
+| 19:47:05 | `00 00 00 00 00 00` | `00 00 80 07 47 19` | 1 |
+| 14:16:05 | `7C B9 00 00 00 00` | `7C B9 00 00 00 00` | 0 |
+| 14:16:05 | `7C B9 00 01 31 D2` | `7C B9 00 01 31 D2` | 0 |
+
+The fixed code in both Setup restarts matches the first bootstrap digest
+above when only the drive and time bytes are zeroed. [F6 checks those four
+bytes separately](InstallationState.md#recognition-before-the-first-write).
+F5 still passes control directly to the partition boot sector.
+
+## F6 and the RetroBoot menu
+
+Fresh disposable copies started from the approved P2 installation (A7/B8).
+Each language CD saved the complete Windows MBR first on L2, then the
+comparison record. The last write switched LBA 0. Bytes 440–511 matched
+the live input. Both complete 8,000,000,000-byte results matched separately
+constructed expectations. The different write counts reflect the sizes of
+the localized loaders.
+
+| Step | Sector writes | Result |
+| --- | ---: | --- |
+| German / English F6 | 78 / 76 | Windows sector and proof at LBAs 11,518,969 and 11,518,970, loader, metadata, then LBA 0 |
+| Cold F6 check, both | 0 each | Intact |
+| Exact Windows MBR restored on a copy, both | 1 each | LBA 0 only, identical to the installed disk |
+| Interrupted switch after byte 119, English | 1 | Same result |
+| German and English menus, Enter, no CD or floppy | 2,109 each | Desktop, test file in Notepad, normal shutdown. All writes inside P2 |
+
+In each run 1,430 sectors differed by 450,139 bytes after shutdown. Both FATs matched
+and indicated a clean volume. The boot files, test file, MBR, L2 and all
+other bytes outside P2 were unchanged.
+
+| Complete sector or volume | SHA-256 |
+| --- | --- |
+| Initial kit MBR, before disk preparation | `9039f019d5b6d91a18a0027c162df4fccf5b1b9428f9be600fc6859cfbab30e8` |
+| Saved Windows MBR, stamp bytes `00 00 80 34 29 09` | `fed3488127a13ed6bf792c2cc7f8c0a0596a283c97d7747ab6f39c397465fa0c` |
+| Installed RetroBoot MBR, both languages | `acc22cd4bb7f31e45af7105f4812dd3c968597c730978e1e677a642a50a438a8` |
+| P2 after the German menu boot | `951ee716a138b9debc68859a0e1cfa339e64c07f173c2eff1740320e84f754f5` |
+| P2 after the English menu boot | `446f3a80afa12cec53a6734e6f7f938a47ec5b1d1a763682fada5a9aae08c149` |
+
+F6 rejected the wrong drive, a missing stamp, 60 seconds, invalid BCD,
+hour 24 and changes at offsets 0, 217, 219, 224 and 439 without writes.
+Midnight, 23:59:59 and a second valid sample reached confirmation, then
+the tests stopped before writing. A valid time substituted after review,
+in a returned Windows MBR or in the saved copy blocked the operation.
+Blank replacement code also failed with a saved Windows MBR.
+
+Evidence covers German Windows 95 B as the sole system on P2 FAT32 in QEMU.
+Other slots, FAT16, additional bootstraps and a second installation remain
+open under [#51](https://github.com/ixylon88/RetroBoot/issues/51) and
 [#54](https://github.com/ixylon88/RetroBoot/issues/54).
