@@ -92,6 +92,10 @@ approval and F6. With the CD removed, the RetroBoot menu started DOS
 on the first approved partition. This result covers the QEMU reference
 disk with an initially blank MBR bootstrap.
 
+[German Windows 3.11](docs/InstallerWin311.md) also ran on a copy of
+that P1 installation. The existing DOS menu entry remained in place.
+Both `WIN` and `WIN /S` reached Program Manager and returned to DOS.
+
 ## From the BIOS to the three-system menu
 
 ![RetroBoot starts the menu through the hidden L2 boot sector. Keys D, W and 8 boot MS-DOS 6.22, Windows 95 OSR2 and Windows 98 SE. Dotted arrows trace the P4 partition entries, including EBR 2's reference to the same L2 sector.](docs/BootOverview.svg)
