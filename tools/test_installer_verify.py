@@ -166,6 +166,40 @@ def consent(page, ui, code, older, staged=False):
     page('ret', 'APPROVE CONFIRM', ui['WZ_TRIAL_KEYS'], ui['WZ_TRIAL_ASK'])
 
 
+def check_osr2_file(case, raw, size, base, pending, older):
+    """Model the two equal-length OSR2 IO.SYS files without any guest bytes."""
+    ref = REFS[2]
+    length = 214836
+    cluster_bytes = 8 * SECTOR
+    # Keep the first cluster and skip MSDOS.SYS and COMMAND.COM in 6 and 7.
+    chain = [5, *range(8, 8 + (length - 1) // cluster_bytes)]
+    fat1, fat2 = ref.order[4:6]
+    fat = bytearray(base[fat1 * SECTOR])
+    for cluster, successor in zip(chain, chain[1:] + [0x0fffffff]):
+        struct.pack_into('<I', fat, 4 * cluster, successor)
+    root = bytearray(base[ref.root * SECTOR])
+    struct.pack_into('<I', root, 28, length)
+    files = {ref.root * SECTOR: bytes(root), fat1 * SECTOR: bytes(fat), fat2 * SECTOR: bytes(fat)}
+
+    write_fixture(raw, size, {**base, **files})
+    with case('OSR2 file trial') as (page, ui):
+        code = trial(page, ui)
+
+    # The first measured difference is in the sixth cluster. Only file
+    # data counts, including the last byte in a partially occupied sector.
+    for offset in (20982, length - 1, length):
+        write_fixture(raw, size, {**pending, **files})
+        index, within = divmod(offset, cluster_bytes)
+        change(raw, ref.root + (chain[index] - 2) * 8, within, b'!')
+        with case(f'OSR2 file offset {offset}') as (page, ui):
+            if offset == length:
+                consent(page, ui, code, older)
+            else:
+                page(None, 'TRIAL RETURN')
+                enter(page, code)
+                page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
+
+
 def campaign(exe, bios, work, shipped, wizard, freedos):
     restarts = builds('setup-restart', embedded=True)
     raw, expected, vdi = (work / name for name in ('trial.raw', 'expected.raw', 'trial.vdi'))
@@ -245,6 +279,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         cycle(2, 2, 'de', dos=True)
 
     size, older, base, pending, staged, ready = records(work, 2)
+    check_osr2_file(case, raw, size, base, pending, older)
     code = reference_code(base, 2)
     write_fixture(raw, size, pending)
     with case('no second trial') as (page, ui):

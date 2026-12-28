@@ -2,6 +2,11 @@
 
 [English](InstallerWin95B.md) · [Kompatibilität](InstallerCompatibility.md) · [Installation](Installer.md#festplattenstart-und-mbr-reparatur)
 
+Dieser Lauf verwendete die deutsche OSR2.1-CD ohne Installation des
+USB-Zusatzes. Der [Vergleich mit OSR2.0](InstallerWin95B20.de.md)
+beschreibt die frühere CD, beide Fassungen von `IO.SYS` und das
+optionale Update.
+
 **28. Dezember 2026.** Auf einer frischen Kopie der
 [8-GB-Referenzplatte](../profiles/rb-8g-chs255.json) war Windows 95 B
 das erste und einzige System. Es nutzte P2 als Laufwerk `C:`.

@@ -97,11 +97,12 @@ still reported `4.00.950`. The two editions shared the same FAT16
 MBR boot code. OSR1 completed Setup with QEMU `-icount shift=4,align=off,sleep=on`.
 Both CDs installed and repaired the loader. Both HDD menus started Windows.
 
-[German Windows 95 B on P2](docs/InstallerWin95B.md) completed two
-**F5** restarts, a trial and approval. Both CDs then verified the measured
-FAT32 bootstrap, drive number and clock and installed the loader on fresh
-copies. Both HDD menus booted Windows to the desktop without a CD.
-A matching CD can repair the switch if the exact saved Windows MBR returns.
+Both German Windows 95 B CDs, [OSR2.0](docs/InstallerWin95B20.md) and
+[OSR2.1](docs/InstallerWin95B.md), completed two **F5** restarts, a trial
+and approval on P2 FAT32 with **2**, **2**. The MBR code matched, but
+628 bytes differed in the two equal-length `IO.SYS` files. Exchanging
+only that file invalidated the trial code. Both RetroBoot CDs installed
+and repaired the loader. Both HDD menus reached the desktop without a CD.
 
 For the German Windows 98 CDs, both [first edition](docs/InstallerWin98FE.md)
 and [Second Edition](docs/InstallerWin98SE.md) proposed deleting files
