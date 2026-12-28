@@ -14,7 +14,17 @@ except ImportError:
     from ui_text import ROOT, c_literal
 
 # Released codes are permanent. They identify an OS, never a partition.
-PROFILE_IDS = ('dos622', 'win95osr2', 'win98se')
+V1_IDS = ('dos622', 'win95osr2', 'win98se')
+PROFILE_IDS = (*V1_IDS, 'win98fe')
+
+
+def builtin_ids(document):
+    # Version 1 already allocated keys 4..9 and codes 4..65535 to private
+    # profiles. Keep that entire namespace, including inactive definitions.
+    version = integer(document['format_version'], 'format_version', 1, 2)
+    return V1_IDS if version == 1 else PROFILE_IDS
+
+
 PROFILE_DIR = ROOT / 'profiles/os'
 DOS_SECTOR_LIMIT = 0x400000
 SETTINGS = ('title', 'allowed_fat', 'preferred_fat')
@@ -90,10 +100,10 @@ def load_profiles(directory=PROFILE_DIR):
 def resolve_profiles(document):
     """Apply a private document to fresh templates, with no inheritance chains."""
     fields(document, ('format_version',), ('overrides', 'profiles', 'menu'), 'catalog')
-    integer(document['format_version'], 'format_version', 1, 1)
-    bases = {p.id: p for p in load_profiles()}
+    ids = builtin_ids(document)
+    bases = {p.id: p for p in load_profiles() if p.id in ids}
     changes = document.get('overrides', {})
-    fields(changes, (), PROFILE_IDS, 'overrides')
+    fields(changes, (), ids, 'overrides')
     active, private = [], {}
     for key, base in bases.items():
         item = changes.get(key, {})
@@ -108,16 +118,18 @@ def resolve_profiles(document):
         key = text(item['id'], 'id')
         require(re.fullmatch('[a-z][a-z0-9_-]{0,13}', key), 'expected a short lowercase profile ID')
         require(key not in bases and key not in private, f'duplicate profile ID: {key}')
-        code = integer(item['code'], 'code', 4, 65535)
+        code = integer(item['code'], 'code', len(ids) + 1, 65535)
         require(code not in codes, f'duplicate profile code: {code}')
         codes.add(code)
-        require(item['base'] in PROFILE_IDS, f'{key}: expected a shipped base')
+        require(item['base'] in ids, f'{key}: expected a shipped base')
         private[key] = profile(item, key, code, bases[item['base']])
 
     menu = document.get('menu', list(private))
     require(isinstance(menu, list) and all(isinstance(k, str) and k in private for k in menu),
             'menu must list private profile IDs')
-    require(len(menu) == len(set(menu)) and len(menu) <= 6, 'menu accepts up to six distinct private IDs')
+    limit = 9 - len(ids)
+    require(len(menu) == len(set(menu)) and len(menu) <= limit,
+            f'menu accepts up to {limit} distinct private IDs')
     active.extend(private[k] for k in menu)
     for index in (None, 0, 1, 2):
         names = [p.title if index is None else p.label(index) for p in active]
@@ -164,10 +176,13 @@ def catalog_id(profiles):
 
 def render_profiles(profiles):
     """Emit constants only. Never interpolate private identifiers into C."""
-    builtins = ['RB_INSTALL_' + key.upper() for key in PROFILE_IDS]
-    symbols = builtins + [f'RB_INSTALL_LOCAL_{n}' for n in range(4, len(profiles) + 1)]
+    builtins = ['RB_INSTALL_' + key.upper() for key in V1_IDS]
+    symbols = ['RB_INSTALL_' + p.id.upper() if p.id == p.base else f'RB_INSTALL_LOCAL_{n}'
+               for n, p in enumerate(profiles, 1)]
     pairs = list(zip(symbols, profiles, strict=True))
     dos = ' || '.join(f'(os) == {s}' for s, p in pairs if p.base == 'dos622')
+    win98 = ' || '.join(f'(os) == {s}' for s, p in pairs
+                        if p.id == p.base and p.id in ('win98se', 'win98fe'))
     excluded = ' || '.join(f'((os) == {s} && (bits) != {p.allowed_fat[0]})'
                            for s, p in pairs if p.base != 'dos622' and len(p.allowed_fat) == 1)
     restriction = f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n' if excluded else ''
@@ -192,5 +207,6 @@ def render_profiles(profiles):
             f'#define RB_INSTALL_TITLES {row(p.title for p in profiles)}\n'
             f'{aliases}'
             f'#define RB_INSTALL_IS_DOS(os) ({dos})\n'
+            f'#define RB_INSTALL_IS_WIN98(os) ({win98})\n'
             f'{restriction}'
             '#endif\n')

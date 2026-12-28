@@ -377,9 +377,9 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
         page(None, 'SLOTS', ui['WZ_TITLE'], ui['READ_ONLY'], '0x52424931', ui['WZ_LIMIT'])
         page('ret', 'SLOTS', ui['WZ_EMPTY'])
         # The shipped disk has one FAT16 and two FAT32 targets. Exercise all
-        # nine pairs against independent UI expectations in both languages.
+        # twelve pairs against independent UI expectations in both languages.
         for slot in (1, 2, 3):
-            for system in (1, 2, 3):
+            for system in range(1, len(SYSTEMS) + 1):
                 if system == 1 and slot != 1:
                     page(str(slot), 'CHOOSE')
                     page('1', 'CHOOSE', ui['IP_DOS_FAT'])
@@ -400,10 +400,10 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
         review(page, ui, (3, 3), reverse(SHOW_P2) + SHOW_P3)
         review(page, ui, None, reverse(HIDE_SHARED))
         rows = page('r', 'VERIFIED', ui['WZ_DONE'], ui['WZ_BACKUP'])
-        for i, os_name in enumerate(SYSTEMS):
+        for i, os_name in enumerate(SYSTEMS[:3]):
             if rows[10 + i * 2].split() != [str(i + 1), f'P{i+1}', *os_name.split()]:
                 raise ValueError('Wrong verified sequence')
-        page('ret', 'SLOTS', *SYSTEMS)
+        page('ret', 'SLOTS', *SYSTEMS[:3])
 
     # Replace, remove and re-add a profile. Two copies of one release are allowed.
     with case('custom order', inventory() + scan((2, 3))) as page:
@@ -814,6 +814,23 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
         sample(source, (a, old), (b, seal(forged)))
         with case(name, target=source) as (page, ui):
             page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
+
+    # Switching editions preserves the slot's identity and revises only that
+    # installation, even when both entries initially use the same release.
+    sample(source)
+    save_ids('two SE copies', [(3, 3), (2, 3)], 2, [(1, 1), (2, 1)], 2)
+    split = [(3, 4), (2, 3)]
+    save_ids('P3 first edition', split, 3, [(1, 2), (2, 1)], 2)
+    with case('both Windows 98 editions', target=source) as (page, ui):
+        load(page, ui, split)
+
+    # A v1 private copy may have the new built-in's code, ID and display
+    # label. Its original stored name must still prevent a silent match.
+    last, entries = identities(2, [(3, 4)])
+    other = dict(entries[0], id=3, name='win98se/win98fe')
+    sample(source, (b, draft_record(**binding, profiles=[other], last_id=last, generation=2)))
+    with case('private code 4', target=source) as (page, ui):
+        page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
 
     # Legacy plan on disk, then a separate first edit of an uncommitted v2 draft.
     legacy_id = 0x0000000200010001

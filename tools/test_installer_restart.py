@@ -71,13 +71,13 @@ def volume_prompt(page, ui, serial):
         raise ValueError('Missing prepared or observed FAT16 volume serial')
 
 
-def review(page, ui, slot, first=True):
+def review(page, ui, slot, first=True, *, order=None):
     rows = page(None, 'RESTART CONFIRM', ui['WZ_RESTART_FIRST' if first else 'WZ_RESTART_NEXT'],
                 ui['WZ_RESTART_DIRECT'], ui['WZ_RESTART_CONFIRM'])
     if (rows[16].split() != ['L2', 'RBSTATE.B', f'0x{STATE_B:08X}', *(['4', '->', '6'] if first else ['6'])]
             or rows[10][40:].split() != [f'FAT{REFS[slot].bits}', 'VBR', f'0x{START[slot]:08X}']):
         raise ValueError('Incorrect restart target or write set')
-    for index, (primary, os_id) in enumerate(PLANS[slot]):
+    for index, (primary, os_id) in enumerate(order or PLANS[slot]):
         if rows[10 + 2 * index][:40].split() != [str(index + 1), f'P{primary}', *SYSTEMS[os_id - 1].split()]:
             raise ValueError('Incorrect installation order')
     for digit in f'{DISK_ID:08X}':
@@ -132,8 +132,11 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         with case(name, **options) as (page, ui):
             page(None, 'BLOCKED', ui['WZ_RESTART_HOLD'], ui[reason])
 
-    for slot in REFS:
-        size, base, state = target(work, slot)
+    # A release follows the selected edition, even on a different primary.
+    for slot, order in (*PLANS.items(), (3, [(3, 4)]), (2, [(2, 4)]), (3, [(3, 2)])):
+        size, base, state = target(work, slot, order)
+        release = order[0][1] in (3, 4)
+        label = f'P{slot} {SYSTEMS[order[0][1] - 1]}'
         # Ordinary data changes on shared L1 and L3 leave the installation
         # records intact. The full disk comparisons below include both markers.
         for table in (TABLES[1], TABLES[3]):
@@ -142,20 +145,20 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         write_fixture(expected, size, {**base, STATE_B * SECTOR: state})
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
-        with case(f'P{slot} cancel', 'de', vdi, cut=True) as (page, ui):
-            review(page, ui, slot)
+        with case(f'{label} cancel', 'de', vdi, cut=True) as (page, ui):
+            review(page, ui, slot, order=order)
             page('esc', 'END')
         check_cd_release(work, False)
         compare(vdi, raw)
-        with case(f'P{slot} first', 'de', vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
-            review(page, ui, slot)
+        with case(f'{label} first', 'de', vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
+            review(page, ui, slot, order=order)
             page('ret', 'RESTART BOOT')
-        check_cd_release(work, slot == 3)
+        check_cd_release(work, release)
         compare(vdi, expected)
-        with case(f'P{slot} repeat', 'en', vdi, guest=PASS) as (page, ui):
-            review(page, ui, slot, first=False)
+        with case(f'{label} repeat', 'en', vdi, guest=PASS) as (page, ui):
+            review(page, ui, slot, first=False, order=order)
             page('ret', 'RESTART BOOT')
-        check_cd_release(work, slot == 3)
+        check_cd_release(work, release)
         compare(vdi, expected)
         if slot == 1:
             # The measured number must never grant a restart on its own.

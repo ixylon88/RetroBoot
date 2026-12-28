@@ -179,7 +179,7 @@ static rb_u16 run(rb_u16 drive)
     rb_video_console();
     /* Windows 98 SE can stall in Grpconv if an emulated A: still
        references the boot CD after the original Setup CD is inserted. */
-    if (!drive && plan.targets[plan.order[0]].os == RB_INSTALL_WIN98SE
+    if (!drive && RB_INSTALL_IS_WIN98(plan.targets[plan.order[0]].os)
             && rb_release_cd_floppy()) {
         marker("RB INSTALLER CD FLOPPY RELEASED");
     }

@@ -6,11 +6,11 @@ import tempfile
 
 try:
     from .installer_layout import InstallerLayout, REFERENCE
-    from .installer_profiles import (PROFILE_IDS, ROOT, SLOTS, encoding, preview, read_profiles,
+    from .installer_profiles import (PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview, read_profiles,
                                      resolve_profiles)
 except ImportError:
     from installer_layout import InstallerLayout, REFERENCE
-    from installer_profiles import (PROFILE_IDS, ROOT, SLOTS, encoding, preview, read_profiles,
+    from installer_profiles import (PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview, read_profiles,
                                     resolve_profiles)
 
 
@@ -43,9 +43,11 @@ def modify(document, options):
             document['menu'].append(key)
         return
     if options.command == 'reset':
+        if key not in builtin_ids(document):
+            raise ValueError(f'No shipped profile in this catalog: {key}')
         document.get('overrides', {}).pop(key, None)
         return
-    if key in PROFILE_IDS:
+    if key in builtin_ids(document):
         item = document.setdefault('overrides', {}).setdefault(key, {})
     else:
         item = next((p for p in document.get('profiles', []) if p['id'] == key), None)
@@ -93,7 +95,7 @@ def main(argv=None):
     options = parser.parse_args(argv)
     try:
         if options.command == 'init':
-            profiles = save(options.file, {'format_version': 1}, create=True)
+            profiles = save(options.file, {'format_version': 2}, create=True)
         else:
             document, profiles = read_profiles(options.file)
             if options.command != 'show':

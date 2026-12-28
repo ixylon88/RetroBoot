@@ -11,6 +11,12 @@ addresses and sizes. The installation order is a separate list.
 | 1 | [MS-DOS 6.22](../profiles/os/dos622.json) | FAT16 | FAT16 | P1 |
 | 2 | [Windows 95 OSR2](../profiles/os/win95osr2.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
 | 3 | [Windows 98 SE](../profiles/os/win98se.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
+| 4 | [Windows 98 FE](../profiles/os/win98fe.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
+
+For Windows 98 first edition as the only target on P3, select **3** for
+the partition and **4** for the edition. **3**, **3** still selects
+Second Edition. Both choices use the same FAT checks. Their saved profile
+codes and names identify the selected edition throughout Setup.
 
 P1 uses FAT16. P2 and P3 use FAT32. DOS also requires type `0x06`
 (`0x16` while hidden) and fewer than 4,194,304 sectors of 512 bytes.
@@ -62,17 +68,33 @@ A private field can also be removed in JSON to restore its inherited value.
 
 ### File format
 
+The editor creates version 2 catalogs. Existing files keep their version
+when edited. The version applies only to the private catalog. Each shipped
+template still uses template format 1.
+
+| Catalog | Reserved keys and codes | Private codes | Maximum private menu entries |
+| --- | --- | --- | ---: |
+| 1 | 1–3, through Windows 98 SE | 4–65535 | 6 |
+| 2 | 1–4, including Windows 98 FE | 5–65535 | 5 |
+
+Version 1 keeps its existing keys even if a private copy uses code 4 or
+the ID `win98fe`. To add the built-in FE entry, start with a separate
+version 2 catalog. If the private IDs, codes and menu fit the new limits,
+they can be kept as written. Otherwise, retain the original catalog for
+the existing disk and try the new mapping on a fresh pair. The editor
+never renumbers saved entries.
+
 | JSON field | Meaning |
 | --- | --- |
-| `format_version` | Required integer 1 |
+| `format_version` | Required integer 1 or 2 |
 | `overrides` | Optional object keyed by a shipped ID. Only the settings below can change. |
 | `profiles` | Optional array of copies. Each requires `base`, `id`, `code` and `title`. |
-| `menu` | Optional ordered list of up to six distinct private IDs for this build. Defaults to all copies in file order. Keys 1–3 stay reserved. |
+| `menu` | Optional ordered list of distinct private IDs within the version's limit. Defaults to all copies in file order. |
 
 A private `base` is one shipped ID. A private `id` starts with a lowercase
 ASCII letter and has at most 14 characters including lowercase letters,
 digits, underscores and hyphens. The permanent `code` is a distinct integer
-from 4 through 65535. Codes and IDs remain reserved while any saved draft
+in the version's private range. Codes and IDs remain reserved while any saved draft
 refers to them. Extra definitions can stay in the document outside the
 selected `menu`. The BIOS wizard accepts one digit per choice, with 0 for
 clearing an assignment.
@@ -146,9 +168,11 @@ A future explicit upgrade or move would keep the ID and increment its
 revision once. A clone or replacement installation would receive a new
 identity. A matching extent or profile alone cannot establish continuity.
 
-The stored configuration name is the original supplied title for codes
-1–3 and `base/id` for private copies. A display rename, alias change or
-reordered menu preserves the stored bytes. Reusing a code for another ID
+The stored configuration name is the original supplied title for a built-in
+profile and `base/id` for private copies. Even a version 1 copy named
+`win98fe` with code 4 and the same display title has a distinct stored name.
+A display rename, alias change or reordered menu preserves the stored
+bytes. Reusing a code for another ID
 or base fails the full-sector comparison. A missing or newly incompatible
 entry blocks loading. Restoring the previous catalog and layout recovers
 the original mapping without rewriting the disk. Previously installed
@@ -172,10 +196,12 @@ introduce another version of a released HDD menu.
   `Win95 Büro` to `Win95 Büro 2` in `PROFILES.JSN` on a FAT12 floppy.
   The host read back exactly the two inserted bytes with all other CP437
   bytes and CRLF endings preserved. This was an editor test only.
-- The [QEMU installer campaign](../tools/test_installer.py) checks all nine
+- The [QEMU installer campaign](../tools/test_installer.py) checks all twelve
   OS/slot choices in both languages on the reference disk. It verifies
   saved IDs and revisions across reordering, editing, removal and reuse,
-  checks legacy plans and rejects inconsistent resealed copies. It saves three
+  checks legacy plans and rejects inconsistent resealed copies. Switching
+  P3 from SE to FE revises only P3. A saved version 1 private copy at code
+  4 must fail to load as the built-in FE profile. The test saves three
   OSR2 entries in German, compares the complete target with the expected
   disk and reloads the order after an English cold start.
 - [Alternate test disks](InstallerLayouts.md) preserve all three boundaries.
