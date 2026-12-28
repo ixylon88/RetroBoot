@@ -33,6 +33,7 @@
 | [Installationsassistent](Installer.md) | Bis zu drei Systeme einplanen, das erste Ziel vorbereiten und [die Übergabe an das Originalmedium vormerken](Installer.md#übergabe-an-das-originalmedium). |
 | [Installer compatibility](InstallerCompatibility.md) | OS test status, disk dependencies, custom profiles and five tracked work items |
 | [MS-DOS 6.22 mit dem Assistenten](InstallerDos622.de.md) | Installation von CD auf P1, Sektorvergleich, F5-Sperre und separater Festplattenstart |
+| [Windows 3.11 auf MS-DOS 6.22](InstallerWin311.de.md) | Versionsanzeigen, erweiterter 386-Modus, Standardmodus und Rückkehr zu DOS auf P1 |
 | [Alternate test disks](InstallerLayouts.md) | Bilingual VirtualBox instructions for the generated FAT layouts |
 | [Installer OS profiles](InstallerProfiles.md) | JSON templates, FAT compatibility, repeated installations and stable draft IDs |
 | [Rettungsstart von der Installations-CD](Installer.md#unabhängiger-rettungsstart) | **F8** startet die Diagnose auch ohne Festplatte oder mit beschädigtem MBR. |
