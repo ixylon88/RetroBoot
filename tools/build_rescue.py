@@ -332,6 +332,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         '-fo='+str(destination/'fat-copy-identity.obj'),'core/mbr_ata.c')
     run(nasm,'-Werror','-f','obj','-I','./','bios/floppy.asm','-o',destination/'floppy.obj')
     run(nasm,'-Werror','-f','obj','-I','./','bios/handoff.asm','-o',destination/'vbr-handoff.obj')
+    run(nasm,'-Werror','-f','obj','bios/end_cd.asm','-o',destination/'end-cd.obj')
     run(nasm,'-Werror','-f','obj','bios/install_media.asm','-o',destination/'media-devices.obj')
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_MEDIA_STATE_WRITE=1','bios/floppy.asm','-o',destination/'media-state-write.obj')
     run(nasm,'-Werror','-f','obj','-I','./','-DRB_MBR_RESCUE_WRITE=1','bios/floppy.asm','-o',destination/'mbr-rescue-write.obj')
@@ -448,7 +449,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
                 'installer-ide', 'media-devices', 'fat-copy-identity', 'installer-draft',
                 'installer-prepare', 'installer-draft-io', 'floppy')]
         if name == 'setup-restart':
-            extra = [destination / (n + '.obj') for n in ('restart-ui', 'installer-plan', 'installer-layout',
+            extra = [destination / (n + '.obj') for n in ('restart-ui', 'end-cd', 'installer-plan', 'installer-layout',
                 'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-check', 'installer-zero',
                 'installer-ide', 'media-devices', 'fat-copy-identity', 'restart-draft', 'restart-io',
                 'floppy', 'restart-fat16', 'restart-fat32', 'saved-volume', 'fingerprint', 'vbr-handoff')]
