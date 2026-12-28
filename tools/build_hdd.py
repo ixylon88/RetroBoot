@@ -133,6 +133,9 @@ def patch_mbr(sector, code, vbr_lba):
             or len(code) != 440 or code[432:436] != b"RBM1"
             or not 0 < vbr_lba <= 0xFFFFFFFF):
         raise ValueError("Invalid MBR template, parameter or code budget")
+    # A zero six-byte window lets Windows 95 mark the disk during startup.
+    if not any(code[0xDA:0xE0]):
+        raise ValueError("Empty Windows 95 disk stamp window in RetroBoot MBR")
     patched = bytearray(code)
     struct.pack_into("<I", patched, 436, vbr_lba)
     # Disk signature, reserved bytes, all four entries and 55AA survive exactly.

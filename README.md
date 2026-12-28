@@ -79,17 +79,17 @@ On a fresh CD boot the code checks the target against the earlier observation.
 Only explicit confirmation of a successful DOS prompt or Windows desktop
 can release the first profile. Other planned systems stay untouched.
 
-**F6** is a separate step on disposable fixtures. It saves the pre-install
-MBR on L2, adds the loader beside the four existing records and switches
-the MBR last. On the next HDD-only boot, **Enter** starts the first approved
-system. A matching CD can restore just the RetroBoot code if a known test
-bootstrap replaced it. Unrecognized code, including unregistered original
-OS bootstraps, blocks the operation.
+Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
+pristine guest disk's first sector. After approval, **F6** saves the full
+current MBR on L2, adds the loader beside the four existing records and
+switches the MBR last. Only bytes 0–439 can change. On the next HDD-only
+boot, **Enter** starts the first approved system. Unknown code blocks F6.
 
 [German Windows 95 B on P2](docs/InstallerWin95B.md) completed two
-Setup restarts through **F5**, a trial and approval. The Windows MBR
-booted the system directly. **F6** left this unrecognized bootstrap
-untouched on both language CDs.
+**F5** restarts, a trial and approval. Both CDs then verified the measured
+FAT32 bootstrap, drive number and clock and installed the loader on fresh
+copies. Both HDD menus booted Windows to the desktop without a CD.
+A matching CD can repair the switch if the exact saved Windows MBR returns.
 
 The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
 followed the installation from a custom German CD through verification,

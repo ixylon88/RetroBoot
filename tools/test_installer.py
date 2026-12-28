@@ -33,9 +33,28 @@ from test_t17 import boot as rescue_boot
 
 KIT, DISK, CD = 'RetroBoot-Installer.zip', 'RetroBoot-Setup.vdi', 'RetroBoot.iso'
 BACKUP = 'RetroBoot-Backup.vdi'
+ORIGINAL = 'RetroBoot-Original.mbr'
 STATE_A, STATE_B = 11518961, 11518965
 # Independent counts from the reference BPBs: reserved + two FATs + root.
 METADATA = {1: 1 + 2 * 193 + 32, 2: 32 + 2 * 3075 + 8, 3: 32 + 2 * 4079 + 8}
+
+
+def original_mbr(raw, members):
+    """Capture LBA 0 before Setup. Verify both packaged guest disks, not their VDI headers."""
+    with raw.open('rb') as source:
+        original = source.read(SECTOR)
+    if len(original) != SECTOR or original[510:] != b'\x55\xaa':
+        raise ValueError('Missing original MBR')
+    with tempfile.TemporaryDirectory(dir=raw.parent) as tmp:
+        for name in (DISK, BACKUP):
+            image = Path(tmp) / name
+            sector = image.with_suffix('.mbr')
+            image.write_bytes(members[name])
+            subprocess.run(['qemu-img', 'dd', '-f', 'vdi', '-O', 'raw', f'if={image}', f'of={sector}',
+                            f'bs={SECTOR}', 'count=1'], check=True)
+            if sector.read_bytes() != original:
+                raise ValueError(f'{name} differs from the original MBR')
+    return original
 
 
 def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT, *, user_profiles=None):
@@ -44,6 +63,7 @@ def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT, *, user_profiles=N
     write_fixture(raw, size, extents)
     subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, disk], check=True)
     members = enrolled_vdis(work, disk, size // SECTOR, (DISK, BACKUP), disk_layout.uuids, disk_layout.serials)
+    members[ORIGINAL] = original_mbr(raw, members)
     if disk_layout.suffix:
         members['README.md'] = (ROOT / 'docs/InstallerLayouts.md').read_bytes()
         members['layout.json'] = (json.dumps(disk_layout.plan(), indent=2) + '\n').encode('utf-8')

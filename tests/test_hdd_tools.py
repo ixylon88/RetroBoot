@@ -14,6 +14,7 @@ from tools.test_hdd import (check_bios_route, check_c_status, check_result,
 
 def samples():
     mbr = bytearray(440)
+    mbr[218:220] = b"\x7c\xb9"
     mbr[432:436] = b"RBM1"
     vbr = bytearray(512)
     struct.pack_into("<HBHBHHBHHHII", vbr, 11,
@@ -38,6 +39,15 @@ class DiskFormatTests(unittest.TestCase):
         updated = patch_mbr(original, samples()["mbr"], 11518668)
         self.assertEqual(updated[440:], original[440:])
         self.assertEqual(struct.unpack_from("<I", updated, 436)[0], 11518668)
+
+    def test_reject_windows_95_disk_stamp_window_in_own_mbr(self):
+        sector = bytes(510) + b"\x55\xaa"
+        code = bytearray(samples()["mbr"])
+        code[218:224] = bytes(6)
+        for offset in (217, 224):
+            code[offset] = 0xff
+        with self.assertRaisesRegex(ValueError, "disk stamp"):
+            patch_mbr(sector, code, 126)
 
     def test_reject_wrong_mbr_budget_or_signature(self):
         sector = bytes(510) + b"\x55\xaa"

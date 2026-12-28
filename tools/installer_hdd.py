@@ -108,6 +108,11 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     assemble('setup-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_HDD=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     compile_c('setup-hdd-ui', 'core/installer_hdd.c', *flags)
-    link('setup-hdd', ['setup-restart', 'runtime', 'setup-hdd-ui', *common,
+    # Keep the installed stage byte-identical. Only the F6 program drops
+    # the unused pre-Setup pair scan to make room for the bootstrap check.
+    compile_c('setup-hdd-check', 'core/installer_check.c', *flags)
+    common[common.index('restart-check')] = 'setup-hdd-check'
+    compile_c('setup-mbr95', 'core/installer_mbr95.c', *flags)
+    link('setup-hdd', ['setup-restart', 'runtime', 'setup-hdd-ui', 'setup-mbr95', *common,
                        'installer-ide', 'floppy', 'setup-writer'], seal_payload)
     return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin']

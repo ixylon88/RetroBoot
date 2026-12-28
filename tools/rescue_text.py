@@ -84,7 +84,7 @@ INSTALLER_WIDTHS = {
     'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 72,
     **{'WZ_HD_' + k: 72 for k in (
         'NEED', 'SCAN', 'FOREIGN', 'SOURCE', 'USED', 'BIND',
-        'INSTALL', 'RESUME', 'REPAIR', 'RANGE', 'TAIL', 'CONFIRM',
+        'INSTALL', 'RESUME', 'REPAIR', 'WINDOWS', 'RANGE', 'TAIL', 'CONFIRM',
         'KEYS', 'ASK', 'YES', 'SAVE', 'IO', 'OK',
         'DONE', 'NEXT', 'MENU', 'START', 'STOP',
     )},

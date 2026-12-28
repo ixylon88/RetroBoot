@@ -6,6 +6,9 @@ Systempartitionen. `layout.json` dokumentiert die geplante Aufteilung.
 Die CDs und beide Platten gehören zusammen. Jede Variante hat eigene
 VirtualBox-Kennungen. Die Kopie in diesem Paket ist eine zweite leere
 Testplatte und enthält keine Sicherung eines vorhandenen Rechners.
+`RetroBoot-Original.mbr` enthält den 512-Byte-Startsektor beider leeren
+Testplatten. Die Datei getrennt aufbewahren. Ein Zurückschreiben nach
+der Vorbereitung würde auch die alte Partitionstabelle einspielen.
 
 1. Eine leere BIOS-VM mit IDE-Controller verwenden. Nur die Testmedien
    dieses Pakets anschließen. Zielplatte `RetroBoot-Setup.vdi` an (0, 0),
@@ -30,6 +33,9 @@ and P3** in order. All three system partitions start empty. The bundled
 `layout.json` describes the planned geometry. Each kit has its own pair
 of VirtualBox identities and matching CDs. The backup VDI is a second
 blank test disk. It contains no backup of an existing machine.
+`RetroBoot-Original.mbr` holds the first 512 bytes common to both blank
+test disks. Keep the file separately. Restoring it after preparation
+would also restore the old partition table.
 
 1. Use a fresh BIOS VM with an IDE controller and only this kit's media.
    Attach `RetroBoot-Setup.vdi` at (0, 0), `RetroBoot-Backup.vdi` at (1, 0)
