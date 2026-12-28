@@ -96,6 +96,10 @@ disk with an initially blank MBR bootstrap.
 that P1 installation. The existing DOS menu entry remained in place.
 Both `WIN` and `WIN /S` reached Program Manager and returned to DOS.
 
+[Windows for Workgroups 3.11](docs/InstallerWfw311.md) passed a separate
+installation on the same DOS baseline. C: passed file readback with both
+16-bit and 32-bit file access. The 32-bit disk driver stayed unavailable.
+
 ## From the BIOS to the three-system menu
 
 ![RetroBoot starts the menu through the hidden L2 boot sector. Keys D, W and 8 boot MS-DOS 6.22, Windows 95 OSR2 and Windows 98 SE. Dotted arrows trace the P4 partition entries, including EBR 2's reference to the same L2 sector.](docs/BootOverview.svg)

@@ -44,7 +44,7 @@ open even when a related edition passed.
 | MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md#hdd-startup) in QEMU with a custom German CD. Setup, confirmed FAT16 serial, repeat F5, trial, approval, F6 and HDD-only DOS boot passed. P2/P3 open |
 | Windows 3.1 on DOS | DOS volume | DOS plus Windows installation step | Open |
 | Windows 3.11 on DOS | DOS volume | Existing DOS entry plus Windows installation step | [German Windows 3.11 on P1 FAT16](InstallerWin311.md) in QEMU. Express Setup, 386 enhanced mode, standard mode, text file readback and return to MS-DOS 6.22 passed. P2/P3 open |
-| Windows for Workgroups 3.11 | DOS volume | DOS plus Windows installation step | Open, including 32-bit disk access |
+| Windows for Workgroups 3.11 | DOS volume | Existing DOS entry plus Windows installation step | [German WfW 3.11 on P1 FAT16](InstallerWfw311.md) in QEMU. Express Setup, cold starts and file readback passed with 16-bit and 32-bit file access. 32-bit disk access unavailable on this IDE setup. FastDisk on compatible hardware, networking and P2/P3 open |
 | Windows 95 RTM | FAT16 below 2 GiB | Pending | Open |
 | Windows 95 OSR1 | FAT16 below 2 GiB | Pending | Open |
 | Windows 95 OSR2.0 | FAT16 or FAT32 | `win95osr2` family | Open for this exact revision |

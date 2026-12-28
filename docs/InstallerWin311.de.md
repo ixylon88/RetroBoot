@@ -98,7 +98,8 @@ Reparatur waren nicht erforderlich.
 [SHA-256-Werte der Volumes](InstallerWin311.md#sha-256-measurements)
 
 Der Test gilt für diese deutsche Windows-3.11-Ausgabe auf dem bestehenden
-Eintrag `dos622`. Windows 3.1, Windows for Workgroups 3.11, eine neue
+Eintrag `dos622`. Für [Windows für Workgroups 3.11](InstallerWfw311.de.md)
+liegt ein eigener Test auf derselben DOS-Basis vor. Windows 3.1, eine neue
 Installation mit einem benutzerdefinierten Profil, P2/P3, VirtualBox und
 echte Hardware bleiben eigenständige Tests unter
 [#54](https://github.com/ixylon88/RetroBoot/issues/54) und
