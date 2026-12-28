@@ -2,6 +2,10 @@
 
 [Deutsch](InstallerWin95B.de.md) · [Compatibility](InstallerCompatibility.md) · [Installer](Installer.md#hdd-startup-and-mbr-repair)
 
+This run used the German OSR2.1 CD without installing its USB supplement.
+The [OSR2.0 comparison](InstallerWin95B20.md) covers the earlier CD,
+both versions of `IO.SYS` and the optional update.
+
 **28 December 2026.** This run started with a fresh copy of the
 [8 GB reference disk](../profiles/rb-8g-chs255.json). Windows 95 B was the
 first and only installation, with P2 as its own `C:` drive. The earlier
