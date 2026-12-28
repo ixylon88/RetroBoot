@@ -373,17 +373,20 @@ installation, including its current partition visibility.
 F6 accepts blank code, the halted test stub and the project active-partition
 bootstrap. For a Windows bootstrap the **first approved target** must
 match both the built-in profile and the FAT width of the measurement.
-RTM uses CHS FAT16. The other entries below use FAT32.
+RTM and OSR1 use CHS FAT16. The other entries below use FAT32.
 
 | Profile | Measured German Setup | SHA-256 of the normalized 440 bytes |
 | --- | --- | --- |
 | `win95rtm` | [Windows 95 RTM, OEM](InstallerWin95RTM.md) | `36645aa7246f89fbb5e50c3785e67a0df5d051bd75c43bdecd4338e5a7161da6` |
+| `win95osr1` | [Windows 95 A, OSR1](InstallerWin95A.md) | `36645aa7246f89fbb5e50c3785e67a0df5d051bd75c43bdecd4338e5a7161da6` |
 | `win95osr2` | [Windows 95 B, OSR2.1](InstallerWin95B.md) | `6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2` |
 | `win98se` | [Windows 98 SE](InstallerWin98SE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 | `win98fe` | [Windows 98 first edition](InstallerWin98FE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 
-The German Windows 98 CDs wrote identical code. F6 cannot tell FE and SE
-apart from that sector. Their stored profile codes and names remain distinct.
+The German Windows 95 RTM and OSR1 CDs produced the same bootstrap.
+The two Windows 98 CDs also share one bootstrap. F6 cannot identify
+the edition within either pair from LBA 0. The stored profile code
+and name preserve the selection in the wizard.
 A Windows 95 B bootstrap on a Windows 98 target or the reverse blocks
 installation. Private copies have no Windows fingerprint entry. All checks
 use the following zero-based offsets.

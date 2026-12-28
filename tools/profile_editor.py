@@ -6,12 +6,12 @@ import tempfile
 
 try:
     from .installer_layout import InstallerLayout, REFERENCE
-    from .installer_profiles import (PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview, read_profiles,
-                                     resolve_profiles)
+    from .installer_profiles import (CATALOGS, PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview,
+                                     read_profiles, resolve_profiles)
 except ImportError:
     from installer_layout import InstallerLayout, REFERENCE
-    from installer_profiles import (PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview, read_profiles,
-                                    resolve_profiles)
+    from installer_profiles import (CATALOGS, PROFILE_IDS, ROOT, SLOTS, builtin_ids, encoding, preview,
+                                    read_profiles, resolve_profiles)
 
 
 def save(path, document, *, create=False):
@@ -95,7 +95,7 @@ def main(argv=None):
     options = parser.parse_args(argv)
     try:
         if options.command == 'init':
-            profiles = save(options.file, {'format_version': 3}, create=True)
+            profiles = save(options.file, {'format_version': len(CATALOGS)}, create=True)
         else:
             document, profiles = read_profiles(options.file)
             if options.command != 'show':
