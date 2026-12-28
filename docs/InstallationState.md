@@ -200,7 +200,7 @@ No boot permission survives a reset. B6 records a confirmed restart
 attempt, even if power is lost before the guest starts. It neither records
 success nor advances the next entry or enables a normal menu boot.
 
-For the built-in `win98se` profile, F5 also handles the CD boot drive
+For the built-in `win98se` and `win98fe` profiles, F5 handles the CD boot drive
 immediately before transfer, including a trial. The [BIOS call](../bios/end_cd.asm)
 follows [El Torito 1.0, section 6.2 and figure 9](https://www.quaxio.com/files/2018/bootable_cd_retro_game_tweet/el_torito.pdf#page=17).
 Only a boot from drive `0x00` requests status with INT 13h, AX = `0x4B01`.
@@ -210,8 +210,9 @@ release of that mapping. On success the debug log records
 `RB INSTALLER CD FLOPPY RELEASED`. The BIOS operation leaves the disc
 in place and makes no disk writes. An unsupported service, a different
 mapping or a failed release preserves the existing transfer path. There
-are no further boot-medium reads. The [P3 test](InstallerWin98SE.md)
-describes the effect during Windows Setup.
+are no further boot-medium reads. The [Second Edition test](InstallerWin98SE.md)
+compares both paths. The [first edition test](InstallerWin98FE.md)
+records the handoff for that separate profile.
 
 ### Changed DOS volume serial
 
@@ -377,9 +378,13 @@ use FAT32 and its built-in profile must match the measured code.
 | --- | --- | --- |
 | `win95osr2` | [Windows 95 B, OSR2.1](InstallerWin95B.md) | `6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2` |
 | `win98se` | [Windows 98 SE](InstallerWin98SE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
+| `win98fe` | [Windows 98 first edition](InstallerWin98FE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 
-A fingerprint registered for the other profile still blocks installation.
-Both cases use the following zero-based offsets.
+The German Windows 98 CDs wrote identical code. F6 cannot tell FE and SE
+apart from that sector. Their stored profile codes and names remain distinct.
+A Windows 95 B bootstrap on a Windows 98 target or the reverse blocks
+installation. Private copies have no Windows fingerprint entry. All checks
+use the following zero-based offsets.
 
 | MBR bytes | Check |
 | --- | --- |

@@ -50,7 +50,7 @@ open even when a related edition passed.
 | Windows 95 OSR2.0 | FAT16 or FAT32 | `win95osr2` family | Open for this exact revision |
 | Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 after DOS](T12.md#releasing-p2-after-ms-dos-622). [Wizard on P2 FAT32](InstallerWin95B.md) in QEMU. German Setup, two F5 restarts, trial, approval and Windows MBR boot passed. F6 on both CDs saved the stamped MBR, installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16, P1/P3 and the USB supplement remain open |
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md). FAT16 and duplicate installs open |
-| Windows 98 first edition | FAT16 or FAT32 | Pending | Open |
+| Windows 98 first edition | FAT16 or FAT32 | `win98fe` | [German OEM CD on P3 FAT32](InstallerWin98FE.md) in QEMU. Three F5 restarts, trial, approval, Windows MBR and both HDD menus passed. Both CDs repaired an exact Windows MBR replacement. [NDIS required adjusted QEMU timing](InstallerWin98FE.md#ndis-on-the-third-start) from the third F5 start. FAT16 and P1/P2 remain open |
 | Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16 and P1/P2 remain open |
 | Windows ME | FAT32 reference target | Pending | Open |
 
@@ -100,8 +100,10 @@ XP installation, conversion and startup remain untested.
    stored profile code and identity from names and menu positions. Existing
    drafts retain their original bytes. A new boot family still needs an
    implementation and its own qualification.
-3. **Supplied and custom profiles.** A separate optional JSON catalog
-   supplies overrides, private copies and installation aliases. The
+3. **Supplied and custom profiles.** An optional [JSON catalog](InstallerProfiles.md#file-format)
+   supplies overrides, private copies and installation aliases. Version 1
+   keeps key 4 available for private profiles. Version 2 adds Windows 98
+   first edition on key 4. Both keep Windows 98 SE on key 3. The
    [host editor](../tools/profile_editor.py) and the installer build share
    one validator. Profile selection remains a build-time operation.
 4. **Qualification.** Update the matrix with a link to each exact setup
