@@ -105,6 +105,17 @@ def with_freedos(work, base):
     return spans
 
 
+def check_cd_release(work, required):
+    """SeaBIOS reports the 1.44 MB emulation on both shipped CDs."""
+    lines = (work / 'debug.log').read_text(encoding='cp437').splitlines()
+    marker = 'RB INSTALLER CD FLOPPY RELEASED'
+    if lines.count(marker) != int(required):
+        raise ValueError('Unexpected CD emulation status at handoff')
+    if required and lines[lines.index(marker) + 1] not in (
+            'RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT'):
+        raise ValueError('CD emulation released outside the final handoff')
+
+
 def campaign(exe, bios, work, shipped, wizard, freedos):
     restarts = builds('setup-restart', embedded=True)
     raw, expected, vdi = (work / name for name in ('setup.raw', 'expected.raw', 'setup.vdi'))
@@ -134,14 +145,17 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         with case(f'P{slot} cancel', 'de', vdi, cut=True) as (page, ui):
             review(page, ui, slot)
             page('esc', 'END')
+        check_cd_release(work, False)
         compare(vdi, raw)
         with case(f'P{slot} first', 'de', vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
             review(page, ui, slot)
             page('ret', 'RESTART BOOT')
+        check_cd_release(work, slot == 3)
         compare(vdi, expected)
         with case(f'P{slot} repeat', 'en', vdi, guest=PASS) as (page, ui):
             review(page, ui, slot, first=False)
             page('ret', 'RESTART BOOT')
+        check_cd_release(work, slot == 3)
         compare(vdi, expected)
         if slot == 1:
             # The measured number must never grant a restart on its own.

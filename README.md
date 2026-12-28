@@ -91,6 +91,15 @@ FAT32 bootstrap, drive number and clock and installed the loader on fresh
 copies. Both HDD menus booted Windows to the desktop without a CD.
 A matching CD can repair the switch if the exact saved Windows MBR returns.
 
+For [German Windows 98 SE on P3](docs/InstallerWin98SE.md), the CD's
+direct Setup option proposed deleting files even on an empty FAT32
+volume. Starting with CD-ROM support instead allowed a check of the
+target before running `SETUP /IE` from the CD's `WIN98` directory.
+On the second F5 restart, releasing the CD's emulated floppy let
+Setup finish creating Start menu shortcuts. The third restart reached
+the desktop. The trial, approval and F6 repair checks passed.
+Both RetroBoot HDD menus then started Windows without removable media.
+
 The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
 followed the installation from a custom German CD through verification,
 approval and F6. With the CD removed, the RetroBoot menu started DOS

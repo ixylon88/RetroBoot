@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.installer_profiles import load_profiles, render_profiles
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # Only fixed-width integer types are needed on the host. Leave the 16-bit
@@ -20,7 +22,7 @@ PROBE = r"""
 typedef unsigned char rb_u8;
 typedef unsigned short rb_u16;
 typedef unsigned int rb_u32;
-#include "installer_mbr95.c"
+#include "installer_mbr.c"
 
 int main(int argc, char **argv)
 {
@@ -29,13 +31,28 @@ int main(int argc, char **argv)
     FILE *input;
     size_t count;
     int i;
+    if (argc == 9) {
+        for (i = 0; i < 8; ++i) {
+            if (sscanf(argv[i + 1], "%8x", &state[i]) != 1) { return 1; }
+        }
+        printf("%d%d%d%d%d%d\n",
+               profile_matches(state, RB_INSTALL_WIN95OSR2, 32),
+               profile_matches(state, RB_INSTALL_WIN98SE, 32),
+               profile_matches(state, RB_INSTALL_WIN95OSR2, 16),
+               profile_matches(state, RB_INSTALL_WIN98SE, 16),
+               profile_matches(state, RB_INSTALL_DOS622, 32),
+               profile_matches(state, RB_INSTALL_UNASSIGNED, 32));
+        return 0;
+    }
     /* Windows text-mode stdin can stop at 0x1A or translate CRLF. */
     if (argc != 2 || (input = fopen(argv[1], "rb")) == NULL) { return 1; }
     while ((count = fread(sector, 1, sizeof(sector), input)) != 0) {
         if (count != sizeof(sector)) { return 1; }
         digest(sector, state);
         for (i = 0; i < 8; ++i) { printf("%08x", state[i]); }
-        printf(" %d %d\n", stamp(sector), rb_mbr95_known(sector));
+        printf(" %d %d %d\n", stamp(sector),
+               rb_windows_mbr_known(sector, RB_INSTALL_WIN95OSR2, 32),
+               rb_windows_mbr_known(sector, RB_INSTALL_WIN98SE, 32));
     }
     return ferror(input) || fclose(input);
 }
@@ -50,9 +67,22 @@ class WindowsMbr(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         source = Path(tmp.name) / 'probe.c'
         source.write_text(PROBE, encoding='ascii')
+        (source.parent / 'installer_profiles.h').write_text(render_profiles(load_profiles()), encoding='ascii')
         cls.probe = source.with_suffix('.exe')
         subprocess.run(['cc', '-std=c89', '-pedantic', '-Wall', '-Werror', '-O2',
-                        '-I', ROOT / 'include', '-I', ROOT / 'core', source, '-o', cls.probe], check=True)
+                        '-I', source.parent, '-I', ROOT / 'include', '-I', ROOT / 'core',
+                        source, '-o', cls.probe], check=True)
+
+    def test_setup_fingerprints_are_bound_to_profile_and_fat32(self):
+        osr21 = '6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2'
+        win98se = 'aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb'
+        for digest, expected in ((osr21, b'100000'), (win98se, b'010000')):
+            words = [digest[i:i+8] for i in range(0, 64, 8)]
+            self.assertEqual(subprocess.check_output([self.probe, *words]).strip(), expected)
+            for i, word in enumerate(words):
+                changed = words.copy()
+                changed[i] = f'{int(word, 16) ^ 1:08x}'
+                self.assertEqual(subprocess.check_output([self.probe, *changed]).strip(), b'000000')
 
     def verify(self, cases):
         sectors = self.probe.with_suffix('.bin')
@@ -63,7 +93,7 @@ class WindowsMbr(unittest.TestCase):
         for (sector, valid), line in zip(cases, output, strict=True):
             normalized = sector[:220] + bytes(4) + sector[224:440]
             self.assertEqual(line.split(), [sha256(normalized).hexdigest().encode(),
-                                            b'1' if valid else b'0', b'0'], sector[218:224].hex())
+                                            b'1' if valid else b'0', b'0', b'0'], sector[218:224].hex())
 
     def test_only_drive_and_clock_are_normalized(self):
         sector = bytearray(bytes(range(256)) * 2)

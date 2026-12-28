@@ -322,7 +322,7 @@
   "WZ_HD_INSTALL": "Install HDD startup for the first system",
   "WZ_HD_RESUME": "Resume interrupted installation on L2",
   "WZ_HD_REPAIR": "Restore only the RetroBoot MBR boot code",
-  "WZ_HD_WINDOWS": "Windows 95 B bootstrap, drive number and clock verified.",
+  "WZ_HD_WINDOWS": "Windows bootstrap, drive number and clock verified for this profile.",
   "WZ_HD_RANGE": "Save the MBR on L2 and add the loader. Remaining sectors",
   "WZ_HD_TAIL": "LBA 0 last. Change only bytes 0 through 439. Keep bytes 440 through 511.",
   "WZ_HD_CONFIRM": "Enter the disk ID. Test drive with an external copy only.",

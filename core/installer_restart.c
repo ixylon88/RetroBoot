@@ -2,6 +2,8 @@
    partition or treat a request to restart as installation success. */
 #include "installer_first.h"
 
+extern rb_u16 __cdecl rb_release_cd_floppy(void);
+
 static int confirm_restart(int first, int changed)
 {
     rb_u16 key;
@@ -175,6 +177,12 @@ static rb_u16 run(rb_u16 drive)
         if (error) { return blocked(error); }
     }
     rb_video_console();
+    /* Windows 98 SE can stall in Grpconv if an emulated A: still
+       references the boot CD after the original Setup CD is inserted. */
+    if (!drive && plan.targets[plan.order[0]].os == RB_INSTALL_WIN98SE
+            && rb_release_cd_floppy()) {
+        marker("RB INSTALLER CD FLOPPY RELEASED");
+    }
     marker(action == 'V' ? "RB INSTALLER TRIAL BOOT" : "RB INSTALLER RESTART BOOT");
     rb_handoff(&boot);
     return 1;

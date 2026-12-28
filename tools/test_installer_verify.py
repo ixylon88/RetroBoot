@@ -21,7 +21,8 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
 from test_installer_prepare import history
-from test_installer_restart import PASS, PLANS, REFS, change, review, target, volume_prompt, with_freedos
+from test_installer_restart import (PASS, PLANS, REFS, change, check_cd_release, review, target,
+                                    volume_prompt, with_freedos)
 
 CONFIG = (11518953, 11518957)
 
@@ -213,6 +214,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             if code != reference_code(base, slot, dos):
                 raise ValueError(f'Unexpected trial code {code}, expected {reference_code(base, slot, dos)}')
             page('ret', 'TRIAL BOOT')
+        check_cd_release(work, slot == 3)
         write_fixture(expected, size, pending)
         compare(vdi, expected)
         if slot == 1:
