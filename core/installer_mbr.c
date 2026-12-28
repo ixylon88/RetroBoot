@@ -83,7 +83,11 @@ static void digest(const rb_u8 *sector, rb_u32 *state)
 
 static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
 {
-    /* German CD Setup. Both digests cover the zero word at 0xDA. */
+    /* German CD Setup. All digests cover the zero word at 0xDA. */
+    static const rb_u32 rtm[8] = {
+        0x36645aa7UL, 0x246f89fbUL, 0xb5e50c37UL, 0x85e67a0dUL,
+        0xf5d051bdUL, 0x75c43bdeUL, 0xcd4338e5UL, 0xa7161da6UL
+    };
     static const rb_u32 osr21[8] = {
         0x6607f7b5UL, 0x0753db32UL, 0x939576cdUL, 0x1f1e232aUL,
         0x0809f822UL, 0x28c95ac7UL, 0x89101ea2UL, 0x3944a6d2UL
@@ -95,9 +99,9 @@ static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
     };
     const rb_u32 *known;
     rb_u16 i;
-    if (bits != 32) { return 0; }
-    if (os == RB_INSTALL_WIN95OSR2) { known = osr21; }
-    else if (RB_INSTALL_IS_WIN98(os)) { known = win98; }
+    if (bits == 16 && RB_INSTALL_IS_WIN95RTM(os)) { known = rtm; }
+    else if (bits == 32 && os == RB_INSTALL_WIN95OSR2) { known = osr21; }
+    else if (bits == 32 && RB_INSTALL_IS_WIN98(os)) { known = win98; }
     else { return 0; }
     for (i = 0; i < 8; ++i) {
         if (state[i] != known[i]) { return 0; }

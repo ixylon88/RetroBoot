@@ -122,8 +122,8 @@ static const char *observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot, int i
         return s->fat.bits == 16 ? RB_RS_IP_ONLY_FAT32 : RB_RS_IP_ONLY_FAT16;
     }
 #endif
-    if (RB_INSTALL_IS_DOS(os) && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
-        return RB_RS_IP_DOS_FAT;
+    if (RB_INSTALL_NEEDS_CHS16(os) && RB_INSTALL_DOS_UNSUPPORTED(target->type, target->sectors)) {
+        return RB_INSTALL_CHS_ERROR;
     }
     s->start = target->start;
     s->end = s->start + target->sectors - 1;

@@ -95,7 +95,7 @@ def main(argv=None):
     options = parser.parse_args(argv)
     try:
         if options.command == 'init':
-            profiles = save(options.file, {'format_version': 2}, create=True)
+            profiles = save(options.file, {'format_version': 3}, create=True)
         else:
             document, profiles = read_profiles(options.file)
             if options.command != 'show':

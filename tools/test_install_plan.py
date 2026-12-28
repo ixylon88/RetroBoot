@@ -20,7 +20,7 @@ from test_fat_format_plan import GEOMETRY, LANGUAGES, builds, fixture_extents
 KIT = 'RetroBoot-Installationsplanung.zip'
 DISK = 'Installationsziel.vdi'
 FLOPPY = 'install-plan.img'
-SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE', 'Windows 98 FE')
+SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE', 'Windows 98 FE', 'Windows 95 RTM')
 
 # Golden layout/byte changes for the supplied reference, independent of the C planner.
 TABLES = [0, 10474380, 11518605, 11647125]
@@ -113,7 +113,9 @@ def campaign(qemu, bios, work, shipped, raw, sectors, binary, lang):
     case('exit', 'esc', None)
     case('back', 2, 'esc')
     case('dos-p1', 1, 1, rows=HIDE_SHARED)
-    case('dos-p2', 1, 2, refusal=blocked('IP_DOS_FAT'), reads=TABLES)
+    case('dos-p2', 1, 2, refusal=blocked('IP_CHS_FAT'), reads=TABLES)
+    case('rtm-p1', 5, 1, rows=HIDE_SHARED)
+    case('rtm-p2', 5, 2, refusal=blocked('IP_CHS_FAT'), reads=TABLES)
     case('windows95-p1', 2, 1, rows=HIDE_SHARED)
     case('windows95-p2', 2, 2, rows=HIDE_P1 + SHOW_P2 + HIDE_SHARED)
     case('windows98-p2', 3, 2, rows=HIDE_P1 + SHOW_P2 + HIDE_SHARED)

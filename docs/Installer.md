@@ -70,6 +70,10 @@ Sektors im geprüften Bereich.*
 Für Windows 98 Erstausgabe als einziges System auf P3 genügt **3**, **4**
 auf der leeren Testplatte. **3**, **3** wählt weiterhin die Second Edition.
 
+Für Windows 95 RTM auf einer frischen Testplatte wählt **1**, **5** zuerst
+P1 und dann die Erstausgabe von Windows 95. P2 und P3 sind auf dieser
+Platte mit FAT32 geplant und für diese Ausgabe gesperrt.
+
 Auch **2**, **3** und danach **3**, **2** sind möglich. Eine erneute
 Zuweisung ändert das System am bisherigen Platz im Ablauf. **0** entfernt
 die Zuordnung im Auswahlfenster. Eine spätere Neuzuweisung kommt ans Ende.
@@ -244,6 +248,12 @@ und Setup noch nicht fortsetzen. Hier endet die reine Übergabeprüfung.
 Der [separate Test mit MS-DOS 6.22 auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
 beschreibt die anschließende Installation auf einer Testkopie.
 
+**Deutsche Windows-95-RTM-OEM-CD auf P1.** Die geprüfte CD benötigt
+eine separate Startdiskette mit CD-Treiber. Im [Test auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin95RTM.de.md)
+meldete `VER` vor dem Setup `4.00.950`. Die leere FAT16-Partition
+behielt ihre Seriennummer. Eine abweichende Nummer sperrt **F5** bei RTM.
+Die Übernahme einer neuen Nummer gilt nur für das DOS-Profil.
+
 **Deutsche Windows-98-CD auf P3 (FE und SE).** Im ersten Menü **Von CD-ROM
 starten**, im zweiten **Computer mit CD-ROM-Unterstützung starten**
 wählen. Im Test führte **2 → 2** zur Eingabeaufforderung. Der direkte
@@ -372,11 +382,12 @@ Stands vor dem Prüfstart möglich.
 
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
 war der MBR-Startcode vor **F6** leer. Neben leerem Code und den beiden
-Testprogrammen erkennt **F6** den geprüften Startcode von Windows 95 B
-sowie Windows 98 FE und SE. Die beiden deutschen Windows-98-Ausgaben
+Testprogrammen erkennt **F6** den geprüften Startcode von Windows 95 RTM
+auf FAT16 sowie Windows 95 B und Windows 98 FE und SE auf FAT32.
+Die beiden deutschen Windows-98-Ausgaben
 schrieben denselben Startcode. Die Auswahl im Assistenten legt das
-Profil fest. Das erste freigegebene Ziel muss FAT32 verwenden.
-Der Startcode muss zum gewählten Profil passen. Die CD prüft den festen
+Profil fest. Startcode und FAT-Typ müssen zum eingebauten Profil
+des ersten freigegebenen Ziels passen. Die CD prüft den festen
 Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
 unbekanntem Code oder fehlender bzw. ungültiger Kennzeichnung bleibt
 der Einbau auch nach einem erfolgreichen Prüfstart gesperrt.
@@ -487,8 +498,10 @@ same partitions for each system.
 
 2. Press **Enter** at the CD menu. Choose a primary with **1**–**3**,
    then choose **1** for MS-DOS 6.22,
-   **2** for Windows 95 OSR2, **3** for Windows 98 SE or **4** for
-   Windows 98 first edition. To start with FE alone on P3, select
+   **2** for Windows 95 OSR2, **3** for Windows 98 SE, **4** for
+   Windows 98 first edition or **5** for Windows 95 RTM. **1, 5**
+   assigns RTM to P1, the only FAT16 primary on this disk.
+   To start with FE alone on P3, select
    **3, 4** on a fresh disk. The
    [German screenshot](images/RetroBoot-Setup.png) shows the result of
    **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
@@ -662,6 +675,12 @@ partitioning and formatting. This completes the handoff check.
 The [separate MS-DOS 6.22 test on P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md)
 documents the subsequent installation on a disposable copy.
 
+**German Windows 95 RTM OEM CD on P1.** The tested CD required a
+separate startup floppy with CD support. In the [P1 test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin95RTM.md)
+`VER` reported `4.00.950` before Setup. The empty FAT16 volume
+retained its serial. A changed serial blocks **F5** for RTM.
+Adoption of a new serial applies only to the DOS profile.
+
 **German Windows 98 CDs on P3 (FE and SE).** Select CD boot in the first menu
 and computer startup with CD-ROM support in the second. In the test,
 **2 → 2** reached the command prompt. The direct Setup option reported
@@ -776,11 +795,12 @@ attempt can use a separate copy of the pre-trial disk.
 
 **Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
 blank MBR bootstrap before **F6**. Alongside blank code and two project
-test bootstraps, **F6** recognizes the measured Windows 95 B and
-Windows 98 FE and SE bootstraps. Both German Windows 98 editions wrote
+test bootstraps, **F6** recognizes the measured Windows 95 RTM bootstrap
+on FAT16 and the Windows 95 B and Windows 98 FE and SE bootstraps on
+FAT32. Both German Windows 98 editions wrote
 the same bootstrap. The wizard selection determines the edition in the
-plan. The first approved target must use FAT32 and
-its profile must match the bootstrap. The CD checks the fixed code, drive
+plan. The bootstrap and FAT type must match the first approved target's
+built-in profile. The CD checks the fixed code, drive
 number and clock separately. Unknown code or a missing or invalid Windows
 stamp blocks installation even after a successful trial.
 

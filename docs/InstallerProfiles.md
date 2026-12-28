@@ -12,13 +12,18 @@ addresses and sizes. The installation order is a separate list.
 | 2 | [Windows 95 OSR2](../profiles/os/win95osr2.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
 | 3 | [Windows 98 SE](../profiles/os/win98se.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
 | 4 | [Windows 98 FE](../profiles/os/win98fe.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
+| 5 | [Windows 95 RTM](../profiles/os/win95rtm.json) | FAT16 | FAT16 | P1 |
+
+For Windows 95 RTM on an empty reference disk, **1**, **5** assigns P1.
+The FAT16 layout checks match those for MS-DOS 6.22. The DOS exception
+for an explicitly confirmed volume serial change remains specific to DOS.
 
 For Windows 98 first edition as the only target on P3, select **3** for
 the partition and **4** for the edition. **3**, **3** still selects
 Second Edition. Both choices use the same FAT checks. Their saved profile
 codes and names identify the selected edition throughout Setup.
 
-P1 uses FAT16. P2 and P3 use FAT32. DOS also requires type `0x06`
+P1 uses FAT16. P2 and P3 use FAT32. DOS and Windows 95 RTM require type `0x06`
 (`0x16` while hidden) and fewer than 4,194,304 sectors of 512 bytes.
 Every target still needs a valid geometry, an approved layout and the
 existing occupancy checks. The FAT preference never changes the disk.
@@ -68,7 +73,7 @@ A private field can also be removed in JSON to restore its inherited value.
 
 ### File format
 
-The editor creates version 2 catalogs. Existing files keep their version
+The editor creates version 3 catalogs. Existing files keep their version
 when edited. The version applies only to the private catalog. Each shipped
 template still uses template format 1.
 
@@ -76,17 +81,19 @@ template still uses template format 1.
 | --- | --- | --- | ---: |
 | 1 | 1–3, through Windows 98 SE | 4–65535 | 6 |
 | 2 | 1–4, including Windows 98 FE | 5–65535 | 5 |
+| 3 | 1–5, including Windows 95 RTM | 6–65535 | 4 |
 
 Version 1 keeps its existing keys even if a private copy uses code 4 or
-the ID `win98fe`. To add the built-in FE entry, start with a separate
-version 2 catalog. If the private IDs, codes and menu fit the new limits,
+the ID `win98fe`. Version 2 likewise keeps private code 5 and the
+private ID `win95rtm` available. To use the built-in RTM profile, start
+with a separate version 3 catalog. If the private IDs, codes and menu fit the new limits,
 they can be kept as written. Otherwise, retain the original catalog for
 the existing disk and try the new mapping on a fresh pair. The editor
 never renumbers saved entries.
 
 | JSON field | Meaning |
 | --- | --- |
-| `format_version` | Required integer 1 or 2 |
+| `format_version` | Required integer 1, 2 or 3 |
 | `overrides` | Optional object keyed by a shipped ID. Only the settings below can change. |
 | `profiles` | Optional array of copies. Each requires `base`, `id`, `code` and `title`. |
 | `menu` | Optional ordered list of distinct private IDs within the version's limit. Defaults to all copies in file order. |
@@ -196,7 +203,7 @@ introduce another version of a released HDD menu.
   `Win95 Büro` to `Win95 Büro 2` in `PROFILES.JSN` on a FAT12 floppy.
   The host read back exactly the two inserted bytes with all other CP437
   bytes and CRLF endings preserved. This was an editor test only.
-- The [QEMU installer campaign](../tools/test_installer.py) checks all twelve
+- The [QEMU installer campaign](../tools/test_installer.py) checks all fifteen
   OS/slot choices in both languages on the reference disk. It verifies
   saved IDs and revisions across reordering, editing, removal and reuse,
   checks legacy plans and rejects inconsistent resealed copies. Switching

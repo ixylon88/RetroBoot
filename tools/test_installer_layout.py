@@ -143,7 +143,7 @@ def campaign(options, disk, binaries):
                         raise ValueError('Wrong FAT on the inventory page')
                     if os == 2:
                         page(str(i), 'CHOOSE')
-                        page('1', 'CHOOSE', load_catalog('de')['IP_DOS_FAT'])
+                        page('1', 'CHOOSE', load_catalog('de')['IP_CHS_FAT'])
                         page('esc', 'SLOTS')
                     assign(page, i, os)
                 for i, os in order:

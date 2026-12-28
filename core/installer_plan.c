@@ -128,8 +128,8 @@ const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os)
             return target->fat.bits == 16 ? RB_RS_IP_ONLY_FAT32 : RB_RS_IP_ONLY_FAT16;
         }
 #endif
-        if (RB_INSTALL_IS_DOS(os) && RB_INSTALL_DOS_UNSUPPORTED(plan->base.tables[0][450 + index * 16],
-                target->end - target->start + 1)) { return RB_RS_IP_DOS_FAT; }
+        if (RB_INSTALL_NEEDS_CHS16(os) && RB_INSTALL_DOS_UNSUPPORTED(plan->base.tables[0][450 + index * 16],
+                target->end - target->start + 1)) { return RB_INSTALL_CHS_ERROR; }
         if (target->os == RB_INSTALL_UNASSIGNED) { plan->order[plan->count++] = index; }
     }
     target->os = os;

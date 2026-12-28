@@ -85,6 +85,12 @@ current MBR on L2, adds the loader beside the four existing records and
 switches the MBR last. Only bytes 0–439 can change. On the next HDD-only
 boot, **Enter** starts the first approved system. Unknown code blocks F6.
 
+[German Windows 95 RTM on P1](docs/InstallerWin95RTM.md) used a startup
+floppy with CD support. The installer selects P1 with **1**, then RTM
+with **5**. The first restart stalled with the default QEMU clock,
+including on a direct Windows MBR boot. Instruction counting allowed
+Setup to finish. Both HDD menus booted RTM from CHS FAT16.
+
 [German Windows 95 B on P2](docs/InstallerWin95B.md) completed two
 **F5** restarts, a trial and approval. Both CDs then verified the measured
 FAT32 bootstrap, drive number and clock and installed the loader on fresh
