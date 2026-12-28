@@ -48,7 +48,7 @@ open even when a related edition passed.
 | Windows 95 RTM | FAT16 below 2 GiB | Pending | Open |
 | Windows 95 OSR1 | FAT16 below 2 GiB | Pending | Open |
 | Windows 95 OSR2.0 | FAT16 or FAT32 | `win95osr2` family | Open for this exact revision |
-| Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md#windows-98-se-after-windows-95-b). FAT16 open |
+| Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 after DOS](T12.md#releasing-p2-after-ms-dos-622). [Wizard on P2 FAT32](InstallerWin95B.md) in QEMU. German Setup, two F5 restarts, trial, approval and Windows MBR boot passed. F6 blocked the unrecognized bootstrap without writes. FAT16, P1/P3 and the USB supplement remain open |
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md). FAT16 and duplicate installs open |
 | Windows 98 first edition | FAT16 or FAT32 | Pending | Open |
 | Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 FAT32](T12.md). FAT16 open |

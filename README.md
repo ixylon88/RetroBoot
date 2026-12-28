@@ -86,6 +86,11 @@ system. A matching CD can restore just the RetroBoot code if a known test
 bootstrap replaced it. Unrecognized code, including unregistered original
 OS bootstraps, blocks the operation.
 
+[German Windows 95 B on P2](docs/InstallerWin95B.md) completed two
+Setup restarts through **F5**, a trial and approval. The Windows MBR
+booted the system directly. **F6** left this unrecognized bootstrap
+untouched on both language CDs.
+
 The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
 followed the installation from a custom German CD through verification,
 approval and F6. With the CD removed, the RetroBoot menu started DOS
