@@ -138,7 +138,7 @@ void __cdecl rb_menu_run(void)
 #else
 #include "rescue_file.h"
 #include "setup_release.h"
-#include "installer_mbr95.h"
+#include "installer_mbr.h"
 
 static int windows;
 
@@ -283,7 +283,7 @@ static const char *deploy(rb_u16 *drive)
     windows = !fixture_code(saved);
     if (windows) {
         const rb_setup_target *t = &plan.targets[plan.order[0]];
-        if (t->os != RB_INSTALL_WIN95OSR2 || t->fat.bits != 32 || !rb_mbr95_known(saved)) {
+        if (!rb_windows_mbr_known(saved, t->os, t->fat.bits)) {
             return RB_RS_WZ_HD_FOREIGN;
         }
     }

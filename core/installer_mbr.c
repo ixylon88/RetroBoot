@@ -1,7 +1,8 @@
-/* Identify the measured Windows 95 B bootstrap without distributing it.
+/* Identify the measured Windows bootstraps without distributing them.
    The disk number and BCD clock must pass their own check. Normalization
    is local to this comparison, never to the saved sector or trial proof. */
-#include "installer_mbr95.h"
+#include "installer_mbr.h"
+#include "installer_profiles.h"
 
 static int bcd(rb_u8 value, rb_u8 maximum)
 {
@@ -80,19 +81,33 @@ static void digest(const rb_u8 *sector, rb_u32 *state)
     }
 }
 
-int rb_mbr95_known(const rb_u8 *sector)
+static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
 {
-    /* German 95 B, OSR2.1, after CD Setup. Includes the zero word at 0xDA. */
-    static const rb_u32 known[8] = {
+    /* German CD Setup. Both digests cover the zero word at 0xDA. */
+    static const rb_u32 osr21[8] = {
         0x6607f7b5UL, 0x0753db32UL, 0x939576cdUL, 0x1f1e232aUL,
         0x0809f822UL, 0x28c95ac7UL, 0x89101ea2UL, 0x3944a6d2UL
     };
-    rb_u32 state[8];
+    static const rb_u32 win98se[8] = {
+        0xaff6f9e7UL, 0x5c395450UL, 0x69d994c2UL, 0xcee1c7d1UL,
+        0x0f5da18aUL, 0xf8080b2eUL, 0x95b3d521UL, 0x6dad15ebUL
+    };
+    const rb_u32 *known;
     rb_u16 i;
-    if (!stamp(sector)) { return 0; }
-    digest(sector, state);
+    if (bits != 32) { return 0; }
+    if (os == RB_INSTALL_WIN95OSR2) { known = osr21; }
+    else if (os == RB_INSTALL_WIN98SE) { known = win98se; }
+    else { return 0; }
     for (i = 0; i < 8; ++i) {
         if (state[i] != known[i]) { return 0; }
     }
     return 1;
+}
+
+int rb_windows_mbr_known(const rb_u8 *sector, rb_u16 os, rb_u16 bits)
+{
+    rb_u32 state[8];
+    if (!stamp(sector)) { return 0; }
+    digest(sector, state);
+    return profile_matches(state, os, bits);
 }

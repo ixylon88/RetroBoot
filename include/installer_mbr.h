@@ -1,0 +1,9 @@
+#ifndef RB_INSTALLER_MBR_H
+#define RB_INSTALLER_MBR_H
+
+#include "abi.h"
+
+/* CD F6 only. Bytes 440..511 are checked separately against the plan. */
+int rb_windows_mbr_known(const rb_u8 *sector, rb_u16 os, rb_u16 bits);
+
+#endif
