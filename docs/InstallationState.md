@@ -372,10 +372,12 @@ installation, including its current partition visibility.
 
 F6 accepts blank code, the halted test stub and the project active-partition
 bootstrap. For a Windows bootstrap the **first approved target** must
-use FAT32 and its built-in profile must match the measured code.
+match both the built-in profile and the FAT width of the measurement.
+RTM uses CHS FAT16. The other entries below use FAT32.
 
 | Profile | Measured German Setup | SHA-256 of the normalized 440 bytes |
 | --- | --- | --- |
+| `win95rtm` | [Windows 95 RTM, OEM](InstallerWin95RTM.md) | `36645aa7246f89fbb5e50c3785e67a0df5d051bd75c43bdecd4338e5a7161da6` |
 | `win95osr2` | [Windows 95 B, OSR2.1](InstallerWin95B.md) | `6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2` |
 | `win98se` | [Windows 98 SE](InstallerWin98SE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 | `win98fe` | [Windows 98 first edition](InstallerWin98FE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
@@ -393,7 +395,7 @@ use the following zero-based offsets.
 | 221–223 | Packed BCD seconds, minutes, hours. Decimal limits 59, 59, 23. Both nibbles must be decimal. |
 | 440–511 | Exact match with the reviewed tail. The full disk checks still apply. |
 
-The [CD matcher](../core/installer_mbr.c) contains both fixed digests.
+The [CD matcher](../core/installer_mbr.c) contains three fixed digests.
 No Windows code is bundled. The trial, write checks, saved sector and
 comparison record retain the actual stamp. Any change after review
 invalidates the pending operation. The build rejects a RetroBoot MBR with

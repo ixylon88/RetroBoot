@@ -45,7 +45,7 @@ open even when a related edition passed.
 | Windows 3.1 on DOS | DOS volume | DOS plus Windows installation step | Open |
 | Windows 3.11 on DOS | DOS volume | Existing DOS entry plus Windows installation step | [German Windows 3.11 on P1 FAT16](InstallerWin311.md) in QEMU. Express Setup, 386 enhanced mode, standard mode, text file readback and return to MS-DOS 6.22 passed. P2/P3 open |
 | Windows for Workgroups 3.11 | DOS volume | Existing DOS entry plus Windows installation step | [German WfW 3.11 on P1 FAT16](InstallerWfw311.md) in QEMU. Express Setup, cold starts and file readback passed with 16-bit and 32-bit file access. 32-bit disk access unavailable on this IDE setup. FastDisk on compatible hardware, networking and P2/P3 open |
-| Windows 95 RTM | FAT16 below 2 GiB | Pending | Open |
+| Windows 95 RTM | CHS FAT16 below 2 GiB | `win95rtm` | [German OEM CD on P1](InstallerWin95RTM.md) in QEMU. Two F5 starts, trial, approval, Windows MBR and both HDD menus passed. Setup needed a CD startup floppy and instruction counting for the first restart. Both CDs installed and repaired the loader. P2/P3 and other media remain open |
 | Windows 95 OSR1 | FAT16 below 2 GiB | Pending | Open |
 | Windows 95 OSR2.0 | FAT16 or FAT32 | `win95osr2` family | Open for this exact revision |
 | Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 after DOS](T12.md#releasing-p2-after-ms-dos-622). [Wizard on P2 FAT32](InstallerWin95B.md) in QEMU. German Setup, two F5 restarts, trial, approval and Windows MBR boot passed. F6 on both CDs saved the stamped MBR, installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16, P1/P3 and the USB supplement remain open |
@@ -103,7 +103,8 @@ XP installation, conversion and startup remain untested.
 3. **Supplied and custom profiles.** An optional [JSON catalog](InstallerProfiles.md#file-format)
    supplies overrides, private copies and installation aliases. Version 1
    keeps key 4 available for private profiles. Version 2 adds Windows 98
-   first edition on key 4. Both keep Windows 98 SE on key 3. The
+   first edition on key 4 and keeps key 5 available for private profiles.
+   Version 3 adds Windows 95 RTM on key 5. All keep Windows 98 SE on key 3. The
    [host editor](../tools/profile_editor.py) and the installer build share
    one validator. Profile selection remains a build-time operation.
 4. **Qualification.** Update the matrix with a link to each exact setup
