@@ -216,6 +216,21 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             change(raw, 257, 10, bytes(2))
             blocked('different FAT16 chains', 'WZ_RESTART_FILES')
 
+    # OSR2 stamps the MBR on the first Windows start. Later Setup stages
+    # can restart through B6 again, but the reviewed clock must stay put.
+    order = [(2, 2)]
+    size, base, state = target(work, 2, order)
+    write_fixture(raw, size, {**base, STATE_B * SECTOR: state})
+    change(raw, 0, 220, bytes.fromhex('80 59 59 23'))
+    with case('OSR2 repeat with clock', 'de', guest=PASS) as (page, ui):
+        review(page, ui, 2, first=False, order=order)
+        page('ret', 'RESTART BOOT')
+    check_cd_release(work, False)
+    with case('OSR2 clock changed during repeat') as (page, ui):
+        review(page, ui, 2, first=False, order=order)
+        change(raw, 0, 221, b'\x58')
+        page('ret', 'BLOCKED', ui['IP_CHANGED'])
+
     blocked('fresh disk', 'WZ_RESTART_NEED', path=shipped / DISK)
     sample(raw, 2, 13)
     blocked('no H', 'WZ_RESTART_NEED')

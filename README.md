@@ -104,6 +104,12 @@ and approval on P2 FAT32 with **2**, **2**. The MBR code matched, but
 only that file invalidated the trial code. Both RetroBoot CDs installed
 and repaired the loader. Both HDD menus reached the desktop without a CD.
 
+[Windows 95 C OSR2.5](docs/InstallerWin95C.md) used the same P2 plan.
+Setup had already recorded the C suffix before the first Windows start.
+The second **F5** restart installed IE 4.01 with desktop integration and
+RealPlayer. System Properties showed `4.00.950 C` while `VER` reported
+`4.00.1111`. The first restart stamped the MBR. IE setup left it unchanged.
+
 For the German Windows 98 CDs, both [first edition](docs/InstallerWin98FE.md)
 and [Second Edition](docs/InstallerWin98SE.md) proposed deleting files
 when started directly into Setup, even on an empty P3 FAT32
