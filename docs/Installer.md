@@ -241,6 +241,17 @@ und Setup noch nicht fortsetzen. Hier endet die reine Übergabeprüfung.
 Der [separate Test mit MS-DOS 6.22 auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
 beschreibt die anschließende Installation auf einer Testkopie.
 
+**Deutsche Windows-98-SE-CD auf P3.** Im ersten Menü **Von CD-ROM
+starten**, im zweiten **Computer mit CD-ROM-Unterstützung starten**
+wählen. Im Test führte **2 → 2** zur Eingabeaufforderung. Der direkte
+Setup-Eintrag meldete fremde Betriebssystemdateien und markierte
+**Dateien löschen** trotz leerem Ziel. Bei dieser Abfrage mit **F3**
+abbrechen. Vor der Installation die Seriennummer und das leere
+Hauptverzeichnis mit `DIR C:\` prüfen. Bei Abweichungen anhalten.
+Im [P3-Test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.de.md)
+war die CD unter `D:` erreichbar. Der Aufruf `SETUP /IE` aus
+`D:\WIN98` startete ScanDisk und das grafische Setup.
+
 Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
 RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
 eine vollständige Vormerkung bleibt sichtbar. Ein widersprüchlicher Stand
@@ -279,6 +290,15 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    Ab hier kann das gestartete System selbst schreiben. Für jeden weiteren
    angeforderten Neustart sind **F5**, Platten-ID und **Enter** erneut nötig.
    RetroBoot schreibt dabei keinen weiteren Sektor.
+
+**Windows 98 SE.** Nach der letzten Prüfung gibt **F5** die von der
+RetroBoot-CD emulierte 1,44-MB-Diskette auf `A:` frei, sofern das BIOS
+diese Zuordnung meldet und die Freigabe unterstützt. Das gilt auch
+für den Prüfstart. Die CD bleibt im Laufwerk. Erst nach der Übergabe an
+Windows bei Bedarf zur Original-CD wechseln. Bei einem Stillstand unter
+„Programme im Menü Start“ keine Freigabe bestätigen. Der
+[P3-Test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.de.md)
+beschreibt den Vergleich unter SeaBIOS.
 
 Setup darf den Startcode des MBR ersetzt haben. **F5** überspringt ihn
 und lässt ihn unverändert. Platten-ID, isolierte Partitionssicht und
@@ -341,9 +361,10 @@ Stands vor dem Prüfstart möglich.
 
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
 war der MBR-Startcode vor **F6** leer. Neben leerem Code und den beiden
-Testprogrammen erkennt **F6** jetzt den geprüften Windows-95-B-Startcode
-für das erste freigegebene Ziel der OSR2-Familie auf FAT32. Die CD prüft
-den festen Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
+Testprogrammen erkennt **F6** den geprüften Startcode von Windows 95 B
+und Windows 98 SE. Das erste freigegebene Ziel muss FAT32 verwenden.
+Der Startcode muss zum gewählten Profil passen. Die CD prüft den festen
+Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
 unbekanntem Code oder fehlender bzw. ungültiger Kennzeichnung bleibt
 der Einbau auch nach einem erfolgreichen Prüfstart gesperrt.
 
@@ -626,6 +647,16 @@ partitioning and formatting. This completes the handoff check.
 The [separate MS-DOS 6.22 test on P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md)
 documents the subsequent installation on a disposable copy.
 
+**German Windows 98 SE CD on P3.** Select CD boot in the first menu
+and computer startup with CD-ROM support in the second. In the test,
+**2 → 2** reached the command prompt. The direct Setup option reported
+foreign operating system files and selected **Delete files** even
+on the empty volume. Cancel that prompt with **F3**. Check the volume
+serial and empty root with `DIR C:\` before installation. Stop on
+any mismatch. In the [P3 test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.md)
+the CD was `D:`. Running `SETUP /IE` from `D:\WIN98` started ScanDisk
+and graphical Setup.
+
 If a write is uncertain, reboot the RetroBoot CD with only the target.
 An intact prepared state offers **H** again. A complete handoff stays
 visible. Inconsistent records block the operation. The marker establishes
@@ -717,10 +748,11 @@ attempt can use a separate copy of the pre-trial disk.
 
 **Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
 blank MBR bootstrap before **F6**. Alongside blank code and two project
-test bootstraps, **F6** recognizes the measured Windows 95 B bootstrap
-for an approved first OSR2-family target on FAT32. The CD checks the fixed
-code, drive number and clock separately. Unknown code or a missing or
-invalid Windows stamp blocks installation even after a successful trial.
+test bootstraps, **F6** recognizes the measured Windows 95 B and
+Windows 98 SE bootstraps. The first approved target must use FAT32 and
+its profile must match the bootstrap. The CD checks the fixed code, drive
+number and clock separately. Unknown code or a missing or invalid Windows
+stamp blocks installation even after a successful trial.
 
 1. Keep a separate copy of the powered-off VM. Leave only the approved
    target disk on the primary IDE master. Boot the CD and select **F6**.

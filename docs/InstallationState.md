@@ -200,6 +200,19 @@ No boot permission survives a reset. B6 records a confirmed restart
 attempt, even if power is lost before the guest starts. It neither records
 success nor advances the next entry or enables a normal menu boot.
 
+For the built-in `win98se` profile, F5 also handles the CD boot drive
+immediately before transfer, including a trial. The [BIOS call](../bios/end_cd.asm)
+follows [El Torito 1.0, section 6.2 and figure 9](https://www.quaxio.com/files/2018/bootable_cd_retro_game_tweet/el_torito.pdf#page=17).
+Only a boot from drive `0x00` requests status with INT 13h, AX = `0x4B01`.
+A valid 19-byte packet must report a 1.44 MB floppy on that drive with
+the reserved media bits clear. Only then does AX = `0x4B00` request the
+release of that mapping. On success the debug log records
+`RB INSTALLER CD FLOPPY RELEASED`. The BIOS operation leaves the disc
+in place and makes no disk writes. An unsupported service, a different
+mapping or a failed release preserves the existing transfer path. There
+are no further boot-medium reads. The [P3 test](InstallerWin98SE.md)
+describes the effect during Windows Setup.
+
 ### Changed DOS volume serial
 
 Only the first **F5** inspection of an isolated A5/B4 target with a
@@ -357,9 +370,16 @@ layout. The sector saved later in `RBSTART.BIN` records the approved
 installation, including its current partition visibility.
 
 F6 accepts blank code, the halted test stub and the project active-partition
-bootstrap. The additional [Windows 95 B case](InstallerWin95B.md) requires
-an approved first `win95osr2` entry on FAT32. The only enrolled fingerprint
-comes from German CD Setup. Matching uses the following zero-based offsets.
+bootstrap. For a Windows bootstrap the **first approved target** must
+use FAT32 and its built-in profile must match the measured code.
+
+| Profile | Measured German Setup | SHA-256 of the normalized 440 bytes |
+| --- | --- | --- |
+| `win95osr2` | [Windows 95 B, OSR2.1](InstallerWin95B.md) | `6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2` |
+| `win98se` | [Windows 98 SE](InstallerWin98SE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
+
+A fingerprint registered for the other profile still blocks installation.
+Both cases use the following zero-based offsets.
 
 | MBR bytes | Check |
 | --- | --- |
@@ -368,7 +388,7 @@ comes from German CD Setup. Matching uses the following zero-based offsets.
 | 221–223 | Packed BCD seconds, minutes, hours. Decimal limits 59, 59, 23. Both nibbles must be decimal. |
 | 440–511 | Exact match with the reviewed tail. The full disk checks still apply. |
 
-The [CD matcher](../core/installer_mbr95.c) contains the fixed digest.
+The [CD matcher](../core/installer_mbr.c) contains both fixed digests.
 No Windows code is bundled. The trial, write checks, saved sector and
 comparison record retain the actual stamp. Any change after review
 invalidates the pending operation. The build rejects a RetroBoot MBR with
