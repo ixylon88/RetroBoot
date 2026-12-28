@@ -22,17 +22,22 @@ typedef unsigned short rb_u16;
 typedef unsigned int rb_u32;
 #include "installer_mbr95.c"
 
-int main(void)
+int main(int argc, char **argv)
 {
     rb_u8 sector[512];
     rb_u32 state[8];
+    FILE *input;
+    size_t count;
     int i;
-    while (fread(sector, 1, sizeof(sector), stdin) == sizeof(sector)) {
+    /* Windows text-mode stdin can stop at 0x1A or translate CRLF. */
+    if (argc != 2 || (input = fopen(argv[1], "rb")) == NULL) { return 1; }
+    while ((count = fread(sector, 1, sizeof(sector), input)) != 0) {
+        if (count != sizeof(sector)) { return 1; }
         digest(sector, state);
         for (i = 0; i < 8; ++i) { printf("%08x", state[i]); }
         printf(" %d %d\n", stamp(sector), rb_mbr95_known(sector));
     }
-    return ferror(stdin);
+    return ferror(input) || fclose(input);
 }
 """
 
@@ -50,8 +55,11 @@ class WindowsMbr(unittest.TestCase):
                         '-I', ROOT / 'include', '-I', ROOT / 'core', source, '-o', cls.probe], check=True)
 
     def verify(self, cases):
-        output = subprocess.run([self.probe], input=b''.join(s for s, _ in cases),
+        sectors = self.probe.with_suffix('.bin')
+        sectors.write_bytes(b''.join(s for s, _ in cases))
+        output = subprocess.run([self.probe, sectors.name], cwd=sectors.parent,
                                 capture_output=True, check=True).stdout.splitlines()
+        self.assertEqual(len(output), len(cases))
         for (sector, valid), line in zip(cases, output, strict=True):
             normalized = sector[:220] + bytes(4) + sector[224:440]
             self.assertEqual(line.split(), [sha256(normalized).hexdigest().encode(),
