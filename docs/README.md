@@ -42,6 +42,7 @@
 | [Prüfstart und Freigabe](Installer.md#prüfstart-und-freigabe) | **V** unter **F5** bietet einen Prüfstart an. Nach der Rückkehr zur CD sind Prüfcode und ausdrückliche Bestätigung erforderlich. |
 | [Festplattenstart der ersten Installation](Installer.md#festplattenstart-und-mbr-reparatur) | **F6** installiert den Loader beim freigegebenen Testsystem oder stellt den RetroBoot-Startcode im MBR wieder her. |
 | [Windows 95 B auf P2](InstallerWin95B.de.md) | FAT32, zwei F5-Neustarts, Freigabe, Uhrzeit im MBR, F6-Einbau und Start über das RetroBoot-Menü |
+| [Windows 98 Erstausgabe auf P3](InstallerWin98FE.de.md) · [English](InstallerWin98FE.md) | Deutsches OEM-Setup auf FAT32, Vergleich von MBR, Bootsektor und Dateiversionen mit der Zweiten Ausgabe |
 | [Windows 98 SE auf P3](InstallerWin98SE.de.md) · [English](InstallerWin98SE.md) | FAT32, Start der deutschen CD ohne Löschabfrage, drei F5-Neustarts, Diskettenemulation, Prüfstart, Freigabe und F6-Reparatur |
 | [Installationsassistent in VirtualBox](Installer-VirtualBox.md) | Zehn Bildschirmfotos von der ersten Prüfung bis zum Beenden, mit Windows 95 OSR2 auf P2 an erster Stelle |
 | [Installationsplanung](InstallationPlan.md) | Betriebssystem und Zielplatz wählen, temporäre Sicht auf primäre und logische Volumes prüfen |

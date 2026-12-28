@@ -10,7 +10,7 @@ import unittest
 from tools.install_reference import initial_mbr
 from tools.installer_draft import draft_choices, fixture
 from tools.installer_profiles import PROFILE_DIR, load_profiles, render_profiles
-from tools.rescue_text import load_catalog
+from tools.rescue_text import load_catalog, render_header
 from tools.ui_text import c_literal
 
 
@@ -30,20 +30,22 @@ class InstallerProfiles(unittest.TestCase):
         self.assertEqual([(p.id, p.title, p.allowed_fat, p.preferred_fat) for p in self.profiles], [
             ('dos622', 'MS-DOS 6.22', (16,), 16),
             ('win95osr2', 'Windows 95 OSR2', (16, 32), 32),
-            ('win98se', 'Windows 98 SE', (16, 32), 32)])
+            ('win98se', 'Windows 98 SE', (16, 32), 32),
+            ('win98fe', 'Windows 98 FE', (16, 32), 32)])
+        self.assertEqual([p.code for p in self.profiles], [1, 2, 3, 4])
         for lang, exit_text in [('en', 'Exit'), ('de', 'Ende')]:
-            self.assertEqual(load_catalog(lang)['IP_OS'],
-                             '1  MS-DOS 6.22    2  Windows 95 OSR2    3  Windows 98 SE    Esc  ' + exit_text)
+            self.assertEqual(load_catalog(lang)['IP_OS'], 'Esc  ' + exit_text)
+            self.assertIn('1-4', load_catalog(lang)['WZ_EDIT'])
 
     def test_released_draft_and_state_prefixes(self):
         # Independent frozen bytes, including entry ID, visible type, mask,
         # CP437 name and the low half of the 64-bit installation ID.
         choices = list(draft_choices(self.mbr, self.binding, self.profiles))
         self.assertEqual([(i, os) for i, os, *_ in choices],
-                         [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (2, 2)])
+                         [(0, 0), (0, 1), (0, 2), (0, 3), (1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)])
         for i, os, config, state in choices:
             start, size, kind = [(63, 3148677, 6), (3148740, 3148740, 11), (6297480, 4176900, 11)][i]
-            title = [b'MS-DOS 6.22', b'Windows 95 OSR2', b'Windows 98 SE'][os]
+            title = [b'MS-DOS 6.22', b'Windows 95 OSR2', b'Windows 98 SE', b'Windows 98 FE'][os]
             slot, iid = i + 1, ((i + 1) << 16) | (os + 1)
             self.assertEqual(config, struct.pack('<III8B24sI', slot, start, size, slot, kind, 1,
                                                  0, 0, 1 << i, len(title), 0, title, iid))
@@ -69,8 +71,8 @@ class InstallerProfiles(unittest.TestCase):
         mbr = initial_mbr(mbr)
         self.assertEqual(mbr[450:483:16], bytes([6, 0x16, 0x16]))
         choices = list(draft_choices(mbr, self.binding, self.profiles))
-        self.assertEqual(len(choices), 9)
-        for os in range(3):
+        self.assertEqual(len(choices), 12)
+        for os in range(4):
             records = {i + 1: (c, s) for i, system, c, s in choices if system == os}
             for order in permutations((1, 2, 3)):
                 expected = [(slot << 16) | (os + 1) for slot in order]
@@ -86,8 +88,9 @@ class InstallerProfiles(unittest.TestCase):
         path.write_text(json.dumps(data), encoding='utf-8')
         profiles = load_profiles(self.directory)
         self.assertIn(c_literal(name), render_profiles(profiles))
-        self.assertIn(name, load_catalog('de', profiles)['IP_OS'])
-        self.assertIn(name, load_catalog('en', profiles)['IP_OS'])
+        for lang in ('de', 'en'):
+            self.assertIn('#define RB_IP_LIST', render_header(lang, profiles))
+            self.assertIn(name, load_catalog(lang, profiles[:3])['IP_OS'])
         choices = [(i, c[20:20+len(name)]) for i, os, c, _ in draft_choices(
             self.mbr, self.binding, profiles) if os == 1]
         self.assertEqual(choices, [(1, name.encode('cp437')), (2, name.encode('cp437'))])

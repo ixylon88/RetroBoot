@@ -20,7 +20,7 @@ from test_fat_format_plan import GEOMETRY, LANGUAGES, builds, fixture_extents
 KIT = 'RetroBoot-Installationsplanung.zip'
 DISK = 'Installationsziel.vdi'
 FLOPPY = 'install-plan.img'
-SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE')
+SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE', 'Windows 98 FE')
 
 # Golden layout/byte changes for the supplied reference, independent of the C planner.
 TABLES = [0, 10474380, 11518605, 11647125]
@@ -77,7 +77,8 @@ def campaign(qemu, bios, work, shipped, raw, sectors, binary, lang):
 
     def case(name, os_key, slot, *, rows=None, refusal=None, reads=None, retry=True,
              repeat_error=None, repeat_reads=None, source=disk, geometry=GEOMETRY, hook=None, rom=None):
-        lines = [ui['IP_TITLE'], ui['IP_SCOPE'], ui['IP_OS']]
+        menu = [f'{i}  {title}' for i, title in enumerate(SYSTEMS, 1)] + [ui['IP_OS']]
+        lines = [ui['IP_TITLE'], ui['IP_SCOPE'], *menu]
         actions = [(ui['IP_OS'], str(os_key))]
         expected = []
         if os_key != 'esc':
@@ -100,7 +101,7 @@ def campaign(qemu, bios, work, shipped, raw, sectors, binary, lang):
                     if retry:
                         expected += list(repeat_reads) if repeat_reads is not None else list(expected)
                         lines.extend(repeat_error or ['RB INSTALL PLAN VERIFIED'])
-            lines.append(ui['IP_OS'])
+            lines.extend(menu)
             actions.append((ui['IP_OS'], 'esc'))
         lines.append('RB INSTALL PLAN END')
         boot_fixture(qemu, bios, binary, work, floppy, source, lang + '-' + name, lines,
@@ -123,6 +124,7 @@ def campaign(qemu, bios, work, shipped, raw, sectors, binary, lang):
     clear_p3 = make_altered((START[3], 0, bytes(SECTOR)))
     case('windows95-p3', 2, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
     case('windows98-p3', 3, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
+    case('windows98fe-p3', 4, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
     if lang != 'en':
         return
     roms = ROOT / 'build/rescue'

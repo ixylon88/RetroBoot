@@ -91,14 +91,19 @@ FAT32 bootstrap, drive number and clock and installed the loader on fresh
 copies. Both HDD menus booted Windows to the desktop without a CD.
 A matching CD can repair the switch if the exact saved Windows MBR returns.
 
-For [German Windows 98 SE on P3](docs/InstallerWin98SE.md), the CD's
-direct Setup option proposed deleting files even on an empty FAT32
+For the German Windows 98 CDs, both [first edition](docs/InstallerWin98FE.md)
+and [Second Edition](docs/InstallerWin98SE.md) proposed deleting files
+when started directly into Setup, even on an empty P3 FAT32
 volume. Starting with CD-ROM support instead allowed a check of the
 target before running `SETUP /IE` from the CD's `WIN98` directory.
-On the second F5 restart, releasing the CD's emulated floppy let
-Setup finish creating Start menu shortcuts. The third restart reached
-the desktop. The trial, approval and F6 repair checks passed.
-Both RetroBoot HDD menus then started Windows without removable media.
+The installer selects P3 with **3**, then FE with **4** or SE with **3**.
+Both editions finished creating Start menu shortcuts after F5 released
+the CD's emulated floppy. On the third FE start an
+[NDIS protection error](docs/InstallerWin98FE.md#ndis-on-the-third-start)
+also occurred with the Windows MBR alone. QEMU instruction counting
+allowed FE to reach the desktop. Both editions passed the trial, approval
+and F6 repair checks. Both RetroBoot HDD menus then started Windows
+without removable media.
 
 The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
 followed the installation from a custom German CD through verification,

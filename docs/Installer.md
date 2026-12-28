@@ -67,6 +67,9 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
 Bei geschützten Zielen nennt sie die Adresse (LBA) des ersten belegten
 Sektors im geprüften Bereich.*
 
+Für Windows 98 Erstausgabe als einziges System auf P3 genügt **3**, **4**
+auf der leeren Testplatte. **3**, **3** wählt weiterhin die Second Edition.
+
 Auch **2**, **3** und danach **3**, **2** sind möglich. Eine erneute
 Zuweisung ändert das System am bisherigen Platz im Ablauf. **0** entfernt
 die Zuordnung im Auswahlfenster. Eine spätere Neuzuweisung kommt ans Ende.
@@ -241,14 +244,15 @@ und Setup noch nicht fortsetzen. Hier endet die reine Übergabeprüfung.
 Der [separate Test mit MS-DOS 6.22 auf P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.de.md)
 beschreibt die anschließende Installation auf einer Testkopie.
 
-**Deutsche Windows-98-SE-CD auf P3.** Im ersten Menü **Von CD-ROM
+**Deutsche Windows-98-CD auf P3 (FE und SE).** Im ersten Menü **Von CD-ROM
 starten**, im zweiten **Computer mit CD-ROM-Unterstützung starten**
 wählen. Im Test führte **2 → 2** zur Eingabeaufforderung. Der direkte
 Setup-Eintrag meldete fremde Betriebssystemdateien und markierte
 **Dateien löschen** trotz leerem Ziel. Bei dieser Abfrage mit **F3**
 abbrechen. Vor der Installation die Seriennummer und das leere
 Hauptverzeichnis mit `DIR C:\` prüfen. Bei Abweichungen anhalten.
-Im [P3-Test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.de.md)
+Bei der [Erstausgabe](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98FE.de.md)
+und der [Second Edition](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.de.md)
 war die CD unter `D:` erreichbar. Der Aufruf `SETUP /IE` aus
 `D:\WIN98` startete ScanDisk und das grafische Setup.
 
@@ -291,7 +295,7 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    angeforderten Neustart sind **F5**, Platten-ID und **Enter** erneut nötig.
    RetroBoot schreibt dabei keinen weiteren Sektor.
 
-**Windows 98 SE.** Nach der letzten Prüfung gibt **F5** die von der
+**Windows 98 FE und SE.** Nach der letzten Prüfung gibt **F5** die von der
 RetroBoot-CD emulierte 1,44-MB-Diskette auf `A:` frei, sofern das BIOS
 diese Zuordnung meldet und die Freigabe unterstützt. Das gilt auch
 für den Prüfstart. Die CD bleibt im Laufwerk. Erst nach der Übergabe an
@@ -299,6 +303,13 @@ Windows bei Bedarf zur Original-CD wechseln. Bei einem Stillstand unter
 „Programme im Menü Start“ keine Freigabe bestätigen. Der
 [P3-Test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.de.md)
 beschreibt den Vergleich unter SeaBIOS.
+
+**Windows 98 FE unter QEMU.** Falls der dritte Start bei `NDIS` mit
+einem Windows-Schutzfehler endet, keine Freigabe bestätigen. Im
+[Test der Erstausgabe](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98FE.de.md)
+trat der Fehler auch beim Start über den Windows-MBR auf.
+Mit `-icount shift=3,align=off,sleep=on` erreichte eine frische Kopie
+desselben Plattenstands unter TCG die Anmeldung.
 
 Setup darf den Startcode des MBR ersetzt haben. **F5** überspringt ihn
 und lässt ihn unverändert. Platten-ID, isolierte Partitionssicht und
@@ -362,7 +373,9 @@ Stands vor dem Prüfstart möglich.
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
 war der MBR-Startcode vor **F6** leer. Neben leerem Code und den beiden
 Testprogrammen erkennt **F6** den geprüften Startcode von Windows 95 B
-und Windows 98 SE. Das erste freigegebene Ziel muss FAT32 verwenden.
+sowie Windows 98 FE und SE. Die beiden deutschen Windows-98-Ausgaben
+schrieben denselben Startcode. Die Auswahl im Assistenten legt das
+Profil fest. Das erste freigegebene Ziel muss FAT32 verwenden.
 Der Startcode muss zum gewählten Profil passen. Die CD prüft den festen
 Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
 unbekanntem Code oder fehlender bzw. ungültiger Kennzeichnung bleibt
@@ -474,10 +487,12 @@ same partitions for each system.
 
 2. Press **Enter** at the CD menu. Choose a primary with **1**–**3**,
    then choose **1** for MS-DOS 6.22,
-   **2** for Windows 95 OSR2 or **3** for Windows 98 SE. The
+   **2** for Windows 95 OSR2, **3** for Windows 98 SE or **4** for
+   Windows 98 first edition. To start with FE alone on P3, select
+   **3, 4** on a fresh disk. The
    [German screenshot](images/RetroBoot-Setup.png) shows the result of
    **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
-   Either Windows profile can occupy any compatible system slot, including
+   Any Windows profile can occupy any compatible system slot, including
    two instances of the same edition.
 3. Slots follow their first assignment order. Changing an edition keeps its
    position. **0** in the slot editor removes the assignment. Assigning the
@@ -647,13 +662,14 @@ partitioning and formatting. This completes the handoff check.
 The [separate MS-DOS 6.22 test on P1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerDos622.md)
 documents the subsequent installation on a disposable copy.
 
-**German Windows 98 SE CD on P3.** Select CD boot in the first menu
+**German Windows 98 CDs on P3 (FE and SE).** Select CD boot in the first menu
 and computer startup with CD-ROM support in the second. In the test,
 **2 → 2** reached the command prompt. The direct Setup option reported
 foreign operating system files and selected **Delete files** even
 on the empty volume. Cancel that prompt with **F3**. Check the volume
 serial and empty root with `DIR C:\` before installation. Stop on
-any mismatch. In the [P3 test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.md)
+any mismatch. For both [first edition](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98FE.md)
+and [Second Edition](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98SE.md)
 the CD was `D:`. Running `SETUP /IE` from `D:\WIN98` started ScanDisk
 and graphical Setup.
 
@@ -693,6 +709,18 @@ restart request on its own.
    sector. The guest can now write to disk. Each further requested restart
    requires **F5**, the disk ID and **Enter** again. RetroBoot makes no
    further writes.
+
+**Windows 98 FE and SE.** After the final checks, **F5** asks the BIOS
+to release the CD's emulated 1.44 MB floppy on `A:` when supported.
+This also applies to the trial. The CD stays in the drive. If needed,
+switch to the original disc after control passes to Windows.
+
+**Windows 98 FE under QEMU.** If the third boot stops with a Windows
+protection error in `NDIS`, withhold approval. The
+[first edition test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWin98FE.md)
+reproduced the error when starting directly from the Windows MBR.
+With `-icount shift=3,align=off,sleep=on`, TCG reached the logon
+dialog on a fresh copy of the same disk.
 
 Setup may have replaced the MBR bootstrap. **F5** skips that code and
 leaves it intact. The disk ID, isolated partition view and prepared volume
@@ -749,7 +777,9 @@ attempt can use a separate copy of the pre-trial disk.
 **Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
 blank MBR bootstrap before **F6**. Alongside blank code and two project
 test bootstraps, **F6** recognizes the measured Windows 95 B and
-Windows 98 SE bootstraps. The first approved target must use FAT32 and
+Windows 98 FE and SE bootstraps. Both German Windows 98 editions wrote
+the same bootstrap. The wizard selection determines the edition in the
+plan. The first approved target must use FAT32 and
 its profile must match the bootstrap. The CD checks the fixed code, drive
 number and clock separately. Unknown code or a missing or invalid Windows
 stamp blocks installation even after a successful trial.

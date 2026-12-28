@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.installer_profiles import load_profiles, render_profiles
+from tools.installer_profiles import load_profiles, render_profiles, resolve_profiles
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,11 +35,13 @@ int main(int argc, char **argv)
         for (i = 0; i < 8; ++i) {
             if (sscanf(argv[i + 1], "%8x", &state[i]) != 1) { return 1; }
         }
-        printf("%d%d%d%d%d%d\n",
+        printf("%d%d%d%d%d%d%d%d\n",
                profile_matches(state, RB_INSTALL_WIN95OSR2, 32),
                profile_matches(state, RB_INSTALL_WIN98SE, 32),
+               profile_matches(state, FOURTH, 32),
                profile_matches(state, RB_INSTALL_WIN95OSR2, 16),
                profile_matches(state, RB_INSTALL_WIN98SE, 16),
+               profile_matches(state, FOURTH, 16),
                profile_matches(state, RB_INSTALL_DOS622, 32),
                profile_matches(state, RB_INSTALL_UNASSIGNED, 32));
         return 0;
@@ -50,9 +52,10 @@ int main(int argc, char **argv)
         if (count != sizeof(sector)) { return 1; }
         digest(sector, state);
         for (i = 0; i < 8; ++i) { printf("%08x", state[i]); }
-        printf(" %d %d %d\n", stamp(sector),
+        printf(" %d %d %d %d\n", stamp(sector),
                rb_windows_mbr_known(sector, RB_INSTALL_WIN95OSR2, 32),
-               rb_windows_mbr_known(sector, RB_INSTALL_WIN98SE, 32));
+               rb_windows_mbr_known(sector, RB_INSTALL_WIN98SE, 32),
+               rb_windows_mbr_known(sector, FOURTH, 32));
     }
     return ferror(input) || fclose(input);
 }
@@ -65,24 +68,34 @@ class WindowsMbr(unittest.TestCase):
     def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
-        source = Path(tmp.name) / 'probe.c'
-        source.write_text(PROBE, encoding='ascii')
-        (source.parent / 'installer_profiles.h').write_text(render_profiles(load_profiles()), encoding='ascii')
-        cls.probe = source.with_suffix('.exe')
-        subprocess.run(['cc', '-std=c89', '-pedantic', '-Wall', '-Werror', '-O2',
-                        '-I', source.parent, '-I', ROOT / 'include', '-I', ROOT / 'core',
-                        source, '-o', cls.probe], check=True)
+
+        def compile_probe(profiles, fourth):
+            source = Path(tmp.name) / f'{fourth}.c'
+            source.write_text(PROBE, encoding='ascii')
+            (source.parent / 'installer_profiles.h').write_text(render_profiles(profiles), encoding='ascii')
+            probe = source.with_suffix('.exe')
+            subprocess.run(['cc', '-std=c89', '-pedantic', '-Wall', '-Werror', '-O2', f'-DFOURTH={fourth}',
+                            '-I', source.parent, '-I', ROOT / 'include', '-I', ROOT / 'core',
+                            source, '-o', probe], check=True)
+            return probe
+
+        cls.probe = compile_probe(load_profiles(), 'RB_INSTALL_WIN98FE')
+        # A legacy copy can look identical in the UI and have the same code.
+        old = dict(format_version=1, profiles=[
+            dict(id='win98fe', base='win98se', code=4, title='Windows 98 FE')])
+        cls.legacy = compile_probe(resolve_profiles(old), 'RB_INSTALL_LOCAL_4')
 
     def test_setup_fingerprints_are_bound_to_profile_and_fat32(self):
         osr21 = '6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2'
-        win98se = 'aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb'
-        for digest, expected in ((osr21, b'100000'), (win98se, b'010000')):
+        win98 = 'aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb'
+        for digest, expected, old in ((osr21, b'10000000', b'10000000'), (win98, b'01100000', b'01000000')):
             words = [digest[i:i+8] for i in range(0, 64, 8)]
             self.assertEqual(subprocess.check_output([self.probe, *words]).strip(), expected)
+            self.assertEqual(subprocess.check_output([self.legacy, *words]).strip(), old)
             for i, word in enumerate(words):
                 changed = words.copy()
                 changed[i] = f'{int(word, 16) ^ 1:08x}'
-                self.assertEqual(subprocess.check_output([self.probe, *changed]).strip(), b'000000')
+                self.assertEqual(subprocess.check_output([self.probe, *changed]).strip(), b'00000000')
 
     def verify(self, cases):
         sectors = self.probe.with_suffix('.bin')
@@ -93,7 +106,7 @@ class WindowsMbr(unittest.TestCase):
         for (sector, valid), line in zip(cases, output, strict=True):
             normalized = sector[:220] + bytes(4) + sector[224:440]
             self.assertEqual(line.split(), [sha256(normalized).hexdigest().encode(),
-                                            b'1' if valid else b'0', b'0', b'0'], sector[218:224].hex())
+                                            b'1' if valid else b'0', b'0', b'0', b'0'], sector[218:224].hex())
 
     def test_only_drive_and_clock_are_normalized(self):
         sector = bytearray(bytes(range(256)) * 2)
