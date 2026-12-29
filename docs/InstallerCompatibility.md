@@ -121,11 +121,25 @@ transfer during these previews. After both rescue builds, the focused command is
 `python3 tools/test_installer_verify.py --orders-only`. The regular installer
 job includes these cases.
 
+The [F7 switch](InstallationState.md#switching-to-the-second-target) uses
+a separate two-sector writer. For each of the 704 multi-entry plans and
+six alternate orders the host probe checks 513 cut positions per sector
+for the journal and MBR. That gives 728,460 simulated interruptions,
+including both endpoints of each sector. These are byte comparisons.
+They require no OS media.
+
+The [F7 QEMU test](../tools/test_installer_switch.py) uses a synthetic
+approved P3 → P1 → P2 plan. It checks the remaining MBR bytes, confirmation,
+full P1 scans, cancellation, occupied data, changed evidence, partial
+writes, failed writes and failed flushes. An independent Python model
+supplies the expected journal and MBR for whole-disk comparisons.
+After both rescue builds, `python3 tools/test_installer_switch.py` runs the
+campaign. The installer workflow runs it in a separate job.
+
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-The preview stops before switching targets. Preparing the second target
-requires explicit confirmation and a recoverable transition that preserves
-the first approval across interruptions. The first proposed original-media
-run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
+The CD stops with the empty second target active. Formatting, handoff,
+restart, verification and deployment of later entries remain open.
+The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 
 The host test also covers the six orders with P1 and P2 exchanged on a

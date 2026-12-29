@@ -38,6 +38,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | **Enter** | Open the installation wizard |
 | **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
 | **F6** | [Install HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
+| **F7** | [Switch to the empty second target](docs/Installer.md#switch-to-the-second-target) or review an interrupted switch before HDD deployment |
 | **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
 
 The CD verifies Rescue before presenting these choices. In Rescue,
@@ -78,6 +79,13 @@ boot of the first system. Record the displayed trial code before confirming.
 On a fresh CD boot the code checks the target against the earlier observation.
 Only explicit confirmation of a successful DOS prompt or Windows desktop
 can release the first profile. Other planned systems stay untouched.
+
+On a separate test copy **before F6**, **F7** records the switch on L2
+and changes the active and hidden flags of the first two selected primaries.
+After interruption the [journal](docs/InstallationState.md#switching-to-the-second-target)
+allows a fresh review from the CD. The second partition is still empty.
+Only the CD can continue this test. Formatting and Setup for the second
+system remain pending.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
 pristine guest disk's first sector. After approval, **F6** saves the full

@@ -49,6 +49,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  installer-switch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install host build and emulator packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential qemu-system-x86 qemu-utils dosfstools mtools
+      - name: Prepare verified toolchain
+        run: make toolchain
+      - name: Build the English and German rescue floppies
+        run: |
+          python3 tools/build_rescue.py --language en
+          python3 tools/build_rescue.py --language de
+      - name: Prepare CD packaging
+        run: make iso-deps
+      - name: Switch to the second target and check recovery after interrupted writes
+        run: python3 tools/test_installer_switch.py
+
   installer-profiles:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

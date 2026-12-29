@@ -1,0 +1,61 @@
+/* F7 has exactly two destinations. Build both expected sectors from the
+   checked plan and first volume. A disk record never supplies an address. */
+#ifndef RB_INSTALLER_TRANSITION_H
+#define RB_INSTALLER_TRANSITION_H
+#include "installer_draft.h"
+#include "config.h"
+#include "mbr_compare.h"
+
+enum { SWITCH_INVALID, SWITCH_NEW, SWITCH_PARTIAL, SWITCH_INTENT, SWITCH_DONE };
+
+/* RB NEXT v1. The original 72-byte tail is reproducible from the template
+   and the ordered draft. Store the exact remaining 440 bytes, including
+   the Windows stamp. The two chains pin every visited first-volume sector. */
+static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
+                          const rb_trial_info *info, const rb_setup_volume *volume,
+                          const rb_u32 *digest)
+{
+    rb_u32 fields[4], crc;
+    fields[0] = info->generation;
+    fields[1] = info->config_crc;
+    fields[2] = rb_crc32(before, 512);
+    fields[3] = rb_crc32(after, 512);
+    rb_copy_bytes(record, (const rb_u8 *)"RBNEXT01", 8);
+    rb_copy_bytes(record + 8, (const rb_u8 *)fields, 16);
+    rb_copy_bytes(record + 24, (const rb_u8 *)volume, 28);
+    rb_copy_bytes(record + 52, (const rb_u8 *)digest, 8);
+    rb_copy_bytes(record + 60, before, 440);
+    clear(record + 500, 8);
+    crc = rb_crc32(record, 508);
+    rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
+}
+
+/* A completed prefix of the new sector followed by the old suffix.
+   Equal bytes make the cut ambiguous, never the resulting image. */
+static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
+{
+    rb_u16 i = 0;
+    while (i < 512 && live[i] == next[i]) { ++i; }
+    for (; i < 512; ++i) {
+        if (live[i] != (old ? old[i] : 0)) { return 0; }
+    }
+    return 1;
+}
+
+static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *expected,
+                         const rb_u8 *before, const rb_u8 *after)
+{
+    rb_u16 i;
+    if (equal(journal, expected, 512)) {
+        if (equal(live, after, 512)) { return SWITCH_DONE; }
+        return switch_prefix(live, after, before) ? SWITCH_INTENT : SWITCH_INVALID;
+    }
+    if (!equal(live, before, 512) || !switch_prefix(journal, expected, 0)) {
+        return SWITCH_INVALID;
+    }
+    for (i = 0; i < 512; ++i) {
+        if (journal[i]) { return SWITCH_PARTIAL; }
+    }
+    return SWITCH_NEW;
+}
+#endif

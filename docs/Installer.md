@@ -16,8 +16,8 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 [Prüfstart und Freigabe](#prüfstart-und-freigabe). Danach prüft **N**
 [das zweite Ziel](#zweites-ziel-prüfen) nur lesend. **F6** prüft
 [Festplattenstart und MBR-Reparatur](#festplattenstart-und-mbr-reparatur).
-**F8** startet
-[RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
+**F7** [schaltet auf das zweite Ziel um](#auf-das-zweite-ziel-umschalten).
+**F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
 **Die Plattenpaare aus #140 bis #145 passen weiterhin.** Bei ausgeschalteter
@@ -45,7 +45,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F5** / **F6** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F5** / **F6** / **F7** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -217,7 +217,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F5** oder **F6**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -420,6 +420,37 @@ Die Prüfung schreibt nichts. Das erste System bleibt aktiv. Das zweite
 Ziel bleibt verborgen und wird weder formatiert noch gestartet. Beim
 nächsten Aufruf ist eine neue Prüfung erforderlich.
 
+## Auf das zweite Ziel umschalten
+
+**Nur für eine entbehrliche Testkopie vor dem Einbau mit F6.** Nach dem
+Wechsel ist die leere zweite Partition aktiv. Die aktuelle CD kann das
+zweite System noch nicht einrichten. Die VM danach nur von CD starten.
+Für einen Test des ersten Systems über **F6** die Kopie von vor dem
+Wechsel verwenden.
+
+1. Die ausgeschaltete VM mit der freigegebenen ersten Installation
+   vollständig kopieren. Die separate Sicherungsplatte bleibt getrennt.
+   Die Original-MBR-Datei allein enthält weder das System noch die Freigabe.
+2. Von der Installations-CD starten und **F7** wählen. Die CD prüft das
+   erste System, L2 und die Partitionstabellen. Die Anzeige nennt Quelle,
+   Ziel, Protokollsektor und die noch ausstehenden Änderungen am MBR.
+   Bei P3 → P1 → P2 wird P3 inaktiv und verborgen, P1 sichtbar und aktiv.
+   P2 und die logischen Laufwerke bleiben unverändert.
+3. Platten-ID eingeben, mit **Enter** prüfen und separat mit **J** bestätigen.
+   **Esc** bricht bis zum Schreiben ab. Auch nach einer Vorschau mit **N**
+   prüft die CD den gesamten zweiten Bereich erneut auf leere Sektoren.
+4. Die CD schreibt und prüft zuerst das Protokoll auf L2 und danach den MBR.
+   Erst nach der Erfolgsmeldung mit **Esc** beenden. Die erste Freigabe
+   bleibt erhalten. Der Wechsel formatiert keine Partition.
+
+**Nach Stromausfall oder Schreibfehler** die VM kalt von derselben CD
+starten und **F7** wählen. Ein vollständiger Wechsel erscheint ohne
+erneutes Schreiben. Bei einer eindeutig erkennbaren Unterbrechung
+zeigt die CD die verbleibenden Änderungen. Die Fortsetzung erfordert
+erneut Platten-ID, Bestätigung und vollständige Prüfung. Bei einer
+Sperre die Platte unverändert lassen. **F8** ermöglicht eine lesende
+Diagnose. Bei unklarem Zustand die vollständige externe Kopie verwenden.
+
 ## Festplattenstart und MBR-Reparatur
 
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
@@ -512,8 +543,9 @@ separate confirmation. At the CD menu **Enter** opens the wizard,
 **F5** offers [Setup restarts](#controlled-setup-restart) and
 [verification](#verification-boot-and-approval). After approval **N**
 [checks the second target](#check-the-second-target). **F6** checks
-[HDD startup and MBR repair](#hdd-startup-and-mbr-repair) and **F8**
-starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
+[HDD startup and MBR repair](#hdd-startup-and-mbr-repair).
+**F7** [switches to the second target](#switch-to-the-second-target).
+**F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
 The earlier #137 and #139 disks have different identities and lack the state
@@ -532,7 +564,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or **F5** / **F6** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F5** / **F6** / **F7** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -689,7 +721,7 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F5** or **F6**, **F8** remains available on the next CD boot. The diagnostic
+**F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -867,6 +899,35 @@ cold start. The backup disk stays disconnected.
 This check writes nothing. The first system stays active. The second target
 stays hidden, with no formatting or boot. A later visit requires a fresh
 check.
+
+## Switch to the second target
+
+**Only on a disposable copy before F6 deployment.** The switch makes the
+empty second partition active. The current CD cannot prepare the second
+system yet. Boot only from CD afterwards. The copy from before the switch
+remains suitable for a separate **F6** test of the first system.
+
+1. With the VM off, keep a complete external copy after first approval.
+   Leave the backup disk disconnected. The original MBR file alone cannot
+   restore the first installation or its approval.
+2. Boot the installer CD and select **F7**. The CD checks the first system,
+   L2 and the partition tables. The review shows the source, destination,
+   journal sector and remaining MBR changes. For P3 → P1 → P2, P3 becomes
+   inactive and hidden, P1 visible and active. P2 and the logical drives
+   stay unchanged.
+3. Enter the disk ID, press **Enter** to review and confirm separately with
+   **Y**. **Esc** cancels before writes begin. Even after an **N** preview,
+   the CD checks the entire second partition again for nonzero sectors.
+4. The CD writes and verifies the L2 journal first, then the MBR. After the
+   success message, **Esc** exits. First approval remains intact. No partition
+   is formatted.
+
+**After a power cut or write error**, cold-boot the same CD and select
+**F7**. A complete switch is reported without further writes. For a
+recognized interruption the review shows the remaining changes. Resuming
+requires the disk ID, confirmation and a complete scan again. If blocked,
+leave the disk untouched. **F8** provides read-only diagnosis. For an
+unrecognized state, recovery requires the full external copy.
 
 ## HDD startup and MBR repair
 

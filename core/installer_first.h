@@ -33,6 +33,11 @@ static const char *isolated(rb_u16 slot)
     rb_u16 i, offset;
     rb_install_render(expected, rb_setup_original, slot + 1);
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
+#ifdef RB_SETUP_SWITCH
+        /* F7 separately verifies the full MBR against both ordered views
+           and the journal. All EBRs must still match the isolated view. */
+        if (!i) { continue; }
+#endif
         offset = i ? 0 : 440;
         if (!equal(plan.base.tables[i] + offset, expected[i] + offset, 512 - offset)) {
             plan.error_lba = rb_install_table_lba(i);
@@ -55,6 +60,10 @@ static const char *inspect(rb_u16 phase)
     s->end = t->end;
     s->fat = t->fat;
     rb_copy_bytes(boot.entry, s->tables[0] + 446 + slot * 16, 16);
+#ifdef RB_SETUP_SWITCH
+    /* Probe the original filesystem even after it has been hidden. */
+    boot.entry[4] &= 0xef;
+#endif
     clear((rb_u8 *)&evidence, sizeof(evidence));
     evidence.serial = saved->serial ? saved->serial : rb_install_disk_id ^ t->start;
 #ifndef RB_SETUP_HDD
@@ -86,6 +95,7 @@ static const char *recheck(rb_u16 phase, const rb_installed_reference *review)
     return 0;
 }
 
+#ifndef RB_SETUP_SWITCH
 static void review_target(const char *title)
 {
     const rb_setup_target *t = &plan.targets[plan.order[0]];
@@ -100,6 +110,8 @@ static void review_target(const char *title)
     text(10, 48, "VBR", CYAN);
     number(10, 52, t->start, 8, BRIGHT);
 }
+
+#endif
 
 #ifdef RB_SETUP_HDD
 static rb_u16 blocked(const char *error)
@@ -123,7 +135,7 @@ static rb_u16 stopped(const char *title, const char *error)
     return 0;
 }
 
-#ifndef RB_SETUP_HDD
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 static rb_u16 blocked(const char *error)
 {
     return stopped(RB_RS_WZ_RESTART_HOLD, error);
