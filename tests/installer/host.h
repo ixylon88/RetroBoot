@@ -4,7 +4,9 @@
 #error Unexpected integer widths
 #endif
 #define RB_ABI_H
+#ifndef __cdecl
 #define __cdecl
+#endif
 typedef unsigned char rb_u8;
 typedef unsigned short rb_u16;
 typedef unsigned int rb_u32;
