@@ -79,6 +79,50 @@ Repeat slot tests when the layout, visibility or boot path changes. A separate
 duplicate-edition test checks that writing to one system leaves the other
 unchanged. This avoids repeating every cross-product of neighboring systems.
 
+### Ordered plans and first approval
+
+The seven built-in profiles give six choices on P1 (FAT16) and four each
+on P2 and P3 (FAT32). Each primary can occur once. A profile can repeat,
+with a separate installation ID on each target.
+
+| Targets | Calculation | Ordered plans |
+| --- | --- | ---: |
+| One | 6 + 4 + 4 | 14 |
+| Two | 2 × (6 × 4 + 6 × 4 + 4 × 4) | 128 |
+| Three | 6 × 6 × 4 × 4 | 576 |
+| **Total** | | **718** |
+
+The [host test](../tests/test_installer_sequence.py) in `make check`
+compiles the [probe](../tests/installer/sequence.c) for both the wizard
+and F5 when `cc` is available. It saves in slot order, applies the requested
+order and compares the C writers with the Python record codecs through
+first approval. It checks all four partition tables at each preview step,
+including the final shared-volume view. Each restart reloads the selection
+and checks its IDs and revisions. The probe simulates disk I/O, empty spans
+and FAT occupancy. It also checks a newly occupied target and a later
+entry marked ready with a recomputed checksum.
+
+The [QEMU check](../tools/test_installer_verify.py) covers all six orders
+of MS-DOS 6.22 on P1, Windows 95 OSR2 on P2 and Windows 98 SE on P3.
+Each run starts with a synthetic first target at A5/B6. The test boots its
+VBR, confirms the trial from the other language CD and reopens the plan
+read-only after a cold start. Whole-image comparisons cover both pending
+targets. After both rescue builds, the focused command is
+`python3 tools/test_installer_verify.py --orders-only`. The regular installer
+job includes these cases.
+
+**Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
+Both checks stop with the first target approved. The next transition must
+preserve its boot evidence, reject a changed or occupied destination and
+select the next entry by saved order. The first proposed original-media
+run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
+boots and checks of earlier volumes are required after each addition.
+
+The host test also covers the six orders with P1 and P2 exchanged on a
+FAT32/FAT16/FAT32 disk. In that layout DOS uses P2. Windows for Workgroups
+3.11 can be checked later inside DOS without allocating another boot entry.
+These six cases are outside the 718 reference plans.
+
 ## Shared data and installation identity
 
 L1 and L3 hold shared data. L2 holds management records. Writing files

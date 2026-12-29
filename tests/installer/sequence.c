@@ -1,0 +1,264 @@
+/* Host exercise of the wizard and F5, compiled once for each program.
+   Only the four L2 files are writable. No raw device or guest media. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "installer_draft.c"
+#include "fat_image.h"
+
+typedef rb_u8 sector[512];
+static sector disk[4], initial, ordered, approved, states[9];
+static rb_install_tables original, tables;
+static rb_setup_plan plan;
+static rb_u16 count, slots[3], systems[3], detached, occupied;
+static unsigned int writes, number;
+
+static void fail(int line, const char *why)
+{
+    rb_u16 i;
+    fprintf(stderr, "Vector %u at line %d", number, line);
+    for (i = 0; i < count; ++i) { fprintf(stderr, " P%d/%d", slots[i]+1, systems[i]+1); }
+    fprintf(stderr, " - %s\n", why);
+    exit(1);
+}
+
+#define CHECK(test) do { if (!(test)) { fail(__LINE__, #test); } } while (0)
+#define OK(call) do { const char *err = (call); if (err) { fail(__LINE__, err); } } while (0)
+
+/* Synthetic geometry, media and I/O. Only the VBR stands in for FAT
+   occupancy. Span reads are simulated, actual media checks run in QEMU. */
+void rb_putc(rb_u16 ch) { (void)ch; }
+void rb_dos_geometry(rb_u16 *g) { g[0] = 973; g[1] = 255; g[2] = 63; }
+rb_u16 rb_rescue_probe(rb_rescue_device *d)
+{
+    memset(d, 0, sizeof(*d));
+    d->drive = 0x80; d->mode = 1; d->heads = 255; d->sectors_per_track = 63;
+    d->capacity_low = rb_install_capacity;
+    return 0;
+}
+int rb_ide_can_flush(void) { return 1; }
+rb_u16 rb_setup_pair_ready(void) { return !detached; }
+rb_u16 rb_media_check_devices(rb_u8 *detail) { *detail = 0; return !detached; }
+const char *rb_ide_check_installer(rb_u32 lo, rb_u32 hi, int single)
+{
+    return lo == rb_install_capacity && !hi && single == detached ? 0 : "wrong disk pair";
+}
+rb_u16 rb_pair_zero_span(rb_u32 first, rb_u16 n, rb_u16 drive)
+{
+    CHECK(!detached && (drive == 0x80 || drive == 0x81) && first && n && n <= 32);
+    return 0;
+}
+rb_u32 rb_fat_metadata_last(const rb_fat_plan *fat) { return fat->fat1 - fat->reserved; }
+
+rb_u16 rb_ata_copy_read(rb_u16 channel, rb_u32 lba, rb_u8 *out)
+{
+    rb_u16 i;
+    rb_u32 start;
+    CHECK(channel == 0 || (channel == 1 && !detached));
+    for (i = 0; i < RB_INSTALL_TABLES; ++i) {
+        if (lba == rb_install_table_lba(i)) {
+            memcpy(out, channel ? original[i] : tables[i], 512);
+            return 0;
+        }
+    }
+    for (i = 0; i < 4; ++i) {
+        if (lba == file_lbas[i]) {
+            memcpy(out, channel ? (i < 2 ? blank : empty_state) : disk[i], 512);
+            return 0;
+        }
+    }
+    if (lba >= DRAFT_START && lba < file_lbas[0]) { rb_draft_metadata(lba, out); return 0; }
+    memset(out, 0, 512);
+    if (lba == 1 || lba == rb_install_capacity - 1) { return 0; }
+    for (i = 0; i < 3; ++i) {
+        memcpy(&start, original[0] + 454 + 16 * i, 4);
+        if (lba == start) { out[0] = !channel && (occupied & (1U << i)); return 0; }
+    }
+    return 1;
+}
+
+rb_u16 rb_disk_read(rb_u32 lba, rb_u8 *out, void *ctx)
+{
+    (void)ctx;
+    return rb_ata_copy_read(0, lba, out);
+}
+
+rb_u16 rb_ata_install_write(rb_u16 index, const rb_u8 *data)
+{
+    static const rb_u16 files[] = {0, 1, STATE_B, STATE_A};
+    CHECK(index < 4 && !writes);
+    ++writes;
+    memcpy(disk[files[index]], data, 512);
+    return 0;
+}
+
+static void written(rb_u16 file, const sector expected)
+{
+    CHECK(writes == 1 && !memcmp(disk[file], expected, 512));
+    writes = 0;
+}
+
+static void reset_reader(void)
+{
+    memset(&shown, 0, sizeof(shown));
+    memset(&live, 0, sizeof(live));
+    memset(&plan, 0, sizeof(plan));
+}
+
+static void resume(rb_u16 expected)
+{
+    rb_u16 i, phase;
+    reset_reader();
+    OK(rb_draft_resume(&plan, &phase));
+    CHECK(!writes && phase == expected && plan.count == count);
+    for (i = 0; i < count; ++i) {
+        CHECK(plan.order[i] == slots[i] && plan.targets[slots[i]].os == systems[i]);
+    }
+    OK(rb_draft_verify(&plan, expected));
+}
+
+#ifndef RB_SETUP_RESTART
+static int progress(rb_u16 step, rb_u32 done, rb_u32 total)
+{
+    return step < count && done <= total;
+}
+
+static void wizard(void)
+{
+    rb_u16 i, j;
+    rb_draft_review review;
+    rb_install_tables view, expected;
+    const char *message;
+    reset_reader();
+    memcpy(disk[0], blank, 512); memcpy(disk[1], blank, 512);
+    memcpy(disk[2], empty_state, 512); memcpy(disk[3], empty_state, 512);
+    detached = occupied = 0;
+    OK(rb_setup_scan(&plan, 0));
+    for (i = 0; i < 3; ++i) {
+        for (j = 0; j < count; ++j) {
+            if (slots[j] == i) { OK(rb_setup_assign(&plan, i, systems[j])); }
+        }
+    }
+    OK(rb_draft_prepare(&plan, &review));
+    OK(rb_draft_commit(&plan, 0));
+    written(1, initial);
+    for (i = 0; i < count; ++i) { OK(rb_setup_assign(&plan, slots[i], RB_INSTALL_UNASSIGNED)); }
+    for (i = 0; i < count; ++i) { OK(rb_setup_assign(&plan, slots[i], systems[i])); }
+    OK(rb_draft_prepare(&plan, &review));
+    if (generation(ordered) == 3) {
+        CHECK(!review.unchanged);
+        OK(rb_draft_commit(&plan, 0));
+        written(0, ordered);
+    } else { CHECK(review.unchanged && !writes); }
+    reset_reader();
+    OK(rb_draft_load(&plan, &message));
+    CHECK(plan.count == count);
+    /* Compare all four sectors, including the final return of L1/L3. */
+    for (i = 0; i <= count + 1; ++i) {
+        rb_setup_view(&plan, i, view);
+        memcpy(expected, original, sizeof(expected));
+        if (i) {
+            rb_u16 target = slots[i > count ? count - 1 : i - 1];
+            for (j = 0; j < 3; ++j) {
+                expected[0][446 + 16*j] = j == target ? 0x80 : 0;
+                expected[0][450 + 16*j] &= 0xef;
+                if (j != target) { expected[0][450 + 16*j] |= 0x10; }
+            }
+            if (i <= count) { expected[1][450] |= 0x10; expected[3][450] |= 0x10; }
+        }
+        CHECK(!memcmp(view, expected, sizeof(view)));
+    }
+    /* A target that became occupied after review must veto the whole plan,
+       including when it is the last selection. */
+    occupied = 1U << slots[count - 1];
+    message = rb_draft_prepare_plan(&plan, &review);
+    CHECK(message && !strcmp(message, RB_RS_WZ_OCCUPIED) && !writes);
+    occupied = 0;
+    OK(rb_draft_prepare_plan(&plan, &review));
+    OK(rb_draft_commit(&plan, progress));
+    written(STATE_B, states[2]);
+    resume(RB_INSTALL_PLANNED);
+    OK(rb_draft_advance(&plan, RB_INSTALL_RECOVERY));
+    written(STATE_A, states[3]);
+    rb_setup_view(&plan, 1, tables);
+    occupied = 1U << slots[0];
+    resume(RB_INSTALL_RECOVERY);
+    OK(rb_draft_advance(&plan, RB_INSTALL_PREPARED));
+    written(STATE_B, states[4]);
+    detached = 1;
+    resume(RB_INSTALL_PREPARED);
+    OK(rb_draft_advance(&plan, RB_INSTALL_MEDIA_HANDOFF));
+    written(STATE_A, states[5]);
+    resume(RB_INSTALL_MEDIA_HANDOFF);
+}
+#else
+static void restart(void)
+{
+    rb_u16 phase, older = generation(ordered) & 1;
+    memcpy(disk[0], older ? ordered : blank, 512); memcpy(disk[1], initial, 512);
+    memcpy(disk[STATE_A], states[5], 512); memcpy(disk[STATE_B], states[4], 512);
+    detached = 1;
+    occupied = 1U << slots[0];
+    rb_install_render(tables, original, slots[0] + 1);
+    resume(RB_INSTALL_MEDIA_HANDOFF);
+    OK(rb_trial_advance(&plan, RB_INSTALL_SETUP, 0, 0));
+    written(STATE_B, states[6]);
+    resume(RB_INSTALL_SETUP);
+    OK(rb_trial_advance(&plan, RB_INSTALL_VERIFY, 0, 0));
+    written(STATE_A, states[7]);
+    resume(RB_INSTALL_VERIFY);
+    CHECK(rb_trial_advance(&plan, RB_INSTALL_READY, 1, 0) && !writes);
+    OK(rb_trial_stage(&plan));
+    written(older, approved);
+    resume(RB_INSTALL_VERIFY);
+    OK(rb_trial_advance(&plan, RB_INSTALL_READY, 0x1234abcdUL, 0));
+    written(STATE_B, states[8]);
+    resume(RB_INSTALL_READY);
+    CHECK(!memcmp(disk[1-older], ordered, 512));
+    CHECK(rb_trial_stage(&plan) && !writes);
+    if (count > 1) {
+        /* A later entry cannot grant itself approval, even with a valid CRC. */
+        disk[STATE_B][64 + 64*(count-1) + 19] = RB_INSTALL_READY;
+        seal(disk[STATE_B]);
+        reset_reader();
+        CHECK(rb_draft_resume(&plan, &phase) && !phase && !writes);
+        memcpy(disk[STATE_B], states[8], 512);
+        /* Unexpected new FAT data on a later target blocks even readback. */
+        occupied |= 1U << slots[count - 1];
+        reset_reader();
+        CHECK(rb_draft_resume(&plan, &phase) && !writes);
+    }
+}
+#endif
+
+int main(int argc, char **argv)
+{
+    FILE *input;
+    rb_u16 i;
+    int n;
+    CHECK(argc == 2);
+    input = fopen(argv[1], "rb");
+    CHECK(input != NULL);
+    for (i = 0; i < RB_INSTALL_TABLES; ++i) { memcpy(original[i]+440, initial_tail[i], 72); }
+    while ((n = fgetc(input)) != EOF) {
+        ++number;
+        CHECK(n >= 1 && n <= 3);
+        count = n;
+        for (i = 0; i < count; ++i) {
+            slots[i] = fgetc(input) - 1;
+            systems[i] = fgetc(input) - 1;
+            CHECK(slots[i] < 3 && systems[i] < RB_INSTALL_UNASSIGNED);
+        }
+        CHECK(fread(initial, 512, 1, input) == 1 && fread(ordered, 512, 1, input) == 1);
+        CHECK(fread(states[2], 512, 7, input) == 7 && fread(approved, 512, 1, input) == 1);
+        memcpy(tables, original, sizeof(tables));
+#ifdef RB_SETUP_RESTART
+        restart();
+#else
+        wizard();
+#endif
+    }
+    CHECK(!ferror(input) && !fclose(input));
+    printf("%u\n", number);
+    return 0;
+}

@@ -71,15 +71,21 @@ def volume_prompt(page, ui, serial):
         raise ValueError('Missing prepared or observed FAT16 volume serial')
 
 
+def check_order(rows, order):
+    for index, (slot, profile) in enumerate(order):
+        if rows[10 + 2 * index][:40].split() != [str(index + 1), f'P{slot}', *SYSTEMS[profile - 1].split()]:
+            raise ValueError(f'Incorrect installation order for {order}')
+    slot = order[0][0]
+    if rows[10][40:].split() != [f'FAT{REFS[slot].bits}', 'VBR', f'0x{START[slot]:08X}']:
+        raise ValueError(f'Wrong first boot target for {order}')
+
+
 def review(page, ui, slot, first=True, *, order=None):
     rows = page(None, 'RESTART CONFIRM', ui['WZ_RESTART_FIRST' if first else 'WZ_RESTART_NEXT'],
                 ui['WZ_RESTART_DIRECT'], ui['WZ_RESTART_CONFIRM'])
-    if (rows[16].split() != ['L2', 'RBSTATE.B', f'0x{STATE_B:08X}', *(['4', '->', '6'] if first else ['6'])]
-            or rows[10][40:].split() != [f'FAT{REFS[slot].bits}', 'VBR', f'0x{START[slot]:08X}']):
-        raise ValueError('Incorrect restart target or write set')
-    for index, (primary, os_id) in enumerate(order or PLANS[slot]):
-        if rows[10 + 2 * index][:40].split() != [str(index + 1), f'P{primary}', *SYSTEMS[os_id - 1].split()]:
-            raise ValueError('Incorrect installation order')
+    if rows[16].split() != ['L2', 'RBSTATE.B', f'0x{STATE_B:08X}', *(['4', '->', '6'] if first else ['6'])]:
+        raise ValueError('Incorrect restart write set')
+    check_order(rows, order or PLANS[slot])
     for digit in f'{DISK_ID:08X}':
         page(digit, 'DRAFT DIGIT')
     page(None, 'RESTART READY', ui['WZ_RESTART_READY'])
