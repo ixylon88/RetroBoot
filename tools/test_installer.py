@@ -354,6 +354,10 @@ def review(page, ui, target, changes, key='ret'):
             raise ValueError('Wrong OS, slot or FAT range in the review')
     else:
         rows = page(key, 'RESTORE', ui['WZ_SHARES'], ui['WZ_LAST'], ui['WZ_FINAL_KEYS'])
+    check_changes(rows, ui, changes)
+
+
+def check_changes(rows, ui, changes):
     expected = [f'{slot} 0x{lba:08X} 0x{pos:04X} 0x{old:02X} -> 0x{new:02X}'
                 for slot, lba, pos, old, new in changes]
     actual = [' '.join(row.split()) for row in rows[13:21] if row.strip()]

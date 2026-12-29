@@ -12,6 +12,11 @@ static rb_install_tables original, tables;
 static rb_setup_plan plan;
 static rb_u16 count, slots[3], systems[3], detached, occupied;
 static unsigned int writes, number;
+#ifdef RB_SETUP_RESTART
+enum { CLEAN, BUSY, CANCEL, CHANGED, IO_ERROR };
+static rb_u16 scan;
+static rb_u32 start, length, seen;
+#endif
 
 static void fail(int line, const char *why)
 {
@@ -45,7 +50,18 @@ const char *rb_ide_check_installer(rb_u32 lo, rb_u32 hi, int single)
 }
 rb_u16 rb_pair_zero_span(rb_u32 first, rb_u16 n, rb_u16 drive)
 {
+#ifdef RB_SETUP_RESTART
+    /* Compare each request with the input vector's second MBR entry.
+       The first request covers the tail. All others advance from the start. */
+    CHECK(detached && count > 1 && drive == 0x80);
+    CHECK(n && n <= 32 && seen + n <= length);
+    CHECK(first == start + (seen ? seen - 32 : length - 32));
+    if (scan == BUSY) { CHECK(!seen && n == 32); return n; }
+    if (scan == IO_ERROR && seen) { return 0xffff; }
+    seen += n;
+#else
     CHECK(!detached && (drive == 0x80 || drive == 0x81) && first && n && n <= 32);
+#endif
     return 0;
 }
 rb_u32 rb_fat_metadata_last(const rb_fat_plan *fat) { return fat->fat1 - fat->reserved; }
@@ -192,6 +208,55 @@ static void wizard(void)
     resume(RB_INSTALL_MEDIA_HANDOFF);
 }
 #else
+static int next_progress(rb_u16 step, rb_u32 done, rb_u32 total)
+{
+    CHECK(step == 1 && done == seen && total == length);
+    if (scan == CHANGED && done == total) { disk[STATE_B][0] ^= 1; }
+    return scan != CANCEL;
+}
+
+static void check_next(void)
+{
+    const char *error;
+    rb_setup_target *t;
+    seen = 0;
+    if (count < 2) {
+        CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+        return;
+    }
+    memcpy(&start, original[0] + 454 + 16 * slots[1], 4);
+    memcpy(&length, original[0] + 458 + 16 * slots[1], 4);
+    t = &plan.targets[slots[1]];
+    plan.order[1] = slots[0];
+    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    plan.order[1] = slots[1];
+    --t->end;
+    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    ++t->end;
+    t->fat.bits ^= 1;
+    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    t->fat.bits ^= 1;
+    scan = CANCEL;
+    error = rb_trial_check_next(&plan, next_progress);
+    CHECK(error && !strcmp(error, RB_RS_FR_CANCEL) && !seen && !writes);
+    scan = BUSY;
+    error = rb_trial_check_next(&plan, next_progress);
+    CHECK(error && !strcmp(error, RB_RS_WZ_USED) && !seen && !writes);
+    CHECK(plan.error_lba == start + length - 1);
+    scan = IO_ERROR;
+    error = rb_trial_check_next(&plan, next_progress);
+    CHECK(error && !strcmp(error, RB_RS_FP_IO) && seen == 32 && !writes);
+    CHECK(plan.error_lba == start);
+    seen = 0;
+    scan = CHANGED;
+    CHECK(rb_trial_check_next(&plan, next_progress) && seen == length && !writes);
+    disk[STATE_B][0] ^= 1;
+    seen = 0;
+    scan = CLEAN;
+    OK(rb_trial_check_next(&plan, next_progress));
+    CHECK(seen == length && !writes);
+}
+
 static void restart(void)
 {
     rb_u16 phase, older = generation(ordered) & 1;
@@ -211,11 +276,14 @@ static void restart(void)
     OK(rb_trial_stage(&plan));
     written(older, approved);
     resume(RB_INSTALL_VERIFY);
+    seen = 0;
+    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
     OK(rb_trial_advance(&plan, RB_INSTALL_READY, 0x1234abcdUL, 0));
     written(STATE_B, states[8]);
     resume(RB_INSTALL_READY);
     CHECK(!memcmp(disk[1-older], ordered, 512));
     CHECK(rb_trial_stage(&plan) && !writes);
+    check_next();
     if (count > 1) {
         /* A later entry cannot grant itself approval, even with a valid CRC. */
         disk[STATE_B][64 + 64*(count-1) + 19] = RB_INSTALL_READY;

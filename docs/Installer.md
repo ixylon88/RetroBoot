@@ -13,7 +13,8 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 
 **Enter** öffnet im Startmenü der CD den Assistenten. **F5** führt zum
 [Setup-Neustart](#kontrollierter-setup-neustart) oder zu
-[Prüfstart und Freigabe](#prüfstart-und-freigabe). **F6** prüft
+[Prüfstart und Freigabe](#prüfstart-und-freigabe). Danach prüft **N**
+[das zweite Ziel](#zweites-ziel-prüfen) nur lesend. **F6** prüft
 [Festplattenstart und MBR-Reparatur](#festplattenstart-und-mbr-reparatur).
 **F8** startet
 [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
@@ -398,6 +399,27 @@ mit Esc abbrechen.** Die Platte für die Diagnose aufbewahren. **F8**
 bleibt erreichbar. Ein neuer Versuch ist auf einer getrennten Kopie des
 Stands vor dem Prüfstart möglich.
 
+## Zweites Ziel prüfen
+
+Bei mindestens zwei geplanten Systemen zeigt **F5** nach der ersten
+Freigabe die FAT-Variante und den vollständigen LBA-Bereich des zweiten
+Eintrags. Das gilt auch beim erneuten Aufruf nach einem Kaltstart.
+Die Sicherungsplatte bleibt getrennt.
+
+1. Die Reihenfolge kontrollieren. Bei P3 → P1 → P2 ist P3 freigegeben.
+   **N** prüft P1. P2 bleibt für den dritten Schritt vorgemerkt.
+2. **N** liest die letzten 32 Sektoren des zweiten Ziels zuerst und dann
+   den Rest ab Partitionsanfang. **Esc** bricht ab. Ein belegter Sektor
+   stoppt die Prüfung und seine LBA erscheint auf dem Bildschirm.
+3. Vor und nach dem Durchlauf prüft die CD den Plan und die Startdaten
+   des ersten Systems erneut. Stimmen sie weiterhin überein und ist
+   das zweite Ziel leer, zeigt die CD die vorgeschlagenen Änderungen
+   an der Partitionstabelle. **Esc** beendet die Vorschau.
+
+Die Prüfung schreibt nichts. Das erste System bleibt aktiv. Das zweite
+Ziel bleibt verborgen und wird weder formatiert noch gestartet. Beim
+nächsten Aufruf ist eine neue Prüfung erforderlich.
+
 ## Festplattenstart und MBR-Reparatur
 
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
@@ -488,8 +510,9 @@ The preview is read-only. **S** saves a draft and **P** commits a plan.
 media after a cold boot with the backup detached. Each operation requires
 separate confirmation. At the CD menu **Enter** opens the wizard,
 **F5** offers [Setup restarts](#controlled-setup-restart) and
-[verification](#verification-boot-and-approval), **F6** checks
-[HDD startup and MBR repair](#hdd-startup-and-mbr-repair), and **F8**
+[verification](#verification-boot-and-approval). After approval **N**
+[checks the second target](#check-the-second-target). **F6** checks
+[HDD startup and MBR repair](#hdd-startup-and-mbr-repair) and **F8**
 starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
@@ -825,6 +848,25 @@ stay planned. There is no automatic boot.
 **If the trial failed, the code was lost or the boot was ambiguous, press
 Esc.** Preserve the disk for diagnosis. **F8** remains available. A fresh
 attempt can use a separate copy of the pre-trial disk.
+
+## Check the second target
+
+For plans with at least two entries, **F5** shows the second entry's FAT
+type and inclusive LBA range after first approval, including on a later
+cold start. The backup disk stays disconnected.
+
+1. Check the order. For P3 → P1 → P2, P3 is approved, **N** checks P1
+   and P2 remains third.
+2. **N** reads the last 32 sectors of the second target first, then the
+   rest from the start of the partition. **Esc** cancels the scan.
+   A nonzero sector stops the check and its LBA appears on screen.
+3. The CD rechecks the plan and the first system's boot evidence before
+   and after the scan. If both still match and the second target is empty,
+   the CD lists the proposed partition table changes. **Esc** exits.
+
+This check writes nothing. The first system stays active. The second target
+stays hidden, with no formatting or boot. A later visit requires a fresh
+check.
 
 ## HDD startup and MBR repair
 

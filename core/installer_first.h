@@ -101,13 +101,17 @@ static void review_target(const char *title)
     number(10, 52, t->start, 8, BRIGHT);
 }
 
+#ifdef RB_SETUP_HDD
 static rb_u16 blocked(const char *error)
+#else
+static rb_u16 stopped(const char *title, const char *error)
+#endif
 {
     page(CHECK, RB_RS_WZ_PREP_EXIT);
 #ifdef RB_SETUP_HDD
     text(7, 4, RB_RS_WZ_HD_HOLD, GOLD);
 #else
-    text(7, 4, RB_RS_WZ_RESTART_HOLD, GOLD);
+    text(7, 4, title, GOLD);
 #endif
     text(9, 4, error, BRIGHT);
     if (plan.error_lba != RB_INSTALL_NO_LBA) {
@@ -118,5 +122,12 @@ static rb_u16 blocked(const char *error)
     while (rb_console_key() != 27) {}
     return 0;
 }
+
+#ifndef RB_SETUP_HDD
+static rb_u16 blocked(const char *error)
+{
+    return stopped(RB_RS_WZ_RESTART_HOLD, error);
+}
+#endif
 
 #endif

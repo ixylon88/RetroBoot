@@ -59,32 +59,6 @@ static void inventory(rb_u16 edit, const char *message)
     marker(choosing ? "RB INSTALLER CHOOSE" : "RB INSTALLER SLOTS");
 }
 
-static void changes(rb_u16 step)
-{
-    rb_install_tables before, after;
-    rb_u16 t, b, row = 13;
-    rb_setup_view(&plan, step - 1, before);
-    rb_setup_view(&plan, step, after);
-    bar(11, 3, 74, BAR);
-    text(11, 5, RB_RS_WZ_BYTES, BAR);
-    for (t = 0; t < RB_INSTALL_TABLES; ++t) {
-        for (b = 0; b < 512; ++b) {
-            if (before[t][b] == after[t][b]) { continue; }
-            if (t) {
-                text(row, 5, "L", BRIGHT);
-                number(row, 6, t, 0, BRIGHT);
-            } else { slot(row, 5, (b - 446) / 16, BRIGHT); }
-            number(row, 15, rb_install_table_lba(t), 8, NORMAL);
-            number(row, 34, b, 4, NORMAL);
-            number(row, 47, before[t][b], 2, NORMAL);
-            text(row, 55, "->", CYAN);
-            number(row, 61, after[t][b], 2, GOLD);
-            ++row;
-        }
-    }
-    if (row == 13) { text(13, 5, RB_RS_WZ_SAME, NORMAL); }
-}
-
 static void partition_range(const rb_setup_target *t)
 {
     text(6, 4, RB_RS_WZ_PART, NORMAL);
@@ -123,17 +97,13 @@ static void review(rb_u16 step)
 
 static int show_progress(rb_u16 step, rb_u32 done, rb_u32 total, int preparing)
 {
-    rb_u16 row = 10 + step * 2, percent = (rb_u16)(done * 100 / total);
     if (!done) {
         bar(7, 4, 72, NORMAL);
         text(7, 4, plan.single ? RB_RS_WZ_MEDIA_CHECK :
              (preparing ? RB_RS_WZ_PREP_CHECK : RB_RS_WZ_CHECKING), BRIGHT);
         marker("RB INSTALLER SPAN");
     }
-    bar(row, 37, 30, NORMAL);
-    bar(row, 37, (rb_u16)(done * 30 / total), BAR);
-    number(row, percent < 10 ? 71 : (percent < 100 ? 70 : 69), percent, 0, done == total ? GREEN : CYAN);
-    text(row, 72, "%", NORMAL);
+    progress_bar(10 + step * 2, done, total);
     if (done == total && (preparing || step + 1 == plan.count)) {
         key_bar("");
         bar(7, 4, 72, NORMAL);
