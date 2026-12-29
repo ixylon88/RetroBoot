@@ -156,16 +156,25 @@ def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
         order.append(first)
         if volume['slot'] != len(rows) + 1 or any(a >= first + volume['sectors'] for a in order):
             raise ValueError('Invalid installer slot or FAT addresses')
-        rows.append(f'    {{{len(lbas)},{len(order)}}},')
+        rows.append((len(lbas), len(order)))
         lbas.extend(order)
     if len(rows) != 3:
         raise ValueError('Three installer targets required')
-    # The existing visibility writer uses the same L1, L3, MBR order.
-    header = [f'#define VIEW_INDEX {len(lbas)}', 'static const struct { rb_u16 index, count; } formats[] = {',
-              *rows, '};']
-    lbas.extend(offset // SECTOR for offset in (tables[1], tables[3], tables[0]))
-    if len(set(lbas)) != len(lbas):
-        raise ValueError('Overlapping installer writes')
-    header.append('static const rb_u32 write_lbas[] = {' + ','.join(f'{n}UL' for n in lbas) + '};')
-    (destination / 'installer_prepare_data.h').write_text('\n'.join(header) + '\n', encoding='ascii')
-    (destination / 'installer_draft_lbas.inc').write_text('dd ' + ', '.join(map(str, lbas)) + '\n', encoding='ascii')
+    # F4 reuses the same FAT order. Its writer has no table, approval or
+    # switch address. The two markers occupy the rest of RBSTATE.B's cluster.
+    def emit(header_name, table_name, addresses, shift, define):
+        if len(set(addresses)) != len(addresses):
+            raise ValueError('Overlapping installer writes')
+        header = [define, 'static const struct { rb_u16 index, count; } formats[] = {',
+                  *(f'    {{{index - shift},{count}}},' for index, count in rows), '};']
+        header.append('static const rb_u32 write_lbas[] = {' + ','.join(f'{n}UL' for n in addresses) + '};')
+        (destination / header_name).write_text('\n'.join(header) + '\n', encoding='ascii')
+        (destination / table_name).write_text('dd ' + ', '.join(map(str, addresses)) + '\n', encoding='ascii')
+
+    second = [files[3] + 2, *lbas[4:], files[3] + 3]
+    view = [offset // SECTOR for offset in (tables[1], tables[3], tables[0])]
+    protected = {offset // SECTOR for offset in tables} | {*files, files[3] + 1}
+    if set(second) & protected:
+        raise ValueError('Second target overlaps a protected sector')
+    emit('installer_second_data.h', 'setup_target_lbas.inc', second, 3, f'#define MEDIA_INDEX {len(second) - 1}')
+    emit('installer_prepare_data.h', 'installer_draft_lbas.inc', lbas + view, 0, f'#define VIEW_INDEX {len(lbas)}')

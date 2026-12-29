@@ -13,7 +13,13 @@ static rb_setup_plan plan;
 static rb_u16 count, slots[3], systems[3], detached, occupied;
 static unsigned int writes, number;
 #ifdef RB_SETUP_RESTART
-#include "installer_transition.h"
+#include "installer_second.h"
+#include "installer_second_data.h"
+/* Use the production renderer for cut tests. The synthetic BIOS scan
+   below still represents occupancy with just one VBR per target. */
+#define rb_fat_metadata_last image_metadata_last
+#include "fat_image.c"
+#undef rb_fat_metadata_last
 enum { CLEAN, BUSY, CANCEL, CHANGED, IO_ERROR };
 static rb_u16 scan;
 static rb_u32 start, length, seen;
@@ -258,6 +264,46 @@ static void check_next(void)
     CHECK(seen == length && !writes);
 }
 
+/* Every byte boundary in every F4 step. Even a complete later sector
+   cannot advance a gap. A foreign last byte is never a torn write. */
+static void second_cuts(const rb_u8 *intent)
+{
+    rb_u16 slot = slots[1], end = formats[slot].count + 1, i, j;
+    const rb_setup_target *t = &plan.targets[slot];
+    rb_second_prefix p;
+    sector data, live;
+    CHECK(write_lbas[0] == file_lbas[STATE_B] + 2 && write_lbas[MEDIA_INDEX] == file_lbas[STATE_B] + 3);
+    CHECK(write_lbas[formats[slot].index + end - 2] == t->start);
+    for (i = 0; i <= end; ++i) {
+        if (!i || i == end) {
+            second_record(data, intent, t, i == end);
+            CHECK(!memcmp(data, i ? "RBMED201" : "RBFMT201", 8));
+            CHECK(!memcmp(data + 8, intent + 8, 492));
+        } else {
+            rb_u32 lba = write_lbas[formats[slot].index + i - 1];
+            CHECK(lba >= t->start && lba <= image_metadata_last(&t->fat));
+            rb_fat_empty_sector(data, &t->fat, t->start, t->end - t->start + 1,
+                                rb_install_disk_id, plan.base.geometry, lba);
+        }
+        memset(live, 0, 512);
+        for (j = 0; j <= 512; ++j) {
+            p.done = i;
+            p.cut = 0;
+            CHECK(second_accept(&p, i, live, data));
+            CHECK(p.done == i + !memcmp(live, data, 512));
+            if (p.done == i) {
+                CHECK(p.cut <= j && !memcmp(live, data, p.cut));
+                CHECK(!p.cut || live[p.cut - 1]);
+                CHECK(!second_accept(&p, i + 1, data, data));
+            }
+            if (j < 512) { live[j] = data[j]; }
+        }
+        p.done = i;
+        live[511] = data[511] == 1 ? 2 : 1;
+        CHECK(!second_accept(&p, i, live, data));
+    }
+}
+
 /* Exercise both sector boundaries for every multi-target plan. Compare
    against independent byte changes derived from slot positions. */
 static void power_cuts(void)
@@ -283,6 +329,7 @@ static void power_cuts(void)
     memset(&volume, 0, sizeof(volume));
     volume.boot_crc = info.vbr_crc;
     switch_record(record, before, after, &info, &volume, digest);
+    second_cuts(record);
     memcpy(mixed, before, 512);
     memset(journal, 0, 512);
     for (i = 0; i <= 512; ++i) {

@@ -12,7 +12,7 @@ except ImportError:
     from installer_layout import DEFAULT_LAYOUT
 
 # Contiguous FAT12 file on the same emulated floppy as the F6 program.
-SOURCE = 512
+SOURCE = 640
 MODEL = 'VBOX HARDDISK'
 
 
@@ -56,10 +56,10 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
 
-    def checks(layout, scan, draft):
+    def checks(layout, scan, draft, readers='restart'):
         return ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
                 layout, 'fat-plan-core', 'fat-image', 'setup-geometry', scan, 'installer-zero',
-                'media-devices', 'fat-copy-identity', draft, 'restart-fat16', 'restart-fat32',
+                'media-devices', 'fat-copy-identity', draft, readers + '-fat16', readers + '-fat32',
                 'saved-volume', 'fingerprint']
 
     common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
@@ -129,13 +129,16 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # F7 reserves the first slack sector in RBSTATE.B's four-sector
     # cluster. F6 already requires it to be blank before deployment.
     journal = files[3] + 1
-    if journal >= saved or journal in lbas:
-        raise ValueError('Switch journal overlaps HDD deployment')
-    ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused([journal]))
-    header = (native_header +
-              f'#define SWITCH_LBA {journal}UL\n'
-              'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
-    (dest / 'setup_switch.h').write_text(header, encoding='ascii')
+    reserved = [journal, journal + 1, journal + 2]
+    if (admin['fat']['sectors_per_cluster'] != 4 or reserved[-1] >= saved
+            or set(reserved).intersection([*files, *lbas])):
+        raise ValueError('Installer journals overlap HDD deployment')
+    for program, allowed in (('switch', [journal]), ('target', reserved)):
+        ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused(allowed))
+        header = (native_header +
+                  f'#define SWITCH_LBA {journal}UL\n'
+                  'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
+        (dest / f'setup_{program}.h').write_text(header, encoding='ascii')
     (dest / 'setup_switch_lbas.inc').write_text(f'dd {journal},0\n', encoding='ascii')
     assemble('switch-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SWITCH=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
@@ -146,7 +149,19 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     common = checks('switch-layout', 'restart-preview', 'switch-draft')
     link('setup-switch', ['setup-restart', 'runtime', 'switch-ui', 'setup-mbr', *common,
                           'installer-ide', 'floppy', 'switch-writer'], seal_payload)
-    switch_map = (dest / 'setup-switch.map').read_text()
-    if any(symbol in switch_map for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
-        raise ValueError('Switch program contains a boot transfer or first-approval writer')
-    return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin', dest / 'setup-switch.bin']
+    assemble('target-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SECOND=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    flags.append('-dRB_SETUP_SECOND=1')
+    compile_c('target-draft', 'core/installer_draft.c', *flags)
+    compile_c('target-ui', 'core/installer_second.c', *flags)
+    compile_c('target-fat16', 'core/installed_fat.c', *flags, '-dRB_INSTALLED_FAT16=1')
+    compile_c('target-fat32', 'core/installed_fat.c', *flags)
+    common = checks('setup-hdd-layout', 'restart-preview', 'target-draft', 'target')
+    link('setup-target', ['setup-restart', 'runtime', 'target-ui', 'setup-mbr', *common,
+                          'installer-ide', 'floppy', 'target-writer'], seal_payload)
+    for program in ('setup-switch', 'setup-target'):
+        symbols = (dest / f'{program}.map').read_text()
+        if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
+            raise ValueError(f'{program} contains a boot transfer or first-approval writer')
+    return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin',
+            dest / 'setup-switch.bin', dest / 'setup-target.bin']

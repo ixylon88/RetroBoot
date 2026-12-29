@@ -65,7 +65,7 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, F5, F6, F7 and wizard HDD loader understand
+ranges. Only the matching wizard, F4, F5, F6, F7 and wizard HDD loader understand
 the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F5, F6, F7 and the installed HDD stage check the live volume against
+bytes. F4, F5, F6, F7 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -342,9 +342,9 @@ the preview. F7 repeats the checks before the transition.
 
 [CD F7](Installer.md#switch-to-the-second-target) loads a separate checked
 `RBNEXT.BIN` program. It is an alternative to F6 deployment on a disposable
-copy of a first approval. There is no chainload path. The current endpoint
-is an active **empty** second target, with its plan entry still `planned`.
-A later step must prepare it before a media handoff can be offered.
+copy of a first approval. There is no chainload path. F7 leaves an
+active **empty** second target, with its plan entry still `planned`.
+[CD F4](#preparing-the-second-target) handles preparation and handoff.
 
 The sole enrolled disk must match the CD. F7 verifies both configuration
 and state pairs through A7/B8, all three EBRs, the approved first VBR
@@ -416,10 +416,70 @@ The fingerprints cover the sectors read during installation checks. They
 are not a complete volume backup. Unrecognized tears, lost sectors or
 other mismatches require read-only diagnosis and an external disk copy.
 
+## Preparing the second target
+
+[CD F4](Installer.md#prepare-and-hand-off-the-second-target) loads
+`RBFAT2.BIN`. It accepts only the completed F7 view, with the original
+journal intact, the second primary active and the first hidden. The
+first approval and its recorded volume evidence must still match.
+Position two in the committed order selects the target, including when
+both entries use the same OS profile. A7/B8 and both configuration files
+remain unchanged. The second entry stays `planned` in those records.
+
+### On-disk order
+
+The last two sectors of the same four-sector L2 cluster as `RBSTATE.B`
+carry the format hold and media receipt. F7 requires both sectors to be
+zero. Once preparation has begun, recovery belongs to F4. The F4 ATA
+table contains only the two marker addresses and the candidate FAT
+metadata addresses for this CD. The verified second slot selects a single
+range of indices. No partition table, F7 journal or approval record is
+addressable by that writer.
+
+| Step | Sector order on the reference layout |
+| --- | --- |
+| Hold | `RBFMT201` at `0x00AFC3F7` |
+| FAT16 | First sector of each FAT, then the primary VBR |
+| FAT32 | Relative sectors 1, 2, 7, 8, first sector of each FAT, backup VBR, then primary VBR |
+| Separate H confirmation | `RBMED201` at `0x00AFC3F8` |
+
+Both markers are 512 bytes. Integers use little-endian order.
+
+| Offset | Bytes | Contents |
+| --- | --- | --- |
+| 0 | 8 | Hold or receipt signature |
+| 8 | 492 | Bytes 8–499 of the reconstructed `RBNEXT01` journal |
+| 500 | 4 | Start LBA of the second target |
+| 504 | 4 | Length in sectors |
+| 508 | 4 | CRC32 of bytes 0–507 |
+
+### Restart rules
+
+F4 compares every listed sector with its expected image. It accepts a
+complete prefix of the sequence, optionally followed by one torn sector
+with an exact new prefix and zero suffix. All later sectors must be zero.
+The rest of the metadata, including the empty root, must be zero as well.
+A hole, conflicting suffix or changed first-system observation blocks
+continuation. A changed filesystem after Setup has started also blocks
+this formatter.
+
+Each writing operation requires the disk ID and a fresh confirmation.
+Before writing, F4 scans the rest of the second partition for nonzero
+data and checks unused L2 space. It repeats the table, record, journal,
+first-volume and metadata checks around the scan and after each flushed,
+verified write. A cold start offers only the remaining writes. With a
+complete primary VBR, only the separately confirmed receipt may remain.
+A complete receipt permits a read-only scan and display of the external
+boot instructions. No boot transfer or installation approval occurs here.
+
+The F7 single-writer and flush assumptions also apply to F4. Both markers
+are outside the file length. Recovery requires the actual disk or a
+sector-level copy that preserves the entire cluster.
+
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
-program. The CD still checks Rescue before presenting the five choices.
+program. The CD still checks Rescue before presenting the six choices.
 The HDD stage is linked with read-only disk services. Neither program
 performs a Setup restart or changes a configuration or state record.
 

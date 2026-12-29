@@ -55,9 +55,10 @@ def expected_sectors(base, first=3, changes=CHANGES):
     return bytes(after), seal(head + before[:440] + bytes(12))
 
 
-def campaign(exe, bios, work, shipped, scope):
+def campaign(exe, bios, work, shipped, scope, *, raw=None):
     programs = builds('setup-switch', embedded=True)
-    raw, oracle = work / 'fixture.raw', work / 'expected.raw'
+    raw = raw or work / 'fixture.raw'
+    oracle = work / 'expected.raw'
     size, _, base, pending, _, ready = records(work, 3)
     before = base[0]
     after, intent = expected_sectors(base)
