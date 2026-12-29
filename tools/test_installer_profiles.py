@@ -9,7 +9,7 @@ from build_profile_kit import build_pair
 from installer_identity import draft_record, plan_record
 from installer_draft import fixture
 from installer_layout import DEFAULT_LAYOUT
-from installer_profiles import read_profiles
+from installer_profiles import builtin_ids, read_profiles
 from profile_editor import save
 from rescue_text import load_catalog
 from test_dos_countdown import compare
@@ -68,9 +68,17 @@ def campaign(options, work):
     # four further copies. The stored profile keys must remain usable.
     doc['profiles'][0]['title'] = 'DOS + WfW'
     doc['profiles'][1].update(title='Win95 C', aliases={'P3': 'Win95 Büro', 'P2': 'Win95 Werkstatt'})
+    # Exercise the 16-bit memory guard with distinct full-width names
+    # and slot aliases on every profile outside the saved selection.
+    def names(i):
+        return dict(title=f'Long System Name {i}',
+                    aliases={f'P{s}': f'Partition {s} Test {i}' for s in (1, 2, 3)})
+
+    for i, key in enumerate(builtin_ids(doc), 1):
+        doc['overrides'].setdefault(key, {}).update(names(i))
     for i in range(6, 10):
-        doc['profiles'].append(dict(id=f'win{i}', title=f'Win {i}', base='win98se', code=1000+i,
-                                    allowed_fat=[16 if i % 2 else 32]))
+        doc['profiles'].append(dict(id=f'win{i}', base='win98se', code=1000+i,
+                                    allowed_fat=[16 if i % 2 else 32], **names(i)))
     doc['menu'] = ['win95c', 'win6', 'win7', 'win8', 'win9', 'dos622win311']
     path = work / 'PROFILES.JSN'
     save(path, doc, create=True)

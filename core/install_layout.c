@@ -156,6 +156,7 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
     return 0;
 }
 
+#ifndef RB_SETUP_HDD
 static void row(rb_u16 table, rb_u16 entry, rb_u16 offset, rb_u8 old_value, rb_u8 new_value)
 {
     rb_putc(table ? 'L' : 'P'); rb_putc('0' + (table ? table : entry + 1));
@@ -163,6 +164,7 @@ static void row(rb_u16 table, rb_u16 entry, rb_u16 offset, rb_u8 old_value, rb_u
     print("    "); rb_install_hex(offset, 4);
     print("    "); rb_install_hex(old_value, 2); print(" -> "); rb_install_hex(new_value, 2); line("");
 }
+#endif
 
 void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16 slot)
 {
@@ -180,6 +182,8 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
     }
 }
 
+/* The F6 CD uses the wizard screen instead of the console report. */
+#ifndef RB_SETUP_HDD
 void rb_install_target(const rb_install_snapshot *s)
 {
     print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->fat.bits);
@@ -212,3 +216,4 @@ void rb_install_error(const char *message, rb_u32 lba)
     line(message);
     if (lba != RB_INSTALL_NO_LBA) { print("LBA "); rb_install_hex(lba, 8); line(""); }
 }
+#endif
