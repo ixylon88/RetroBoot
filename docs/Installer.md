@@ -70,6 +70,10 @@ Sektors im geprüften Bereich.*
 Für Windows 98 Erstausgabe als einziges System auf P3 genügt **3**, **4**
 auf der leeren Testplatte. **3**, **3** wählt weiterhin die Second Edition.
 
+**3**, **7** wählt Windows Me auf P3. Das mitgelieferte Profil
+setzt FAT32 voraus. Auf der Referenzplatte sind P2 und P3 wählbar.
+Der Test mit der deutschen Original-CD gilt für P3.
+
 Für Windows 95 RTM auf einer frischen Testplatte wählt **1**, **5** zuerst
 P1 und dann die Erstausgabe von Windows 95. **1**, **6** wählt stattdessen
 Windows 95 A (OSR1) auf P1. Die FAT32-Partitionen P2 und P3 sind für
@@ -274,6 +278,14 @@ und der [Second Edition](https://github.com/ixylon88/RetroBoot/blob/historical/d
 war die CD unter `D:` erreichbar. Der Aufruf `SETUP /IE` aus
 `D:\WIN98` startete ScanDisk und das grafische Setup.
 
+**Deutsche Windows-Me-CD auf P3.** Im [Test mit CD 1](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWinME.de.md)
+öffnete **2 → 1** ebenfalls eine Löschabfrage. Zweimal **F3** führte
+zurück nach `D:\WIN9X`. Mit `DIR C:\` die Seriennummer und das leere
+Hauptverzeichnis prüfen. Nur bei Übereinstimmung und nach Prüfung
+mit `DIR SETUP.EXE` dort `SETUP /IE` aufrufen. Bei jeder Abweichung
+anhalten. Die Windows-CD kann nach jeder F5-Übergabe wieder eingelegt
+werden.
+
 Bei unklarem Schreibstatus nur mit der Zielplatte wieder von der
 RetroBoot-CD starten. Ein unveränderter Stand bietet **H** erneut an,
 eine vollständige Vormerkung bleibt sichtbar. Ein widersprüchlicher Stand
@@ -313,7 +325,7 @@ gesperrt. Die CD erkennt eine Aufforderung von Setup nicht selbst.
    angeforderten Neustart sind **F5**, Platten-ID und **Enter** erneut nötig.
    RetroBoot schreibt dabei keinen weiteren Sektor.
 
-**Windows 98 FE und SE.** Nach der letzten Prüfung gibt **F5** die von der
+**Windows 98 FE, SE und Windows Me.** Nach der letzten Prüfung gibt **F5** die von der
 RetroBoot-CD emulierte 1,44-MB-Diskette auf `A:` frei, sofern das BIOS
 diese Zuordnung meldet und die Freigabe unterstützt. Das gilt auch
 für den Prüfstart. Die CD bleibt im Laufwerk. Erst nach der Übergabe an
@@ -391,10 +403,9 @@ Stands vor dem Prüfstart möglich.
 **Nur für die vorbereiteten Testfälle.** Beim Test mit MS-DOS 6.22 auf P1
 war der MBR-Startcode vor **F6** leer. Neben leerem Code und den beiden
 Testprogrammen erkennt **F6** den gemeinsamen Startcode von Windows 95 RTM
-und OSR1 auf FAT16 sowie Windows 95 B und Windows 98 FE und SE auf FAT32.
-Die beiden deutschen Windows-98-Ausgaben
-schrieben denselben Startcode. Die Auswahl im Assistenten legt das
-Profil fest. Startcode und FAT-Typ müssen zum eingebauten Profil
+und OSR1 auf FAT16. Auf FAT32 erkennt es den Startcode von Windows 95 B
+sowie den gemeinsamen Startcode von Windows 98 FE, SE und Windows Me.
+Die Auswahl im Assistenten legt das Profil fest. Startcode und FAT-Typ müssen zum eingebauten Profil
 des ersten freigegebenen Ziels passen. Die CD prüft den festen
 Code, die Laufwerksnummer und die Uhrzeit getrennt. Bei
 unbekanntem Code oder fehlender bzw. ungültiger Kennzeichnung bleibt
@@ -507,11 +518,14 @@ same partitions for each system.
 2. Press **Enter** at the CD menu. Choose a primary with **1**–**3**,
    then choose **1** for MS-DOS 6.22,
    **2** for Windows 95 OSR2, **3** for Windows 98 SE, **4** for
-   Windows 98 first edition, **5** for Windows 95 RTM or **6** for
-   Windows 95 A (OSR1). **1, 5** assigns RTM and **1, 6** assigns OSR1
-   to P1, the only FAT16 primary on this disk.
+   Windows 98 first edition, **5** for Windows 95 RTM, **6** for
+   Windows 95 A (OSR1) or **7** for Windows Me.
+   **1, 5** assigns RTM and **1, 6** assigns OSR1 to P1, the only FAT16
+   primary on this disk.
    To start with FE alone on P3, select
-   **3, 4** on a fresh disk. The
+   **3, 4** on a fresh disk. **3, 7** selects Windows Me on P3.
+   The supplied Me profile accepts FAT32. P2 also passes planning,
+   with the original German CD tested on P3 only. The
    [German screenshot](images/RetroBoot-Setup.png) shows the result of
    **1, 1**, **2, 2**, **3, 3**. DOS needs P1's FAT16 layout.
    Any Windows profile can occupy any compatible system slot, including
@@ -706,6 +720,13 @@ and [Second Edition](https://github.com/ixylon88/RetroBoot/blob/historical/docs/
 the CD was `D:`. Running `SETUP /IE` from `D:\WIN98` started ScanDisk
 and graphical Setup.
 
+**German Windows Me CD on P3.** In the [CD 1 test](https://github.com/ixylon88/RetroBoot/blob/historical/docs/InstallerWinME.md),
+**2 → 1** also opened a deletion prompt. Pressing **F3** twice returned
+to `D:\WIN9X`. Check the expected serial and empty root with `DIR C:\`.
+Stop on any mismatch. From the CD directory, verify `DIR SETUP.EXE`
+before running `SETUP /IE`. The Me disc can be reinserted after each
+F5 handoff.
+
 If a write is uncertain, reboot the RetroBoot CD with only the target.
 An intact prepared state offers **H** again. A complete handoff stays
 visible. Inconsistent records block the operation. The marker establishes
@@ -743,7 +764,7 @@ restart request on its own.
    requires **F5**, the disk ID and **Enter** again. RetroBoot makes no
    further writes.
 
-**Windows 98 FE and SE.** After the final checks, **F5** asks the BIOS
+**Windows 98 FE, SE and Windows Me.** After the final checks, **F5** asks the BIOS
 to release the CD's emulated 1.44 MB floppy on `A:` when supported.
 This also applies to the trial. The CD stays in the drive. If needed,
 switch to the original disc after control passes to Windows.
@@ -810,10 +831,9 @@ attempt can use a separate copy of the pre-trial disk.
 **Disposable fixtures only.** The MS-DOS 6.22 installation on P1 had a
 blank MBR bootstrap before **F6**. Alongside blank code and two project
 test bootstraps, **F6** recognizes the shared Windows 95 RTM and OSR1
-bootstrap on FAT16 and the Windows 95 B and Windows 98 FE and SE code on
-FAT32. Both German Windows 98 editions wrote
-the same bootstrap. The wizard selection determines the edition in the
-plan. The bootstrap and FAT type must match the first approved target's
+bootstrap on FAT16. On FAT32 it recognizes the Windows 95 B code and
+the bootstrap shared by Windows 98 FE, SE and Windows Me. The wizard
+selection determines the edition in the plan. The bootstrap and FAT type must match the first approved target's
 built-in profile. The CD checks the fixed code, drive
 number and clock separately. Unknown code or a missing or invalid Windows
 stamp blocks installation even after a successful trial.

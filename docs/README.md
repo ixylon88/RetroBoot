@@ -49,7 +49,7 @@
 | [Windows 95 C OSR2.5 auf P2](InstallerWin95C.de.md) · [English](InstallerWin95C.md) | Editionskennung vor dem ersten Start, IE 4.01 mit RealPlayer, USB-Pakete, MBR-Uhrzeit und F6-Reparatur |
 | [Windows 98 Erstausgabe auf P3](InstallerWin98FE.de.md) · [English](InstallerWin98FE.md) | Deutsches OEM-Setup auf FAT32, Vergleich von MBR, Bootsektor und Dateiversionen mit der Zweiten Ausgabe |
 | [Windows 98 SE auf P3](InstallerWin98SE.de.md) · [English](InstallerWin98SE.md) | FAT32, Start der deutschen CD ohne Löschabfrage, drei F5-Neustarts, Diskettenemulation, Prüfstart, Freigabe und F6-Reparatur |
-| [Windows Me auf P3](InstallerWinME.de.md) · [English](InstallerWinME.md) | Deutsches Setup mit privatem Profil, Vergleich von Bootsektoren und Versionsangaben |
+| [Windows Me auf P3](InstallerWinME.de.md) · [English](InstallerWinME.md) | FAT32-Profil auf Taste 7, deutsches Setup, Prüfstart, Freigabe, F6-Reparatur und Start über beide Festplattenmenüs |
 | [Installationsassistent in VirtualBox](Installer-VirtualBox.md) | Zehn Bildschirmfotos von der ersten Prüfung bis zum Beenden, mit Windows 95 OSR2 auf P2 an erster Stelle |
 | [Installationsplanung](InstallationPlan.md) | Betriebssystem und Zielplatz wählen, temporäre Sicht auf primäre und logische Volumes prüfen |
 | [Setup-Partitionssicht](InstallationView.md) | Geprüfte P2-Sicht anwenden und nach einem Kaltstart aus der Sicherung zurücknehmen |

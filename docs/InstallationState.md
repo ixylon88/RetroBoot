@@ -200,8 +200,8 @@ No boot permission survives a reset. B6 records a confirmed restart
 attempt, even if power is lost before the guest starts. It neither records
 success nor advances the next entry or enables a normal menu boot.
 
-For the built-in `win98se` and `win98fe` profiles, F5 handles the CD boot drive
-immediately before transfer, including a trial. The [BIOS call](../bios/end_cd.asm)
+For the built-in `win98se`, `win98fe` and `winme` profiles, F5 handles the CD
+boot drive immediately before transfer, including a trial. The [BIOS call](../bios/end_cd.asm)
 follows [El Torito 1.0, section 6.2 and figure 9](https://www.quaxio.com/files/2018/bootable_cd_retro_game_tweet/el_torito.pdf#page=17).
 Only a boot from drive `0x00` requests status with INT 13h, AX = `0x4B01`.
 A valid 19-byte packet must report a 1.44 MB floppy on that drive with
@@ -211,8 +211,9 @@ release of that mapping. On success the debug log records
 in place and makes no disk writes. An unsupported service, a different
 mapping or a failed release preserves the existing transfer path. There
 are no further boot-medium reads. The [Second Edition test](InstallerWin98SE.md)
-compares both paths. The [first edition test](InstallerWin98FE.md)
-records the handoff for that separate profile.
+compares both paths. The [first edition test](InstallerWin98FE.md) and
+[Windows Me test](InstallerWinME.md#built-in-profile) record the handoff
+for each of the other profiles.
 
 ### Changed DOS volume serial
 
@@ -382,13 +383,14 @@ RTM and OSR1 use CHS FAT16. The other entries below use FAT32.
 | `win95osr2` | [Windows 95 B, OSR2.1](InstallerWin95B.md) | `6607f7b50753db32939576cd1f1e232a0809f82228c95ac789101ea23944a6d2` |
 | `win98se` | [Windows 98 SE](InstallerWin98SE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 | `win98fe` | [Windows 98 first edition](InstallerWin98FE.md) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
+| `winme` | [Windows Me](InstallerWinME.md#built-in-profile) | `aff6f9e75c39545069d994c2cee1c7d10f5da18af8080b2e95b3d5216dad15eb` |
 
 The German Windows 95 RTM and OSR1 CDs produced the same bootstrap.
-The two Windows 98 CDs also share one bootstrap. F6 cannot identify
-the edition within either pair from LBA 0. The stored profile code
-and name preserve the selection in the wizard.
-A Windows 95 B bootstrap on a Windows 98 target or the reverse blocks
-installation. Private copies have no Windows fingerprint entry. All checks
+The two Windows 98 CDs and Windows Me produced a second shared
+bootstrap. F6 cannot distinguish the editions within either group from
+LBA 0. The saved profile code and name preserve the wizard selection.
+A Windows 95 B bootstrap on a Windows 98 or Me target, or the reverse,
+blocks installation. Private copies have no Windows fingerprint entry. All checks
 use the following zero-based offsets.
 
 | MBR bytes | Check |

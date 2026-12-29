@@ -124,6 +124,15 @@ allowed FE to reach the desktop. Both editions passed the trial, approval
 and F6 repair checks. Both RetroBoot HDD menus then started Windows
 without removable media.
 
+For [German Windows Me](docs/InstallerWinME.md#built-in-profile),
+**3**, **7** selects the built-in Me profile on P3 FAT32. On the
+tested CD, **F3** twice left the initial Setup prompt and returned to
+the CD directory for a target check before `SETUP /IE`. Windows 98 FE,
+98 SE and Me wrote identical MBR code. The wizard keeps the selected
+edition in the installation record. Both CDs installed and repaired
+the menu. Both HDD menus started Me without a CD. [Device warnings](docs/InstallerWinME.md#boot-result-and-limits)
+also appeared on a direct Windows MBR boot.
+
 The [MS-DOS 6.22 test on P1](docs/InstallerDos622.md#hdd-startup)
 followed the installation from a custom German CD through verification,
 approval and F6. With the CD removed, the RetroBoot menu started DOS
