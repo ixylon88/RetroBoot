@@ -285,7 +285,7 @@ static const char *restore_order(rb_setup_plan *plan)
     for (i = 0; i < live.count; ++i) {
         item = live.choice[i];
 #ifdef RB_SETUP_SECOND
-        /* F4 checks the exact ordered metadata separately. Keep every
+        /* F4 checks ordered metadata and F3 checks installed files separately. Keep every
            profile and layout check in rb_setup_assign for the second slot. */
         if (i == 1 && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
             plan->targets[choices[item].slot].occupied = RB_INSTALL_NO_LBA;
@@ -518,7 +518,7 @@ void rb_trial_get(rb_trial_info *info)
 
 #endif
 
-#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD)
+#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD) && !defined(RB_SETUP_FOLLOW)
 /* The first entry is the only one that can be READY in this record format.
    Bind the second entry by saved order, even for repeated OS profiles. */
 static const char *next_plan(rb_setup_plan *plan)

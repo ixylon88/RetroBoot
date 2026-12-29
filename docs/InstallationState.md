@@ -65,7 +65,7 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, F4, F5, F6, F7 and wizard HDD loader understand
+ranges. Only the matching wizard, F3, F4, F5, F6, F7 and wizard HDD loader understand
 the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F4, F5, F6, F7 and the installed HDD stage check the live volume against
+bytes. F3, F4, F5, F6, F7 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -476,10 +476,80 @@ The F7 single-writer and flush assumptions also apply to F4. Both markers
 are outside the file length. Recovery requires the actual disk or a
 sector-level copy that preserves the entire cluster.
 
+## Second-system restarts and approval
+
+[CD F3](Installer.md#restart-and-approve-the-second-system) loads
+`RBFOLLOW.BIN`. The only possible boot target is position two in the
+saved order. The first approval, both configuration files, A7/B8 and all
+three F7/F4 records stay unchanged. No F3 write can reach a primary,
+the partition tables or the earlier records.
+
+### Checks before a second-system boot
+
+F3 reconstructs both F7 views using the original 440 bytes in `RBNEXT01`.
+The journal must match the first approval and current observations of
+the hidden first system. The saved code must satisfy the first profile's
+bootstrap policy. All 72 switched tail bytes and the EBRs must still match.
+Setup can leave the code unchanged or install a recognized Windows
+bootstrap for the second profile and FAT width. The first F3 record pins
+the full resulting MBR, including the stamp. F3 never runs or repairs it.
+
+The CD requires the exact `RBFMT201` and `RBMED201` sectors and checks the
+active volume using the same installed FAT readers as F5. It compares
+the plan, both systems, the previous records and unused L2 space again
+after confirmation and after each flushed write. The CD reads each
+written sector back through BIOS and ATA. A failed check blocks transfer.
+Only a restart or trial passes the checked second VBR and partition entry
+to the handoff routine. The Windows 98/Me CD emulation rule follows the
+second profile.
+
+### Ordered records
+
+The F3 ATA table contains only the three sectors after `RBSTATE.A`,
+within its four-sector cluster. The reference addresses are shown below.
+All three records use 512 bytes and little-endian integers.
+
+| Step | Signature | LBA | Result |
+| --- | --- | --- | --- |
+| First restart | `RBRUN201` | `0x00AFC3F2` | Further confirmed Setup restarts make no writes |
+| Verification | `RBTRY201` | `0x00AFC3F3` | Trial consumed before transfer |
+| Approval | `RBAPP201` | `0x00AFC3F4` | Read-only checks on later F3 visits |
+
+| Offset | Bytes | Contents |
+| --- | --- | --- |
+| 0 | 8 | Signature for this position |
+| 8 | 4 | CRC32 of reconstructed `RBMED201` bytes 0–507 |
+| 12 | 4 | CRC32 of all 512 live MBR bytes |
+| 16 | 4 | Start LBA of the second primary |
+| 20 | 4 | FAT serial |
+| 24 | 24 | VBR CRC32, two trial fingerprints and three system file sizes, or zeros as described below |
+| 48 | 460 | Zero |
+| 508 | 4 | CRC32 of bytes 0–507 |
+
+The first restart normally leaves bytes 24–47 zero so Setup can update
+its files between boots. When MS-DOS on FAT16 changes the serial, the
+first restart requires separate acceptance and pins the full observation
+immediately. Trial and approval always include the full observation.
+
+F3 reconstructs every sector from the checked disk. Only a complete
+ordered prefix, at most one matching new prefix with a zero suffix,
+and zero sectors thereafter qualify. Cold recovery requires a fresh
+confirmation. A partial trial permits only trial review or cancellation.
+A complete trial permits no further transfer, including when a failed
+flush or power loss left the whole record visible before the boot.
+The trial CRC is displayed before confirmation and must be recorded
+externally. It checks consistency across boots. Only a separate human
+confirmation after a successful boot attests to the result.
+
+The F7 single-writer, flush and external sector backup assumptions apply
+here too. The records occupy cluster slack outside the file length.
+A second approval does not yet publish a joint HDD configuration or
+authorize a switch to position three.
+
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
-program. The CD still checks Rescue before presenting the six choices.
+program. The CD still checks Rescue before presenting the seven choices.
 The HDD stage is linked with read-only disk services. Neither program
 performs a Setup restart or changes a configuration or state record.
 

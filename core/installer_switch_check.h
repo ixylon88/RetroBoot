@@ -5,7 +5,9 @@
 #include "installer_first.h"
 #include "installer_mbr.h"
 #include "installer_transition.h"
-#ifdef RB_SETUP_SECOND
+#ifdef RB_SETUP_FOLLOW
+#include "setup_follow.h"
+#elif defined(RB_SETUP_SECOND)
 #include "setup_target.h"
 #else
 #include "setup_switch.h"
@@ -35,14 +37,26 @@ static int classify(const rb_u8 *journal, const rb_trial_info *info)
 {
     rb_install_tables view;
     rb_u8 before[512];
+#ifdef RB_SETUP_FOLLOW
+    const rb_u8 *code = journal + 60;
+#else
+    const rb_u8 *code = MBR;
+#endif
     rb_install_render(view, rb_setup_original, plan.order[0] + 1);
-    rb_copy_bytes(before, MBR, 440);
+    rb_copy_bytes(before, code, 440);
     rb_copy_bytes(before + 440, view[0] + 440, 72);
     rb_install_render(view, rb_setup_original, plan.order[1] + 1);
-    rb_copy_bytes(next_mbr, MBR, 440);
+    rb_copy_bytes(next_mbr, code, 440);
     rb_copy_bytes(next_mbr + 440, view[0] + 440, 72);
     switch_record(intent, before, next_mbr, info, &observed, evidence.digest);
+#ifdef RB_SETUP_FOLLOW
+    /* Only a completed switch qualifies. Setup may have replaced the
+       bootstrap. Never let it redefine the two original F7 views. */
+    return equal(journal, intent, 512) && equal(MBR + 440, next_mbr + 440, 72)
+        ? SWITCH_DONE : SWITCH_INVALID;
+#else
     return switch_status(MBR, journal, intent, before, next_mbr);
+#endif
 }
 
 static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
@@ -63,14 +77,26 @@ static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
     rb_trial_get(&info);
     if (!info.staged || info.vbr_crc != observed.boot_crc) { return RB_RS_WZ_TRIAL_CRC; }
     t = &plan.targets[plan.order[0]];
+#ifndef RB_SETUP_FOLLOW
     plan.error_lba = 0;
     if (!fixture_code(MBR) && !rb_windows_mbr_known(MBR, t->os, t->fat.bits)) {
         return RB_RS_WZ_HD_FOREIGN;
     }
+#endif
     error = read_both(SWITCH_LBA, journal);
     if (error) { return error; }
     *status = classify(journal, &info);
     if (!*status) { return RB_RS_WZ_SWITCH_BAD; }
+#ifdef RB_SETUP_FOLLOW
+    if (!fixture_code(journal + 60) && !rb_windows_mbr_known(journal + 60, t->os, t->fat.bits)) {
+        return RB_RS_WZ_HD_FOREIGN;
+    }
+    t = &plan.targets[plan.order[1]];
+    plan.error_lba = 0;
+    if (!equal(MBR, journal + 60, 440) && !rb_windows_mbr_known(MBR, t->os, t->fat.bits)) {
+        return RB_RS_WZ_HD_FOREIGN;
+    }
+#endif
     return unused();
 }
 

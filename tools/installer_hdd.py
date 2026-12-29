@@ -4,11 +4,11 @@ from zlib import crc32
 
 try:
     from .build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from .installer_draft import fixture
+    from .installer_draft import fixture, follow_lbas
     from .installer_layout import DEFAULT_LAYOUT
 except ImportError:
     from build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from installer_draft import fixture
+    from installer_draft import fixture, follow_lbas
     from installer_layout import DEFAULT_LAYOUT
 
 # Contiguous FAT12 file on the same emulated floppy as the F6 program.
@@ -130,14 +130,19 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # cluster. F6 already requires it to be blank before deployment.
     journal = files[3] + 1
     reserved = [journal, journal + 1, journal + 2]
+    # F3 can only append the three second-system restart records in
+    # RBSTATE.A cluster slack. No FAT, MBR or state file destination.
+    follow = follow_lbas(files)
     if (admin['fat']['sectors_per_cluster'] != 4 or reserved[-1] >= saved
-            or set(reserved).intersection([*files, *lbas])):
+            or set(reserved + follow).intersection([*files, *lbas])):
         raise ValueError('Installer journals overlap HDD deployment')
-    for program, allowed in (('switch', [journal]), ('target', reserved)):
+    for program, allowed in (('switch', [journal]), ('target', reserved), ('follow', reserved + follow)):
         ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused(allowed))
         header = (native_header +
                   f'#define SWITCH_LBA {journal}UL\n'
                   'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
+        if program == 'follow':
+            header += f'#define FOLLOW_LBA {follow[0]}UL\n'
         (dest / f'setup_{program}.h').write_text(header, encoding='ascii')
     (dest / 'setup_switch_lbas.inc').write_text(f'dd {journal},0\n', encoding='ascii')
     assemble('switch-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SWITCH=1',
@@ -159,9 +164,20 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     common = checks('setup-hdd-layout', 'restart-preview', 'target-draft', 'target')
     link('setup-target', ['setup-restart', 'runtime', 'target-ui', 'setup-mbr', *common,
                           'installer-ide', 'floppy', 'target-writer'], seal_payload)
+    assemble('follow-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_FOLLOW=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    flags.append('-dRB_SETUP_FOLLOW=1')
+    compile_c('follow-ui', 'core/installer_follow.c', *flags)
+    compile_c('follow-draft', 'core/installer_draft.c', *flags)
+    common = checks('setup-hdd-layout', 'setup-hdd-check', 'follow-draft', 'target')
+    link('setup-follow', ['setup-restart', 'runtime', 'follow-ui', 'setup-mbr', *common,
+                          'installer-ide', 'floppy', 'follow-writer', 'end-cd', 'vbr-handoff'], seal_payload)
+    symbols = (dest / 'setup-follow.map').read_text()
+    if '_rb_handoff' not in symbols or '_rb_trial_stage' in symbols or '_rb_trial_advance' in symbols:
+        raise ValueError('Invalid second restart handoff or first-approval writer')
     for program in ('setup-switch', 'setup-target'):
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
     return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin',
-            dest / 'setup-switch.bin', dest / 'setup-target.bin']
+            dest / 'setup-switch.bin', dest / 'setup-target.bin', dest / 'setup-follow.bin']

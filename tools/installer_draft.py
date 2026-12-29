@@ -79,6 +79,13 @@ def draft_choices(mbr, binding, profiles):
     return _choice_fields(mbr, binding, profiles, legacy=True)
 
 
+def follow_lbas(files):
+    """Only the slack of RBSTATE.A belongs to second-system progress."""
+    if files[3] - files[2] != 4:
+        raise ValueError('Unexpected state cluster size')
+    return list(range(files[2] + 1, files[3]))
+
+
 def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     _, extents, binding, files = fixture(disk)
     start = binding['admin_start']
@@ -174,6 +181,10 @@ def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     second = [files[3] + 2, *lbas[4:], files[3] + 3]
     view = [offset // SECTOR for offset in (tables[1], tables[3], tables[0])]
     protected = {offset // SECTOR for offset in tables} | {*files, files[3] + 1}
+    follow = follow_lbas(files)
+    if set(follow) & (protected | set(second)):
+        raise ValueError('Second progress overlaps a protected sector')
+    (destination / 'setup_follow_lbas.inc').write_text('dd ' + ', '.join(map(str, follow)) + '\n', encoding='ascii')
     if set(second) & protected:
         raise ValueError('Second target overlaps a protected sector')
     emit('installer_second_data.h', 'setup_target_lbas.inc', second, 3, f'#define MEDIA_INDEX {len(second) - 1}')

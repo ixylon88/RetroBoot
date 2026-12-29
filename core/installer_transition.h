@@ -30,6 +30,7 @@ static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
+#ifndef RB_SETUP_FOLLOW
 /* A completed prefix of the new sector followed by the old suffix.
    Equal bytes make the cut ambiguous, never the resulting image. */
 static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
@@ -58,4 +59,5 @@ static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *e
     }
     return SWITCH_NEW;
 }
+#endif
 #endif

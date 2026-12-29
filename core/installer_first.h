@@ -14,7 +14,7 @@ static rb_handoff_buffer boot;
 static rb_installed_reference evidence;
 static rb_setup_volume observed;
 
-/* Bound the installed FAT reader to the first planned primary. Pin every
+/* Bound the installed FAT reader to the selected primary. Pin every
    sector it uses, including the root and both copies of visited FAT links. */
 static rb_u16 __cdecl checked_read(rb_u32 lba, rb_u8 *out, void *opaque)
 {
@@ -47,13 +47,25 @@ static const char *isolated(rb_u16 slot)
     return 0;
 }
 
+#ifdef RB_SETUP_FOLLOW
+static const char *inspect_target(rb_u16 phase, rb_u16 step)
+{
+    static const rb_setup_volume no_volume = {0};
+#else
 static const char *inspect(rb_u16 phase)
 {
-    rb_u16 slot = plan.order[0];
+    enum { step = 0 };
+#endif
+    rb_u16 slot = plan.order[step];
     const rb_setup_target *t = &plan.targets[slot];
     rb_install_snapshot *s = &plan.base;
+    /* The original A/B proof only describes position one. F3 validates
+       position two against its own ordered records after the FAT read. */
     const rb_setup_volume *saved = rb_trial_volume();
     const char *error = rb_draft_verify(&plan, phase);
+#ifdef RB_SETUP_FOLLOW
+    if (step) { saved = &no_volume; }
+#endif
     if (!error) { error = isolated(slot); }
     if (error) { return error; }
     s->start = t->start;
@@ -67,7 +79,7 @@ static const char *inspect(rb_u16 phase)
     clear((rb_u8 *)&evidence, sizeof(evidence));
     evidence.serial = saved->serial ? saved->serial : rb_install_disk_id ^ t->start;
 #ifndef RB_SETUP_HDD
-    if (phase == RB_INSTALL_MEDIA_HANDOFF && t->fat.bits == 16 && RB_INSTALL_IS_DOS(t->os)) {
+    if ((step || phase == RB_INSTALL_MEDIA_HANDOFF) && t->fat.bits == 16 && RB_INSTALL_IS_DOS(t->os)) {
         evidence.serial = 0;
     }
 #endif
@@ -84,6 +96,13 @@ static const char *inspect(rb_u16 phase)
     }
     return rb_draft_verify(&plan, phase);
 }
+
+#ifdef RB_SETUP_FOLLOW
+static const char *inspect(rb_u16 phase)
+{
+    return inspect_target(phase, 0);
+}
+#endif
 
 static const char *recheck(rb_u16 phase, const rb_installed_reference *review)
 {

@@ -28,7 +28,7 @@ typedef struct {
     rb_u8 fat[2][512], sector[512];
 } fat_reader;
 #ifdef RB_SETUP_SECOND
-/* F4 reads only the installed first target. The two mutually exclusive
+/* F4 and F3 inspect one volume at a time. The mutually exclusive
    readers can reuse a single workspace in the 64 KiB CD application. */
 #define fs rb_second_fat_workspace
 #ifdef RB_INSTALLED_FAT16

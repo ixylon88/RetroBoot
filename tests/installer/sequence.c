@@ -13,7 +13,7 @@ static rb_setup_plan plan;
 static rb_u16 count, slots[3], systems[3], detached, occupied;
 static unsigned int writes, number;
 #ifdef RB_SETUP_RESTART
-#include "installer_second.h"
+#include "installer_follow.h"
 #include "installer_second_data.h"
 /* Use the production renderer for cut tests. The synthetic BIOS scan
    below still represents occupancy with just one VBR per target. */
@@ -264,14 +264,36 @@ static void check_next(void)
     CHECK(seen == length && !writes);
 }
 
-/* Every byte boundary in every F4 step. Even a complete later sector
+/* Every byte boundary in every F4 and F3 step. Even a complete later sector
    cannot advance a gap. A foreign last byte is never a torn write. */
+static void append_cuts(rb_u16 i, const rb_u8 *data)
+{
+    rb_second_prefix p;
+    rb_u16 j;
+    sector live;
+    memset(live, 0, 512);
+    for (j = 0; j <= 512; ++j) {
+        p.done = i;
+        p.cut = 0;
+        CHECK(second_accept(&p, i, live, data));
+        CHECK(p.done == i + !memcmp(live, data, 512));
+        if (p.done == i) {
+            CHECK(p.cut <= j && !memcmp(live, data, p.cut));
+            CHECK(!p.cut || live[p.cut - 1]);
+            CHECK(!second_accept(&p, i + 1, data, data));
+        }
+        if (j < 512) { live[j] = data[j]; }
+    }
+    p.done = i;
+    live[511] = data[511] == 1 ? 2 : 1;
+    CHECK(!second_accept(&p, i, live, data));
+}
+
 static void second_cuts(const rb_u8 *intent)
 {
-    rb_u16 slot = slots[1], end = formats[slot].count + 1, i, j;
+    rb_u16 slot = slots[1], end = formats[slot].count + 1, i;
     const rb_setup_target *t = &plan.targets[slot];
-    rb_second_prefix p;
-    sector data, live;
+    sector data;
     CHECK(write_lbas[0] == file_lbas[STATE_B] + 2 && write_lbas[MEDIA_INDEX] == file_lbas[STATE_B] + 3);
     CHECK(write_lbas[formats[slot].index + end - 2] == t->start);
     for (i = 0; i <= end; ++i) {
@@ -285,22 +307,32 @@ static void second_cuts(const rb_u8 *intent)
             rb_fat_empty_sector(data, &t->fat, t->start, t->end - t->start + 1,
                                 rb_install_disk_id, plan.base.geometry, lba);
         }
-        memset(live, 0, 512);
-        for (j = 0; j <= 512; ++j) {
-            p.done = i;
-            p.cut = 0;
-            CHECK(second_accept(&p, i, live, data));
-            CHECK(p.done == i + !memcmp(live, data, 512));
-            if (p.done == i) {
-                CHECK(p.cut <= j && !memcmp(live, data, p.cut));
-                CHECK(!p.cut || live[p.cut - 1]);
-                CHECK(!second_accept(&p, i + 1, data, data));
-            }
-            if (j < 512) { live[j] = data[j]; }
+        append_cuts(i, data);
+    }
+    {
+        rb_u32 media_crc = rb_crc32(data, 508);
+        rb_setup_volume v;
+        memset(&v, 0, sizeof(v));
+        v.serial = rb_install_disk_id ^ t->start;
+        v.boot_crc = 12345;
+        v.trial[0] = 67890;
+        v.sizes[0] = 243;
+        for (i = 0; i < FOLLOW_DONE; ++i) {
+            rb_u32 crc = follow_record(data, i, media_crc, 42, t->start, &v);
+            CHECK(crc == rb_crc32(data, 508));
+            CHECK(!memcmp(data + 508, &crc, 4));
+            CHECK(!memcmp(data + 20, &v, i == FOLLOW_RUN ? 4 : sizeof(v)));
+            append_cuts(i, data);
+            /* A change of payload must affect both proof records.
+               Ordinary Setup restarts may still update their files. */
+            v.trial[0] ^= 1;
+            CHECK((follow_record(data, i, media_crc, 42, t->start, &v) == crc) == (i == FOLLOW_RUN));
+            v.trial[0] ^= 1;
         }
-        p.done = i;
-        live[511] = data[511] == 1 ? 2 : 1;
-        CHECK(!second_accept(&p, i, live, data));
+        v.serial ^= 1;
+        follow_record(data, FOLLOW_RUN, media_crc, 42, t->start, &v);
+        CHECK(!memcmp(data + 20, &v, sizeof(v)));
+        append_cuts(FOLLOW_RUN, data);
     }
 }
 

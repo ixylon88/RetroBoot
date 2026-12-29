@@ -36,6 +36,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | CD key | Purpose |
 | --- | --- |
 | **Enter** | Open the installation wizard |
+| **F3** | [Restart, verify and approve the second system](docs/Installer.md#restart-and-approve-the-second-system) after the F4 handoff |
 | **F4** | [Prepare the active second target after F7](docs/Installer.md#prepare-and-hand-off-the-second-target) and separately record the media handoff |
 | **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
 | **F6** | [Install HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
@@ -86,11 +87,14 @@ and changes the active and hidden flags of the first two selected primaries.
 After interruption the [journal](docs/InstallationState.md#switching-to-the-second-target)
 allows a fresh review from the CD. After the switch, **F4** prepares the
 empty second partition. **H** requires separate confirmation and records
-the handoff on L2. Stop at the external DOS prompt or initial Setup screen.
-Controlled Setup restarts and approval still cover the first system only.
+the handoff on L2. After the external media check and initial Setup file
+copy, **F3** restarts the **second** system in the saved order. A separate
+**V** trial and a cold return to **F3** allow approval. The first approval
+stays intact. This test ends at read-only confirmation of both systems.
+HDD deployment still requires the separate first-system copy.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
-pristine guest disk's first sector. After approval, **F6** saves the full
+pristine guest disk's first sector. Before any F7 switch, **F6** saves the full
 current MBR on L2, adds the loader beside the four existing records and
 switches the MBR last. Only bytes 0–439 can change. On the next HDD-only
 boot, **Enter** starts the first approved system. Unknown code blocks F6.
