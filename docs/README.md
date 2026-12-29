@@ -46,6 +46,7 @@
 | [Windows 95 A auf P1](InstallerWin95A.de.md) · [English](InstallerWin95A.md) | OSR1, Vergleich mit RTM und unterschiedliche Datei- und Produktversionen der Shell |
 | [Windows 95 B OSR2.0 auf P2](InstallerWin95B20.de.md) | Vergleich mit OSR2.1, USB-Zusatz, IOS-Schutzfehler, geänderte `IO.SYS`, Freigabe und Festplattenstart |
 | [Windows 95 B OSR2.1 auf P2](InstallerWin95B.de.md) | FAT32, zwei F5-Neustarts, Freigabe, Uhrzeit im MBR, F6-Einbau und Start über das RetroBoot-Menü |
+| [Windows 95 C OSR2.5 auf P2](InstallerWin95C.de.md) · [English](InstallerWin95C.md) | Editionskennung vor dem ersten Start, IE 4.01 mit RealPlayer, USB-Pakete, MBR-Uhrzeit und F6-Reparatur |
 | [Windows 98 Erstausgabe auf P3](InstallerWin98FE.de.md) · [English](InstallerWin98FE.md) | Deutsches OEM-Setup auf FAT32, Vergleich von MBR, Bootsektor und Dateiversionen mit der Zweiten Ausgabe |
 | [Windows 98 SE auf P3](InstallerWin98SE.de.md) · [English](InstallerWin98SE.md) | FAT32, Start der deutschen CD ohne Löschabfrage, drei F5-Neustarts, Diskettenemulation, Prüfstart, Freigabe und F6-Reparatur |
 | [Windows Me auf P3](InstallerWinME.de.md) · [English](InstallerWinME.md) | Deutsches Setup mit privatem Profil, Vergleich von Bootsektoren und Versionsangaben |
