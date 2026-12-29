@@ -153,7 +153,7 @@ static void changes(rb_u16 step)
 }
 #endif
 
-#ifndef RB_SETUP_HDD
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_FOLLOW)
 static void progress_bar(rb_u16 row, rb_u32 done, rb_u32 total)
 {
     rb_u16 percent = (rb_u16)(done * 100 / total);

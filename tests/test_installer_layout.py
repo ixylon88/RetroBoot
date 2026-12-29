@@ -92,6 +92,8 @@ class InstallerLayoutTests(unittest.TestCase):
                     self.assertEqual((path / 'setup_target_lbas.inc').read_text(),
                                      'dd ' + ', '.join(map(str, target_writes)) + '\n')
                     self.assertIn('{' + ','.join(f'{lba}UL' for lba in target_writes) + '}', second)
+                    self.assertEqual((path / 'setup_follow_lbas.inc').read_text(),
+                                     'dd 11518962, 11518963, 11518964\n')
                     self.assertIn(f'#define VIEW_INDEX {len(writes)}\n', header)
                     writes.extend((10474380, 11647125, 0))
                     self.assertEqual((path / 'installer_draft_lbas.inc').read_text(),

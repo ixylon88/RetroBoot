@@ -2,32 +2,15 @@
    partition or treat a request to restart as installation success. */
 #include "installer_first.h"
 
-extern rb_u16 __cdecl rb_release_cd_floppy(void);
+#include "installer_restart_ui.h"
 
 static int confirm_restart(int first, int changed)
 {
-    rb_u16 key;
     review_target(first ? RB_RS_WZ_RESTART_FIRST : RB_RS_WZ_RESTART_NEXT);
     text(16, 4, "L2  RBSTATE.B", CYAN);
     number(16, 19, rb_draft_state_lba(1), 8, BRIGHT);
     text(16, 31, first ? "4 -> 6" : "6", GOLD);
-    text(18, 4, RB_RS_WZ_RESTART_DIRECT, NORMAL);
-    if (changed) {
-        text(8, 4, RB_RS_WZ_VOLUME_NOTICE, GOLD);
-        text(17, 4, RB_RS_WZ_VOLUME_PAIR, CYAN);
-        number(17, 34, rb_install_disk_id ^ plan.base.start, 8, BRIGHT);
-        text(17, 45, "->", CYAN);
-        number(17, 48, observed.serial, 8, GOLD);
-        text(20, 4, RB_RS_WZ_VOLUME_ASK, GOLD);
-        key_bar(RB_RS_WZ_VOLUME_KEYS);
-        marker("RB INSTALLER VOLUME CONFIRM");
-        do { key = rb_console_key(); } while (key != 27 && key != RB_RS_WZ_TRIAL_KEY[0]);
-        if (key == 27) { return 0; }
-    }
-    if (!first) { text(19, 4, RB_RS_WZ_TRIAL_OFFER, GOLD); }
-    return confirm_hex("RB INSTALLER RESTART CONFIRM", RB_RS_WZ_RESTART_CONFIRM,
-                       RB_RS_WZ_RESTART_READY, "RB INSTALLER RESTART READY",
-                       rb_install_disk_id, first ? ASK_DISK : OFFER_TRIAL);
+    return restart_input(first, changed);
 }
 
 /* External, operator-held comparison across the cold boot. Exclude runtime
@@ -54,15 +37,11 @@ static int confirm_trial(const rb_trial_info *info)
     text(16, 4, "L2  RBSTATE.A", CYAN);
     number(16, 19, rb_draft_state_lba(0), 8, BRIGHT);
     text(16, 31, "5 -> 7", GOLD);
-    text(18, 4, RB_RS_WZ_TRIAL_CODE, CYAN);
-    number(18, 19, trial_code(info), 8, BRIGHT);
-    return confirm_id("RB INSTALLER TRIAL CONFIRM", RB_RS_WZ_TRIAL_NOTE,
-                      RB_RS_WZ_TRIAL_BOOT, "RB INSTALLER TRIAL READY");
+    return trial_input(trial_code(info));
 }
 
 static int confirm_approval(const rb_trial_info *info)
 {
-    rb_u16 key;
     review_target(RB_RS_WZ_TRIAL_PENDING);
     text(8, 4, RB_RS_WZ_TRIAL_LIMIT, BRIGHT);
     if (info->staged) {
@@ -76,16 +55,7 @@ static int confirm_approval(const rb_trial_info *info)
     text(17, 4, "L2  RBSTATE.B", CYAN);
     number(17, 19, rb_draft_state_lba(1), 8, BRIGHT);
     text(17, 31, "6 -> 8", GOLD);
-    if (!confirm_hex("RB INSTALLER TRIAL RETURN", RB_RS_WZ_TRIAL_INPUT,
-                     RB_RS_WZ_TRIAL_REVIEW, "RB INSTALLER TRIAL MATCH", trial_code(info), ASK_CODE)) {
-        return 0;
-    }
-    bar(20, 4, 72, NORMAL);
-    text(20, 4, RB_RS_WZ_TRIAL_ASK, GOLD);
-    key_bar(RB_RS_WZ_TRIAL_KEYS);
-    marker("RB INSTALLER APPROVE CONFIRM");
-    do { key = rb_console_key(); } while (key != 27 && key != RB_RS_WZ_TRIAL_KEY[0]);
-    return key != 27;
+    return approval_input(trial_code(info), RB_RS_WZ_TRIAL_KEYS);
 }
 
 static void next_target(rb_u16 row)
@@ -225,16 +195,7 @@ static rb_u16 run(rb_u16 drive)
         error = recheck(next, &review);
         if (error) { return blocked(error); }
     }
-    rb_video_console();
-    /* Windows 98 SE can stall in Grpconv if an emulated A: still
-       references the boot CD after the original Setup CD is inserted. */
-    if (!drive && RB_INSTALL_IS_WIN98_OR_ME(plan.targets[plan.order[0]].os)
-            && rb_release_cd_floppy()) {
-        marker("RB INSTALLER CD FLOPPY RELEASED");
-    }
-    marker(action == 'V' ? "RB INSTALLER TRIAL BOOT" : "RB INSTALLER RESTART BOOT");
-    rb_handoff(&boot);
-    return 1;
+    return transfer(drive, plan.order[0], action);
 }
 
 rb_u16 __cdecl rb_restart_run(rb_u16 drive)

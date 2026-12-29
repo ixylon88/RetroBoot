@@ -148,9 +148,19 @@ actual ATA writes and flushes, and exercises partial sectors, cold entry,
 cancellation and changed evidence. With `--freedos`, an independent CD
 checks the new `C:` serial and empty root after both handoffs.
 
+The [F3 path](InstallationState.md#second-system-restarts-and-approval)
+adds three ordered records per multi-entry plan. The host model checks
+710 × 3 × 513 = 1,092,690 interruption positions, plus a separate
+serial-change binding check. The [QEMU campaign](../tools/test_installer_follow.py)
+uses disposable copies with independently encoded F7 and F4 history.
+It checks both FAT widths, repeated Windows 95 B selections, approval
+across languages, changes to either volume, torn records and write or
+flush errors. With `--freedos` it also boots a real FreeDOS kernel on P2.
+These tests do not qualify a second installation from Microsoft media.
+
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-The CD stops at the second media handoff. Setup restart, verification,
-approval and deployment for later entries remain open.
+A shared HDD menu, the third target and consecutive original-media
+installations remain open.
 The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

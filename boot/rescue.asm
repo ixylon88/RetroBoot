@@ -18,6 +18,10 @@ org 0x7C00
     %define RESTART_END (SECOND_END + (RB_RESTART_BYTES + 511) / 512)
     %define HDD_END (RESTART_END + (RB_HDD_BYTES + 511) / 512)
     %define SWITCH_END (HDD_END + (RB_SWITCH_BYTES + 511) / 512)
+    %define TARGET_END (SWITCH_END + (RB_TARGET_BYTES + 511) / 512)
+    %if RB_FOLLOW_BYTES < 33 || RB_FOLLOW_BYTES > RB_HDD_FILE_MAX
+        %error Invalid second restart payload size
+    %endif
     %if RB_TARGET_BYTES < 33 || RB_TARGET_BYTES > RB_HDD_FILE_MAX
         %error Invalid second target payload size
     %endif
@@ -90,7 +94,9 @@ entry:
     cli
     xor ax, ax
     mov ds, ax
+%ifndef RB_INSTALLER_CD           ; .selected sets ES before its first use
     mov es, ax
+%endif
     mov ss, ax
     mov sp, 0x7C00
     cld
@@ -162,22 +168,25 @@ entry:
     mov di, 3
 .retry:
     mov ax, si
+    cwd                         ; emulated floppy LBAs are below 2880
 %else
     mov byte [retries], 3
 .retry:
     mov ax, [lba]
-%endif
     xor dx, dx
+%endif
     mov cx, 18
     div cx
-    mov cl, dl
-    inc cl
 %ifdef RB_INSTALLER_CD
+    inc dx                      ; one-based sector, remainder was below 18
+    mov cx, dx
     shr ax, 1
     rcl dh, 1                   ; remainder < 18, DH was zero
     mov ch, al
     xor dl, dl                  ; CD boot is always emulated floppy A:
 %else
+    mov cl, dl
+    inc cl
     xor dx, dx
     mov si, 2
     div si
@@ -239,7 +248,11 @@ entry:
 %else
     mov cx, RB_RESCUE_BYTES
 %endif
+%ifdef RB_INSTALLER_CD
+    or edx, byte -1
+%else
     mov edx, 0xFFFFFFFF
+%endif
 .byte:
     xor dl, [es:si]
     inc si
@@ -271,7 +284,7 @@ entry:
     cld
     mov si, menu
     call print_line
-    mov si, ready
+    ; print_line consumed the terminator. SI now points at ready.
 .signal:
     lodsb
     out 0xE9, al
@@ -288,15 +301,15 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .load
-    ; F4..F7 are four adjacent 8-byte descriptors. Reject all
+    ; F3..F7 are five adjacent 8-byte descriptors. Reject all
     ; ordinary, extended and out-of-range keys before indexing them.
     test al, al
     jnz .choose
-    sub ah, 0x3e
-    cmp ah, 3
+    sub ah, 0x3d
+    cmp ah, 4
     ja .choose
     shr ax, 5
-    add ax, target_program
+    add ax, follow_program
     xchg ax, bp
 .load:
     jmp .selected
@@ -343,6 +356,8 @@ first_program dw 33, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
 second_program dw FIRST_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
+follow_program dw TARGET_END, RB_FOLLOW_BYTES
+    dd RB_FOLLOW_CRC
 target_program dw SWITCH_END, RB_TARGET_BYTES
     dd RB_TARGET_CRC
 restart_program dw SECOND_END, RB_RESTART_BYTES
@@ -351,8 +366,8 @@ hdd_program dw RESTART_END, RB_HDD_BYTES
     dd RB_HDD_CRC
 switch_program dw HDD_END, RB_SWITCH_BYTES
     dd RB_SWITCH_CRC
-ready db 'RB CD READY', 10
-menu db 13, 10, 'RetroBoot', 13, 10, 13, 10, RB_BOOT_MENU, 13, 10, 0
+menu db 10, 'RetroBoot', 13, 10, 10, RB_BOOT_MENU, 13, 10, 0
+ready db 'RB CD READY', 10      ; must immediately follow menu
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.
 first_program dw 33, FIRST_END, RB_RESCUE_BYTES

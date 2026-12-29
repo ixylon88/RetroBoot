@@ -23,13 +23,16 @@ from test_installer_verify import enter, records
 HOLD, MEDIA = JOURNAL + 1, JOURNAL + 2
 
 
-def fixture(work, slot):
+def fixture(work, slot, profile=2):
     """Independent host records, FAT bytes and order. The first volume is already approved."""
     if slot == 1:
         size, _, base, _, _, ready = records(work, 3)
         after, intent = expected_sectors(base)
+    elif slot == 2:
+        size, _, base, _, _, ready = records(work, 3, order=[(3, 3), (2, profile), (1, 1)])
+        after, intent = expected_sectors(base, 3, reverse(SHOW_P3) + SHOW_P2)
     else:
-        size, _, base, _, _, ready = records(work, 2, order=[(2, 2), (3, 2), (1, 1)])
+        size, _, base, _, _, ready = records(work, 2, order=[(2, 2), (3, profile), (1, 1)])
         after, intent = expected_sectors(base, 2, reverse(SHOW_P2) + SHOW_P3)
     ref = REFS[slot]
     body = intent[8:500] + struct.pack('<II', ref.start, ref.length) + bytes(4)
@@ -88,7 +91,7 @@ def campaign(exe, bios, work, shipped, scope, freedos=False):
         page(ui['WZ_TRIAL_KEY'].lower(), 'SECOND CHECK', ui['WZ_NEXT_SCAN'])
 
     def handoff(page, ui):
-        page(None, 'SECOND MEDIA', ui['WZ_MEDIA_PENDING'], ui['WZ_MEDIA_STOP'], ui['WZ_MEDIA_BOOT'],
+        page(None, 'SECOND MEDIA', ui['WZ_MEDIA_PENDING'], ui['WZ_FOLLOW_HINT'], ui['WZ_MEDIA_BOOT'],
              ui['WZ_MEDIA_FLOPPY'], f'0x{DISK_ID ^ ref.start:08X}', timeout=900)
 
     if scope == 'guards':

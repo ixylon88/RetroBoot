@@ -180,7 +180,7 @@ static const char *run(rb_u16 drive)
     targets(RB_RS_WZ_MEDIA_PENDING, RB_RS_WZ_PREP_EXIT);
     text(16, 4, RB_RS_WZ_MEDIA_BOOT, BRIGHT);
     text(18, 4, RB_RS_WZ_MEDIA_FLOPPY, NORMAL);
-    text(20, 4, RB_RS_WZ_MEDIA_STOP, GOLD);
+    text(20, 4, RB_RS_WZ_FOLLOW_HINT, GOLD);
     marker("RB INSTALLER SECOND MEDIA");
     while (rb_console_key() != 27) {}
     return 0;

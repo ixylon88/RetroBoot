@@ -18,6 +18,7 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 [Festplattenstart und MBR-Reparatur](#festplattenstart-und-mbr-reparatur).
 **F7** [schaltet auf das zweite Ziel um](#auf-das-zweite-ziel-umschalten).
 Danach bereitet **F4 FAT** [das zweite Ziel vor](#zweites-ziel-vorbereiten-und-übergeben).
+**F3 #2** übernimmt [Neustarts und Freigabe des zweiten Systems](#zweites-system-neu-starten-und-freigeben).
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
@@ -46,7 +47,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F4** / **F5** / **F6** / **F7** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F3** / **F4** / **F5** / **F6** / **F7** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -218,7 +219,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F4**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F3**, **F4**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -478,8 +479,8 @@ Einträge denselben Systemnamen haben.
    anhalten. Noch nicht installieren.** Am DOS-Prompt die Seriennummer
    aus `VOL C:` mit der Anzeige der CD vergleichen und mit `DIR C:\` das
    leere Hauptverzeichnis prüfen. Bei Abweichungen sofort anhalten.
-   Der kontrollierte Setup-Neustart mit **F5** gilt bisher nur für das
-   erste System.
+   Damit endet die Prüfung der Medienübergabe. Der folgende Test
+   benötigt eine eigene Plattenkopie mit den Systemdateien auf dem zweiten Ziel.
 
 **Nach einer Unterbrechung der Vorbereitung oder Übergabe** dieselbe CD
 kalt starten und wieder **F4** wählen. Die CD zeigt nur die noch
@@ -488,6 +489,41 @@ erneut formatiert. Jede Fortsetzung erfordert die vollständige Prüfung
 und eine neue Bestätigung. Bei unklaren Änderungen bleiben **F8** zur
 Diagnose und die externe Plattenkopie. Einzelne Dateikopien von L2
 enthalten das [Protokoll](InstallationState.md#preparing-the-second-target) nicht.
+
+## Zweites System neu starten und freigeben
+
+**Nur auf einer entbehrlichen Testkopie nach F7 und F4 → H.** Der Test
+beginnt, wenn das externe Setup die Systemdateien kopiert hat und einen
+Neustart verlangt. Die Sicherungsplatte bleibt getrennt. **F3 #2** meint
+den zweiten Eintrag im Plan. Bei P3 → P1 → P2 startet also P1.
+
+1. Dieselbe Installations-CD starten und **F3** wählen. Reihenfolge,
+   Zielpartition, FAT-Typ und Startsektor prüfen. Nur bei MS-DOS auf
+   FAT16 kann eine geänderte Seriennummer zur gesonderten Bestätigung
+   erscheinen. Bei unerwarteten Werten mit **Esc** abbrechen.
+2. Die acht Hexadezimalstellen der Platten-ID eingeben und **Enter**
+   drücken. Beide Systeme werden erneut geprüft. Beim ersten Neustart
+   schreibt RetroBoot einen Sektor auf L2 und startet den geprüften
+   Partitionsbootsektor. Bei weiteren Setup-Neustarts diesen Schritt
+   über **F3** wiederholen. RetroBoot schreibt dabei nichts.
+3. Erst nach Abschluss von Setup wieder **F3** und dann **V** wählen.
+   Den Prüfcode außerhalb der VM notieren. Die Platten-ID und **Enter**
+   bestätigen den einmaligen Prüfstart. Sein Eintrag wird vor dem Start
+   gespeichert. Ein vollständiger Eintrag sperrt jeden weiteren Start
+   über **F3**, auch nach einer Unterbrechung.
+4. Nur nach beobachtetem DOS-Prompt oder Windows-Desktop des zweiten
+   Systems die VM herunterfahren, die CD kalt starten und mit **F3**
+   zurückkehren. Prüfcode eingeben, **Enter** drücken und die Freigabe
+   mit **J** bestätigen. **Esc** lässt die Freigabe offen.
+
+Nach einer Unterbrechung zeigt **F3** den nächsten zulässigen Schritt.
+Ein unvollständiger Prüfeintrag erlaubt nur **V** oder **Esc**. Bei
+unklarem Start, verlorenem Code oder Widersprüchen bleibt die externe
+Plattenkopie zur Wiederherstellung. **F8** dient der Diagnose.
+
+Nach der Freigabe prüft **F3** beide Systeme nur lesend. Die erste
+Freigabe bleibt unverändert. Hier endet der Test. Ein gemeinsames
+Festplattenmenü und der Wechsel zum dritten Ziel stehen noch aus.
 
 ## Festplattenstart und MBR-Reparatur
 
@@ -584,6 +620,7 @@ separate confirmation. At the CD menu **Enter** opens the wizard,
 [HDD startup and MBR repair](#hdd-startup-and-mbr-repair).
 **F7** [switches to the second target](#switch-to-the-second-target).
 Then **F4 FAT** [prepares the second target](#prepare-and-hand-off-the-second-target).
+**F3 #2** handles [restarts and approval of the second system](#restart-and-approve-the-second-system).
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
@@ -603,7 +640,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or **F4** / **F5** / **F6** / **F7** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F3** / **F4** / **F5** / **F6** / **F7** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -760,7 +797,7 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F4**, **F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
+**F3**, **F4**, **F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -990,8 +1027,9 @@ selects P1 even if two profiles have the same display name.
    medium. Use a matching startup floppy with a CD driver if necessary.
    **Stop at the DOS prompt or first Setup screen. Do not install yet.**
    At a DOS prompt, compare `VOL C:` with the displayed serial and check
-   the empty root with `DIR C:\`. Stop on any mismatch. The current **F5**
-   Setup restart path supports only the first system.
+   the empty root with `DIR C:\`. Stop on any mismatch. This completes the
+   media handoff check. The next test requires a separate disk copy
+   with the system files on the second target.
 
 **After an interruption during preparation or handoff**, cold-boot the
 same CD and select **F4** again. The review lists only outstanding sectors.
@@ -999,6 +1037,40 @@ A complete filesystem is never formatted again. Each continuation requires
 a new confirmation and full check. For uncertain changes, use **F8** for
 diagnosis and keep the external disk copy. File-level copies of L2 omit
 the [journal](InstallationState.md#preparing-the-second-target).
+
+## Restart and approve the second system
+
+**Disposable copy only, after F7 and F4 → H.** The test starts when
+external Setup has copied the system files and requests a restart.
+Keep the backup detached. **F3 #2** selects the second entry in the
+saved order. P3 → P1 → P2 therefore boots P1.
+
+1. Boot the same installer CD and select **F3**. Check the order, slot,
+   FAT type and boot sector address. Only MS-DOS on FAT16 can offer a
+   separate confirmation of a changed serial. **Esc** cancels on any
+   unexpected value.
+2. Enter the eight disk ID digits and press **Enter**. Both systems are
+   checked again. On the first restart RetroBoot records one sector on L2
+   and boots the checked partition sector. Repeat with **F3** for later
+   Setup restarts. RetroBoot makes no writes on those restarts.
+3. Only after Setup finishes, select **F3** and then **V**. Record the
+   trial code outside the VM. The disk ID and **Enter** confirm a single
+   verification boot. The CD records the trial before transferring
+   control. A complete trial record blocks another **F3** boot, even
+   after interruption.
+4. Only after the second system reaches the DOS prompt or Windows desktop,
+   shut down, cold-boot the CD and select **F3**. Enter the trial code,
+   press **Enter** and confirm approval with **Y**. **Esc** leaves
+   approval pending.
+
+After interruption, **F3** offers the next permitted step. A partial
+trial record allows only **V** or **Esc**. If the boot result is uncertain,
+the code is lost or the checks disagree, recovery requires the external
+disk copy. **F8** provides read-only diagnosis.
+
+After approval **F3** checks both systems read-only. The first approval
+remains intact. The test ends here. A shared HDD menu and a switch to
+position three remain open.
 
 ## HDD startup and MBR repair
 
@@ -1118,6 +1190,11 @@ MBR switch. `python3 tools/test_installer_second.py --freedos` checks the
 **F4** hold, both FAT widths, separate **H** confirmation and cold recovery.
 A separate FreeDOS boot verifies the serial and empty root of the new
 `C:` on P1 and P3. Whole-disk comparisons include the hidden first system.
+
+`python3 tools/test_installer_follow.py --freedos` checks **F3** through
+restart, verification, approval and cold inspection. The tests cover
+FAT16, FAT32, repeated profiles, a FreeDOS kernel on P2 and recovery
+from interrupted, failed or unflushed writes.
 
 `python3 tools/test_installer_hdd.py --freedos` checks the **F6** write
 order, independent HDD starts on P1 through P3, the FreeDOS drive identity
