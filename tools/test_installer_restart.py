@@ -133,11 +133,11 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             page(None, 'BLOCKED', ui['WZ_RESTART_HOLD'], ui[reason])
 
     # A release follows the selected edition, even on a different primary.
-    extra = [(1, 5), (1, 6), (3, 4), (2, 4), (3, 2)]
+    extra = [(1, 5), (1, 6), (3, 4), (2, 4), (3, 7), (2, 7), (3, 2)]
     cases = list(PLANS.items()) + [(slot, [(slot, profile)]) for slot, profile in extra]
     for slot, order in cases:
         size, base, state = target(work, slot, order)
-        release = order[0][1] in (3, 4)
+        release = order[0][1] in (3, 4, 7)
         label = f'P{slot} {SYSTEMS[order[0][1] - 1]}'
         # Ordinary data changes on shared L1 and L3 leave the installation
         # records intact. The full disk comparisons below include both markers.

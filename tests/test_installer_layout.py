@@ -53,8 +53,9 @@ class InstallerLayoutTests(unittest.TestCase):
                 uuids.update(disk.uuids)
                 serials.update(disk.serials)
                 choices = list(draft_choices(actual[0], key, profiles))
+                allowed = {16: (0, 1, 2, 3, 4, 5), 32: (1, 2, 3, 6)}
                 self.assertEqual([(i, os) for i, os, *_ in choices],
-                                 [(i, os) for i in range(3) for os in range(6) if widths[i] == 16 or os not in (0, 4, 5)])
+                                 [(i, os) for i, bits in enumerate(widths) for os in allowed[bits]])
                 for i, os, config, state in choices:
                     expected_type = 6 if widths[i] == 16 else 11
                     self.assertEqual((config[13], state[17]), (expected_type, expected_type))

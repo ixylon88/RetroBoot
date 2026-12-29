@@ -93,8 +93,8 @@ static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
         0x6607f7b5UL, 0x0753db32UL, 0x939576cdUL, 0x1f1e232aUL,
         0x0809f822UL, 0x28c95ac7UL, 0x89101ea2UL, 0x3944a6d2UL
     };
-    /* First and Second Edition share the same fixed MBR bytes. */
-    static const rb_u32 win98[8] = {
+    /* Windows 98 FE, SE and Me share the same fixed MBR bytes. */
+    static const rb_u32 win98_or_me[8] = {
         0xaff6f9e7UL, 0x5c395450UL, 0x69d994c2UL, 0xcee1c7d1UL,
         0x0f5da18aUL, 0xf8080b2eUL, 0x95b3d521UL, 0x6dad15ebUL
     };
@@ -102,7 +102,7 @@ static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
     rb_u16 i;
     if (bits == 16 && RB_INSTALL_IS_EARLY_WIN95(os)) { known = early95; }
     else if (bits == 32 && os == RB_INSTALL_WIN95OSR2) { known = osr21; }
-    else if (bits == 32 && RB_INSTALL_IS_WIN98(os)) { known = win98; }
+    else if (bits == 32 && RB_INSTALL_IS_WIN98_OR_ME(os)) { known = win98_or_me; }
     else { return 0; }
     for (i = 0; i < 8; ++i) {
         if (state[i] != known[i]) { return 0; }
