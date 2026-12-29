@@ -33,15 +33,15 @@ def legacy_dos():
                 sectors=END[1] - START[1] + 1, type=6, revision=1, profile_code=1)
 
 
-def records(work, slot, generation=2, dos=False, serial=None, legacy=False):
+def records(work, slot, generation=2, dos=False, serial=None, legacy=False, *, order=None):
     """Use the host codecs as an oracle, independently of the C16 state writer."""
-    size, base, _ = target(work, slot)
+    order = order or PLANS[slot]
+    size, base, _ = target(work, slot, order)
     if dos:
         base = with_freedos(work, base)
     _, _, binding, files = fixture()
     if files != (*CONFIG, STATE_A, STATE_B):
         raise ValueError('Reference disk file locations changed')
-    order = PLANS[slot]
 
     def entries(gen):
         if legacy:
@@ -212,8 +212,9 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
                   None, restart=not menu, **options) as page:
             yield page, load_catalog(lang)
 
-    def cycle(slot, generation, lang, dos=False, serial=None, legacy=False):
-        size, older, base, pending, staged, ready = records(work, slot, generation, dos, serial, legacy)
+    def cycle(slot, generation, lang, dos=False, serial=None, legacy=False, *, order=None):
+        size, older, base, pending, staged, ready = records(
+            work, slot, generation, dos, serial, legacy, order=order)
         initial = base
         if serial is not None:
             if legacy:
@@ -225,6 +226,9 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
         name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
+        profile = (order or PLANS[slot])[0][1]
+        if order:
+            name += ' ' + SYSTEMS[profile - 1]
         other = 'en' if lang == 'de' else 'de'
         if serial is not None:
             with case('adopt changed DOS volume', lang, vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
@@ -248,7 +252,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
             if code != reference_code(base, slot, dos):
                 raise ValueError(f'Unexpected trial code {code}, expected {reference_code(base, slot, dos)}')
             page('ret', 'TRIAL BOOT')
-        check_cd_release(work, slot == 3)
+        check_cd_release(work, profile in (3, 4, 7))
         write_fixture(expected, size, pending)
         compare(vdi, expected)
         if slot == 1:
@@ -275,6 +279,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
     cycle(1, 2, 'de', serial=0x5D9B9C0F, legacy=True)
     cycle(2, 3, 'en')
     cycle(3, 2, 'de')
+    cycle(3, 2, 'en', order=[(3, 7)])
     if freedos:
         cycle(2, 2, 'de', dos=True)
 

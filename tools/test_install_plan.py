@@ -20,7 +20,8 @@ from test_fat_format_plan import GEOMETRY, LANGUAGES, builds, fixture_extents
 KIT = 'RetroBoot-Installationsplanung.zip'
 DISK = 'Installationsziel.vdi'
 FLOPPY = 'install-plan.img'
-SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE', 'Windows 98 FE', 'Windows 95 RTM', 'Windows 95 OSR1')
+SYSTEMS = ('MS-DOS 6.22', 'Windows 95 OSR2', 'Windows 98 SE', 'Windows 98 FE', 'Windows 95 RTM',
+           'Windows 95 OSR1', 'Windows Me')
 
 # Golden layout/byte changes for the supplied reference, independent of the C planner.
 TABLES = [0, 10474380, 11518605, 11647125]
@@ -128,6 +129,8 @@ def campaign(qemu, bios, work, shipped, raw, sectors, binary, lang):
     case('windows95-p3', 2, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
     case('windows98-p3', 3, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
     case('windows98fe-p3', 4, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
+    case('winme-p1', 7, 1, refusal=blocked('IP_ONLY_FAT32'), reads=TABLES)
+    case('winme-p3', 7, 3, rows=HIDE_P1 + SHOW_P3 + HIDE_SHARED, source=clear_p3)
     if lang != 'en':
         return
     roms = ROOT / 'build/rescue'

@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "id": "winme",
+  "title": "Windows Me",
+  "allowed_fat": [32],
+  "preferred_fat": 32
+}

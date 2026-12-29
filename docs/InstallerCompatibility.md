@@ -57,7 +57,7 @@ open even when a related edition passed.
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [Earlier P2 run](T12.md). [German CD on P2 FAT32](InstallerWin95C.md) in QEMU. Two F5 restarts with the adjusted clock, integrated IE 4.01, trial, approval, Windows MBR and both HDD menus passed. Both CDs installed and repaired the loader. FAT16, P1/P3, duplicate installs and USB updates remain open |
 | Windows 98 first edition | FAT16 or FAT32 | `win98fe` | [German OEM CD on P3 FAT32](InstallerWin98FE.md) in QEMU. Three F5 restarts, trial, approval, Windows MBR and both HDD menus passed. Both CDs repaired an exact Windows MBR replacement. [NDIS required adjusted QEMU timing](InstallerWin98FE.md#ndis-on-the-third-start) from the third F5 start. FAT16 and P1/P2 remain open |
 | Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16 and P1/P2 remain open |
-| Windows Me | FAT32 reference target | Private copy of `win98se` only | [German Setup on P3](InstallerWinME.md) reached the desktop after three F5 restarts and booted directly from the HDD. Plug and Play BIOS code 24, no CD-ROM in My Computer. RetroBoot trial, approval, F6 and installed menu boot remain open |
+| Windows Me | FAT32 reference target | `winme` (key 7) | [German Setup on P3](InstallerWinME.md#built-in-profile) in QEMU. Three F5 restarts, trial, approval, Windows MBR boot and both HDD menus passed. Both CDs installed and repaired the loader. [Device warnings and missing CD-ROM in My Computer](InstallerWinME.md#boot-result-and-limits) also occurred before F6. P2 and other media remain open |
 
 The Windows 95 disk-size restriction applies to the whole medium. NT
 boot delegation has a [separate scope](https://github.com/ixylon88/RetroBoot/issues/55).
@@ -110,7 +110,8 @@ XP installation, conversion and startup remain untested.
    keeps key 4 available for private profiles. Version 2 adds Windows 98
    first edition on key 4 and keeps key 5 available for private profiles.
    Version 3 adds Windows 95 RTM on key 5 and keeps key 6 private.
-   Version 4 adds Windows 95 OSR1 on key 6. All keep Windows 98 SE on key 3. The
+   Version 4 adds Windows 95 OSR1 on key 6 and keeps key 7 private.
+   Version 5 adds Windows Me on key 7. All keep Windows 98 SE on key 3. The
    [host editor](../tools/profile_editor.py) and the installer build share
    one validator. Profile selection remains a build-time operation.
 4. **Qualification.** Update the matrix with a link to each exact setup

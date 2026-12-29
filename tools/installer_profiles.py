@@ -17,13 +17,14 @@ except ImportError:
 V1_IDS = ('dos622', 'win95osr2', 'win98se')
 V2_IDS = (*V1_IDS, 'win98fe')
 V3_IDS = (*V2_IDS, 'win95rtm')
-PROFILE_IDS = (*V3_IDS, 'win95osr1')
-CATALOGS = (V1_IDS, V2_IDS, V3_IDS, PROFILE_IDS)
+V4_IDS = (*V3_IDS, 'win95osr1')
+PROFILE_IDS = (*V4_IDS, 'winme')
+CATALOGS = (V1_IDS, V2_IDS, V3_IDS, V4_IDS, PROFILE_IDS)
 CHS16 = {'dos622': 'DOS 6.22', 'win95rtm': 'Windows 95 RTM', 'win95osr1': 'Windows 95 OSR1'}
 
 
 def builtin_ids(document):
-    # Older catalogs already allocated codes starting at 4, 5 or 6 to private
+    # Older catalogs already allocated codes starting at 4, 5, 6 or 7 to private
     # profiles. Keep that entire namespace, including inactive definitions.
     version = integer(document['format_version'], 'format_version', 1, len(CATALOGS))
     return CATALOGS[version - 1]
@@ -72,6 +73,8 @@ def profile(item, key, code, base=None):
     family = base.id if base else key
     if family in CHS16:
         require(allowed == [16], f'{CHS16[family]} requires FAT16')
+    if family == 'winme':
+        require(allowed == [32], 'Windows Me requires FAT32 in the reference profile')
     if base:
         require(set(allowed) <= set(base.allowed_fat), 'allowed_fat exceeds the base profile')
     default = base.preferred_fat if base and base.preferred_fat in allowed else allowed[0]
@@ -194,7 +197,7 @@ def render_profiles(profiles):
         return ' || '.join(f'(os) == {s}' for s, p in pairs if p.id == p.base and p.id in ids) or '0'
 
     early95 = builtins_only('win95rtm', 'win95osr1')
-    win98 = builtins_only('win98se', 'win98fe')
+    win98_or_me = builtins_only('win98se', 'win98fe', 'winme')
     excluded = ' || '.join(f'((os) == {s} && (bits) != {p.allowed_fat[0]})'
                            for s, p in pairs if p.base not in CHS16 and len(p.allowed_fat) == 1)
     restriction = f'#define RB_INSTALL_EXCLUDES_FAT(os, bits) ({excluded})\n' if excluded else ''
@@ -222,6 +225,6 @@ def render_profiles(profiles):
             f'#define RB_INSTALL_IS_DOS(os) ({dos})\n'
             f'#define RB_INSTALL_NEEDS_CHS16(os) ({chs16})\n'
             f'#define RB_INSTALL_IS_EARLY_WIN95(os) ({early95})\n'
-            f'#define RB_INSTALL_IS_WIN98(os) ({win98})\n'
+            f'#define RB_INSTALL_IS_WIN98_OR_ME(os) ({win98_or_me})\n'
             f'{restriction}'
             '#endif\n')

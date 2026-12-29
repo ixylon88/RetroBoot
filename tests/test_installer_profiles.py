@@ -33,11 +33,12 @@ class InstallerProfiles(unittest.TestCase):
             ('win98se', 'Windows 98 SE', (16, 32), 32),
             ('win98fe', 'Windows 98 FE', (16, 32), 32),
             ('win95rtm', 'Windows 95 RTM', (16,), 16),
-            ('win95osr1', 'Windows 95 OSR1', (16,), 16)])
-        self.assertEqual([p.code for p in self.profiles], [1, 2, 3, 4, 5, 6])
+            ('win95osr1', 'Windows 95 OSR1', (16,), 16),
+            ('winme', 'Windows Me', (32,), 32)])
+        self.assertEqual([p.code for p in self.profiles], [1, 2, 3, 4, 5, 6, 7])
         for lang, exit_text in [('en', 'Exit'), ('de', 'Ende')]:
             self.assertEqual(load_catalog(lang)['IP_OS'], 'Esc  ' + exit_text)
-            self.assertIn('1-6', load_catalog(lang)['WZ_EDIT'])
+            self.assertIn('1-7', load_catalog(lang)['WZ_EDIT'])
 
     def test_released_draft_and_state_prefixes(self):
         # Independent frozen bytes, including entry ID, visible type, mask,
@@ -45,11 +46,11 @@ class InstallerProfiles(unittest.TestCase):
         choices = list(draft_choices(self.mbr, self.binding, self.profiles))
         self.assertEqual([(i, os) for i, os, *_ in choices],
                          [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5),
-                          (1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)])
+                          (1, 1), (1, 2), (1, 3), (1, 6), (2, 1), (2, 2), (2, 3), (2, 6)])
         for i, os, config, state in choices:
             start, size, kind = [(63, 3148677, 6), (3148740, 3148740, 11), (6297480, 4176900, 11)][i]
             title = [b'MS-DOS 6.22', b'Windows 95 OSR2', b'Windows 98 SE', b'Windows 98 FE',
-                     b'Windows 95 RTM', b'Windows 95 OSR1'][os]
+                     b'Windows 95 RTM', b'Windows 95 OSR1', b'Windows Me'][os]
             slot, iid = i + 1, ((i + 1) << 16) | (os + 1)
             self.assertEqual(config, struct.pack('<III8B24sI', slot, start, size, slot, kind, 1,
                                                  0, 0, 1 << i, len(title), 0, title, iid))
@@ -78,6 +79,18 @@ class InstallerProfiles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, edition + ' requires FAT16'):
                 load_profiles(self.directory)
             path.write_text(json.dumps(data), encoding='utf-8')
+
+    def test_me_template_is_limited_to_fat32(self):
+        me = self.profiles[6]
+        for kind in (0x0B, 0x1B, 0x0C, 0x1C):
+            self.assertTrue(me.accepts(kind, 4176900))
+        for kind in (0x06, 0x16, 0x0E, 0x1E, 0x07):
+            self.assertFalse(me.accepts(kind, 3148740))
+        path = self.directory / 'winme.json'
+        data = json.loads(path.read_bytes())
+        path.write_text(json.dumps(data | dict(allowed_fat=[16, 32])), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'Windows Me requires FAT32'):
+            load_profiles(self.directory)
 
     def test_three_dos_targets_have_distinct_ids_in_every_order(self):
         mbr = bytearray(self.mbr)

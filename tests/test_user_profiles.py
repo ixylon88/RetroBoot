@@ -29,7 +29,8 @@ class UserProfiles(unittest.TestCase):
         self.assertEqual(resolve_profiles({'format_version': 1}), load_profiles()[:3])
         self.assertEqual(resolve_profiles({'format_version': 2}), load_profiles()[:4])
         self.assertEqual(resolve_profiles({'format_version': 3}), load_profiles()[:5])
-        self.assertEqual(resolve_profiles({'format_version': 4}), load_profiles())
+        self.assertEqual(resolve_profiles({'format_version': 4}), load_profiles()[:6])
+        self.assertEqual(resolve_profiles({'format_version': 5}), load_profiles())
         dos, win, win98, dos31, win95c = self.profiles
         self.assertEqual([p.code for p in self.profiles], [1, 2, 3, 311, 950])
         self.assertEqual((win.preferred_fat, win95c.preferred_fat), (16, 32))
@@ -155,6 +156,38 @@ class UserProfiles(unittest.TestCase):
         self.assertFalse(profiles[6].accepts(0x06, 0x400000))
         self.assertIn('1-9', load_catalog('de', profiles)['WZ_EDIT'])
 
+    def test_version_four_keeps_private_me_identity(self):
+        for code in (7, 490):
+            item = dict(id='winme', base='win98se', code=code, title='Windows Me')
+            old = dict(format_version=4, profiles=[item])
+            legacy = resolve_profiles(old)
+            self.assertEqual((legacy[6].record_title, legacy[6].code), ('win98se/winme', code))
+            self.assertTrue(legacy[6].accepts(6, 3148740))
+            self.assertNotIn('RB_INSTALL_WINME', render_profiles(legacy))
+            with self.assertRaises(ValueError):
+                resolve_profiles(old | dict(format_version=5, menu=[]))
+        with self.assertRaises(ValueError):
+            resolve_profiles(dict(format_version=5, profiles=[
+                dict(id='copy', base='win98se', code=7, title='Copy')], menu=[]))
+
+    def test_version_five_me_copies_inherit_fat32_limit(self):
+        entries = [dict(id=f'copy{n}', base='winme', code=8+n, title=f'Copy {n}') for n in range(3)]
+        doc = dict(format_version=5, profiles=entries)
+        with self.assertRaisesRegex(ValueError, 'up to 2'):
+            resolve_profiles(doc)
+        doc['menu'] = [p['id'] for p in entries[:2]]
+        profiles = resolve_profiles(doc)
+        self.assertEqual([p.code for p in profiles], list(range(1, 10)))
+        self.assertEqual(profiles[7].record_title, 'winme/copy0')
+        self.assertEqual(profiles[7].allowed_fat, (32,))
+        self.assertIn('1-9', load_catalog('de', profiles)['WZ_EDIT'])
+        for item in ({'allowed_fat': [16, 32]}, {'preferred_fat': 16}):
+            with self.assertRaises(ValueError):
+                resolve_profiles(doc | dict(overrides={'winme': item}))
+        entries[0]['allowed_fat'] = [16]
+        with self.assertRaises(ValueError):
+            resolve_profiles(doc)
+
     def test_private_menu_subset_and_reference_menu(self):
         originals = render_profiles(load_profiles()).split('#else')[0]
         self.assertEqual(render_profiles(self.profiles).split('#else')[0], originals)
@@ -187,7 +220,7 @@ class UserProfiles(unittest.TestCase):
                       dict(title=None), dict(title='A'*19), dict(title='€'), dict(title=' A')):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 resolve_profiles(dict(self.doc, profiles=[dos | field, win]))
-        for changes in (dict(format_version=5), dict(format_version=False), dict(menu=['x']),
+        for changes in (dict(format_version=6), dict(format_version=False), dict(menu=['x']),
                         dict(overrides={'unknown': {}}), dict(overrides={'dos622': {'code': 4}}),
                         dict(profiles={}), dict(menu=['win95c']*2), dict(menu=[{}]), dict(layout={}),
                         dict(menu=[], profiles=[dos | dict(approved=True)])):
@@ -222,7 +255,7 @@ class UserProfiles(unittest.TestCase):
         self.assertEqual(read_profiles(self.path)[0], doc)
 
     def test_editor_round_trip_and_reset(self):
-        self.assertIn('6  Windows 95 OSR1', self.editor('init'))
+        self.assertIn('7  Windows Me', self.editor('init'))
         self.editor('copy', 'win95osr2', 'win95c', '--code', '950', '--title', 'Windows 95 C')
         self.editor('set', 'win95osr2', '--title', 'Test', '--allow', '16')
         self.editor('alias', 'win95c', 'P2', '--title', 'Win95 Büro')
@@ -237,12 +270,12 @@ class UserProfiles(unittest.TestCase):
                 self.editor(*cmd)
             self.assertEqual(self.path.read_bytes(), payload)
         self.path.write_bytes(payload.replace(b'B\x81ro', b'B\x81ro 2'))
-        self.assertEqual(read_profiles(self.path)[1][6].label(1), 'Win95 Büro 2')
+        self.assertEqual(read_profiles(self.path)[1][7].label(1), 'Win95 Büro 2')
         self.editor('alias', 'win95c', 'P2', '--clear')
         self.editor('reset', 'win95osr2')
         doc, profiles = read_profiles(self.path)
-        self.assertEqual(profiles[:6], load_profiles())
-        self.assertEqual(profiles[6].label(1), 'Windows 95 C')
+        self.assertEqual(profiles[:7], load_profiles())
+        self.assertEqual(profiles[7].label(1), 'Windows 95 C')
         doc['profiles'][0]['title'] = 'Büro'
         path = self.directory / 'personal.json'
         save(path, doc, create=True)

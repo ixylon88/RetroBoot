@@ -14,6 +14,7 @@ addresses and sizes. The installation order is a separate list.
 | 4 | [Windows 98 FE](../profiles/os/win98fe.json) | FAT16, FAT32 | FAT32 | P1, P2, P3 |
 | 5 | [Windows 95 RTM](../profiles/os/win95rtm.json) | FAT16 | FAT16 | P1 |
 | 6 | [Windows 95 OSR1](../profiles/os/win95osr1.json) | FAT16 | FAT16 | P1 |
+| 7 | [Windows Me](../profiles/os/winme.json) | FAT32 | FAT32 | P2, P3 |
 
 On an empty reference disk, **1**, **5** assigns Windows 95 RTM to P1.
 **1**, **6** assigns [Windows 95 A (OSR1)](InstallerWin95A.md) to P1.
@@ -24,6 +25,11 @@ For Windows 98 first edition as the only target on P3, select **3** for
 the partition and **4** for the edition. **3**, **3** still selects
 Second Edition. Both choices use the same FAT checks. Their saved profile
 codes and names identify the selected edition throughout Setup.
+
+**3**, **7** selects [Windows Me on P3](InstallerWinME.md). The supplied
+Me profile limits planning to FAT32. On the reference disk P2 also
+passes the planner and synthetic restart checks. The original CD test
+covers P3 only.
 
 P1 uses FAT16. P2 and P3 use FAT32. DOS, Windows 95 RTM and OSR1 require
 type `0x06`
@@ -76,7 +82,7 @@ A private field can also be removed in JSON to restore its inherited value.
 
 ### File format
 
-The editor creates version 4 catalogs. Existing files keep their version
+The editor creates version 5 catalogs. Existing files keep their version
 when edited. The version applies only to the private catalog. Each shipped
 template still uses template format 1.
 
@@ -86,13 +92,22 @@ template still uses template format 1.
 | 2 | 1–4, including Windows 98 FE | 5–65535 | 5 |
 | 3 | 1–5, including Windows 95 RTM | 6–65535 | 4 |
 | 4 | 1–6, including Windows 95 OSR1 | 7–65535 | 3 |
+| 5 | 1–7, including Windows Me | 8–65535 | 2 |
 
 Version 1 keeps its existing keys even if a private copy uses code 4 or
 the ID `win98fe`. Version 2 likewise keeps private code 5 and the
 private ID `win95rtm` available. A version 3 catalog can still use
 code 6 and the ID `win95osr1` for a private copy. This copy receives no
 permission to install over a Windows bootstrap. To use the built-in OSR1
-profile, start with a separate version 4 catalog.
+profile, use a version 4 or 5 catalog.
+
+Version 4 keeps code 7 and the ID `winme` available for private copies.
+The earlier Me experiment stored `win98se/winme` with code 490. It
+remains a private entry even when its menu key and title match the
+built-in. Version 5 reserves key and code 7 for the supplied `winme`
+profile. Only the built-in receives Me's floppy release and Windows MBR
+checks. A fresh test disk keeps the two installation histories separate.
+
 If the private IDs, codes and menu fit the new limits,
 they can be kept as written. Otherwise, retain the original catalog for
 the existing disk and try the new mapping on a fresh pair. The editor
@@ -100,7 +115,7 @@ never renumbers saved entries.
 
 | JSON field | Meaning |
 | --- | --- |
-| `format_version` | Required integer 1, 2, 3 or 4 |
+| `format_version` | Required integer 1 through 5 |
 | `overrides` | Optional object keyed by a shipped ID. Only the settings below can change. |
 | `profiles` | Optional array of copies. Each requires `base`, `id`, `code` and `title`. |
 | `menu` | Optional ordered list of distinct private IDs within the version's limit. Defaults to all copies in file order. |
@@ -210,14 +225,14 @@ introduce another version of a released HDD menu.
   `Win95 Büro` to `Win95 Büro 2` in `PROFILES.JSN` on a FAT12 floppy.
   The host read back exactly the two inserted bytes with all other CP437
   bytes and CRLF endings preserved. This was an editor test only.
-- The [QEMU installer campaign](../tools/test_installer.py) checks all fifteen
+- The [QEMU installer campaign](../tools/test_installer.py) checks all 21
   OS/slot choices in both languages on the reference disk. It verifies
   saved IDs and revisions across reordering, editing, removal and reuse,
   checks legacy plans and rejects inconsistent resealed copies. Switching
-  P3 from SE to FE revises only P3. A saved version 1 private copy at code
-  4 must fail to load as the built-in FE profile. The test saves three
-  OSR2 entries in German, compares the complete target with the expected
-  disk and reloads the order after an English cold start.
+  P3 from SE to FE revises only P3. Private copies saved under codes
+  4 and 7 must fail to load as the respective built-in FE and Me profiles.
+  The test saves three OSR2 entries in German, compares the complete target
+  with the expected disk and reloads the order after an English cold start.
 - [Alternate test disks](InstallerLayouts.md) preserve all three boundaries.
   The [compatibility matrix](InstallerCompatibility.md) separates the tested
   installer layouts from the legacy P3 FAT32 rehearsal and actual installations.

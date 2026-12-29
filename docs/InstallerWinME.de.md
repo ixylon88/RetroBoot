@@ -2,13 +2,18 @@
 
 [English](InstallerWinME.md) · [Versionsmatrix](WindowsIdentification.de.md) · [Installationsmatrix](InstallerCompatibility.md)
 
-**29. Dezember 2026.** Die deutsche Windows Millennium Edition lief in
-einer privaten QEMU-VM ohne Netzwerk. P3 war das einzige Ziel. Der
-Versuch mit einem [eigenen Profil](InstallerProfiles.md#saved-identities-and-compatibility)
-dient der Versionsbestimmung. Das mitgelieferte Auswahlmenü bleibt
-unverändert.
+**29. Dezember 2026.** Das [mitgelieferte Profil](../profiles/os/winme.json)
+verwendet die Taste **7** und den Profilcode 7. Der
+[zweite Durchlauf](#mitgeliefertes-profil) verwendete eine frische P3
+und dieselbe deutsche CD wie die frühere Versionsmessung. Beide
+Versuche haben eigene Testplatten und Installationsdatensätze.
 
-## Testplatte und Profil
+## Versuch mit privatem Profil
+
+Der erste Versuch mit einem [eigenen Profil](InstallerProfiles.md#saved-identities-and-compatibility)
+diente der Versionsbestimmung und fand vor der Aufnahme ins Menü statt.
+
+### Testplatte und Profil
 
 QEMU 10.0.13 lief mit TCG, `pc-i440fx-8.2`, SeaBIOS, Standard-VGA,
 einer IDE-Platte und ohne Netzwerkkarte. Der Assistent lief mit einem
@@ -18,9 +23,9 @@ LBAs 6.297.480 bis einschließlich 10.474.379. Das Dateisystem ist
 FAT32 mit Typ `0x0B` und 4-KiB-Clustern. P1, P2 und die drei logischen
 Laufwerke waren während der Installation versteckt.
 
-Diese Befehle beschreiben den privaten Katalog im Format 4 in einer
-frischen Arbeitskopie. Im Menü wählte **3** die Partition P3 und
-anschließend **7** das Profil Windows Me.
+Diese Befehle beziehen sich auf den Stand `0804422`. Der Editor
+legte damals Kataloge im Format 4 an. In neuen Katalogen ist `winme`
+heute reserviert. Im damaligen Versuch wählte **3**, **7** die Kopie.
 
 ```sh
 python3 tools/profile_editor.py init
@@ -34,7 +39,7 @@ dem Code 490. Im Menü stand `Windows Me`. Der Code kennzeichnet die
 Auswahl im privaten Katalog. Er hat für die Versionsbestimmung keinen
 eigenen Beweiswert.
 
-### Plattenvergleich vor dem Start von Setup
+#### Plattenvergleich vor dem Start von Setup
 
 Parallel zum Assistenten entstand aus den erwarteten Sektoren ein
 zweites Abbild mit der gespeicherten Schreibweise `base/id`. Windows
@@ -49,7 +54,7 @@ Die Zähler enthalten auch wiederholte Zugriffe.
 | P3 vorbereiten | DE | 8.662.675 | 13 |
 | An das Installationsmedium übergeben | EN | 4.230.705 | 1 |
 
-## Start von CD
+### Start von CD
 
 CD 1 umfasste 392.679.424 Byte mit dem SHA-256-Wert
 `358fd40c7e3c14a2a5fca0ac4d66d2cf2a76624315debe62ca13f84c4df22937`.
@@ -74,7 +79,7 @@ der grafische Assistent. Gewählt waren `C:\WINDOWS`, Standard,
 Standardkomponenten und Deutschland. Es wurde weder ein Löschen noch
 eine Partitionierung oder Formatierung bestätigt.
 
-## Vor dem ersten Neustart
+### Vor dem ersten Neustart
 
 Beim angeforderten Neustart hielt QEMU an. Die IDE-Aufzeichnung zählte
 914.383 Schreibbefehle. Zehn davon lagen außerhalb von P3. Zweimal lief
@@ -105,7 +110,7 @@ die Bootsektoren und ihre jeweiligen Fortsetzungssektoren stimmten
 paarweise überein. Die zwei FSInfo-Sektoren meldeten unterschiedliche
 Werte für den freien Speicher.
 
-## Dateien auf CD und auf der Festplatte
+### Dateien auf CD und auf der Festplatte
 
 Bei diesen vier Dateien aus `WIN9X` lauteten Datei- und Produktversion
 jeweils `4.90.0.3000`. Das galt für die entpackten Dateien und für die
@@ -131,7 +136,7 @@ großen Datei aus dem [englischen WfW 3.1](WindowsIdentification.de.md#ein-insta
 einzelnen CD kann die Suche nach dem Dateinamen den falschen Kernel
 liefern.
 
-## Erster Neustart über F5
+### Erster Neustart über F5
 
 Die deutsche Installations-CD zeigte `P3  Windows Me  FAT32`, den
 Partitionsbootsektor an LBA `0x00601788` und die Platten-ID
@@ -171,7 +176,7 @@ In `USER.EXE` änderten sich weitere 32 Bytes in den Zeichenketten 514
 und 518. Die Dateiversion blieb unverändert. Eine Prüfsumme über diese
 Datei kann also bereits vom Stand des Assistenten abhängen.
 
-## Zweiter Neustart über F5
+### Zweiter Neustart über F5
 
 Die englische RetroBoot-CD zeigte Generation 6. Nach der Übergabe an
 P3 ersetzte die Windows-CD wieder die RetroBoot-CD. Das private Profil
@@ -186,7 +191,7 @@ MBR und Partitionsbootsektor blieben unverändert. Beide Kernel,
 `USER.EXE`, `WINVER.EXE` und der W4-Container stimmten bytegenau mit
 dem Stand nach dem ersten F5 überein.
 
-## Dritter Neustart über F5 und Kaltstarts
+### Dritter Neustart über F5 und Kaltstarts
 
 Die deutsche RetroBoot-CD zeigte weiterhin Generation 6. Nach der
 Übergabe wurde wieder CD 1 eingelegt. Windows erreichte den Desktop.
@@ -212,7 +217,7 @@ In allen drei Läufen blieben MBR und P3-Bootsektor auf dem Stand nach
 dem ersten F5. Die abschließende SHA-256-Prüfsumme des MBR war
 `d53a0c69b140a06daee03dcf731b410143072b01d998eab0f0affe1ac9318115`.
 
-## Registry und Laufzeitmessungen
+### Registry und Laufzeitmessungen
 
 
 Die Auswertung von `WINDOWS\SYSTEM.DAT` folgte nach dem Kopieren und
@@ -244,10 +249,179 @@ dezimal 90. Wer nur den Win16-Wert ausliest, ordnet das System falsch
 ein. Die [Matrix](WindowsIdentification.de.md#windows-95-98-und-me)
 führt Laufzeitwerte und Dateiversionen getrennt auf.
 
-## Grenzen
+### Grenzen dieses Versuchs
 
 Nach dem dritten Start über F5 meldete der Geräte-Manager Code 24 beim
 Plug-&-Play-BIOS und ein Warnsymbol beim Grafikadapter. Im Arbeitsplatz
 fehlte das CD-ROM-Laufwerk. Die Ursache blieb offen. Bei den Kaltstarts
-bootete der Windows-MBR mit aktiver P3. RetroBoot-Probestart, Freigabe,
-F6 und Start über ein installiertes RetroBoot-Menü stehen für Me noch aus.
+bootete der Windows-MBR mit aktiver P3. Hier endete der Versuch mit dem
+privaten Profil. Probestart, Freigabe und F6 gehören zum zweiten Durchlauf.
+
+## Mitgeliefertes Profil
+
+### Auswahl und Übergabe
+
+Der zweite Durchlauf verwendete dieselbe Plattenaufteilung, virtuelle
+Hardware und CD 1 wie der [erste Versuch](#versuch-mit-privatem-profil).
+Der [Katalog im Format 5](InstallerProfiles.md#file-format) enthielt
+bereits `winme`. Ein privates Profil kam nicht zum Einsatz. Der deutsche
+Assistent lehnte **1**, **7** auf FAT16 ab. **3**, **7** wählte P3 mit
+FAT32. Der Plan enthielt eine Installation mit ID 1, Revision 1 und
+Profilcode 7. Die Beschränkung auf FAT32 beschreibt den Prüfumfang
+dieses Profils.
+
+Der Assistent schrieb zwei Sektoren für Entwurf und Plan, 13 für die
+Vorbereitung und einen für die Übergabe. Die Lesezahlen entsprachen
+denen des ersten Versuchs. Nach jedem Schritt stimmten alle 8 GB mit
+der unabhängigen Berechnung für die neue Profilkennung überein.
+Die Sicherungsplatte blieb unverändert. Setup startete auf einer
+Kopie des unabhängig berechneten Übergabestands.
+
+**2 → 1** und zweimal **F3** führten wieder ohne Schreibzugriff
+nach `D:\WIN9X`. Zielprüfung und `SETUP /IE` folgten dem
+Ablauf des ersten Versuchs. Setup schrieb viermal auf LBA 0 und je
+zweimal auf die drei EBRs. Außerhalb von P3 änderte sich nur LBA 0.
+MBR und P3-Bootsektor waren nach dem Kopieren bytegleich mit den
+entsprechenden Sektoren im ersten Versuch.
+
+### Neustarts während der Installation
+
+Beim ersten Start über **F5** setzte der erste Schreibbefehl
+`RBSTATE.B` von Generation 4 auf 6. Schreibbefehl 7.934 änderte
+wieder ausschließlich die MBR-Bytes 220–223. Die Bytes 218–223
+lauteten nun `00 00 80 57 08 14`. Die Uhrzeit wich vom ersten Versuch
+ab. Die festen Bytes entsprachen dem [Startcode von Windows 98 und
+Me](../core/installer_mbr.c). Diese Prüfung bestätigt, dass der
+Startcode zum ausgewählten Profil passt. Die beiden Windows-98-Ausgaben
+und Windows Me lassen sich allein daran nicht unterscheiden.
+
+Den zweiten **F5**-Start übernahm die englische CD. Alle 181.056
+IDE-Schreibbefehle betrafen P3. Setup entfernte aus `MSDOS.SYS`
+genau die Zeile `DoubleBuffer=2` einschließlich CRLF. Damit schrumpfte
+die Datei von 1.676 auf 1.660 Bytes. MBR und P3-Bootsektor blieben
+bytegleich. Der unabhängig berechnete Prüfcode wechselte dennoch von
+`0x19D6981A` auf `0x360A6BCE`. Der erste Wert stimmte auch mit der
+deutschen Vorschau vor diesem Neustart überein. F6 sperrte zu diesem
+Zeitpunkt ohne Schreibzugriff.
+
+Der dritte **F5**-Start von der deutschen CD erreichte den Desktop.
+Das Debug-Protokoll bestätigte bei allen drei Neustarts, dass RetroBoot
+das emulierte Diskettenlaufwerk vor der Übergabe freigab. Danach
+erfolgte jeweils der Wechsel zu CD 1 von Windows Me. Die DOS-Box meldete
+`Windows Millennium [Version 4.90.3000]` und für C: die Datenträgernummer
+`5222-5EB9`. Für die späteren Starts kam eine Testdatei hinzu.
+
+```dos
+CD \WINDOWS
+ECHO retroboot p3 me>RBME.TXT
+TYPE RBME.TXT
+```
+
+### Prüfstart und Freigabe
+
+Die deutsche Vorschau und der englische Prüfstart mit **F5**, **V**
+zeigten übereinstimmend `0x360A6BCE`. Die englische CD blieb beim
+Prüfstart im Laufwerk. RetroBoot schrieb Generation 7 in `RBSTATE.A`.
+Windows erreichte den Desktop. Nach dem Herunterfahren blieben drei
+Versuche ohne Schreibzugriff. Dazu gehörten der frühere Prüfcode,
+ein um eine Stelle veränderter aktueller Code und der Abbruch vor
+der Zustimmung. F6 sperrte weiterhin ohne Schreibzugriff.
+
+Die Freigabe von der deutschen CD änderte nur `RBCFG.A` und
+`RBSTATE.B` (Generation 8). Der Vergleich der gesamten Platte mit
+den beiden unabhängig berechneten Datensätzen ergab keine Abweichung.
+Ein Kaltstart von der englischen CD bestätigte die Freigabe ohne
+Schreibzugriff.
+
+### Installation und Reparatur des Festplattenmenüs
+
+Beide Sprachfassungen starteten mit je einer Kopie der freigegebenen
+Platte. Die folgenden F6-Prüfungen bestanden auf beiden CDs.
+
+- Änderungen an den Bytepositionen 0, 217, 219, 220, 224 und 439,
+  ein fehlender Zeitstempel, ungültige BCD-Ziffern sowie unzulässige
+  Stunden, Minuten oder Sekunden sperrten die Installation ohne
+  Schreibzugriff. Die Uhrzeiten `00 00 00` und `59 59 23` (Sekunden,
+  Minuten, Stunden) erreichten die Vorschau. Ein Wechsel zu einer
+  anderen gültigen Zeit zwischen Vorschau und Bestätigung stoppte
+  die Installation vor dem ersten Schreibzugriff.
+- F6 sicherte zuerst den vollständigen Windows-MBR auf L2 und schrieb
+  zuletzt LBA 0. Die 77 Schreibbefehle folgten der erwarteten Reihenfolge.
+  Die gesamte Platte entsprach der unabhängigen Berechnung. Die Bytes
+  440–511 blieben erhalten. Ein erneuter F6-Aufruf las die Platte nur.
+- Zwei Kopien simulierten einen zurückgespielten Windows-MBR und einen
+  nach 119 Bytes unterbrochenen Wechsel. Beide Reparaturen schrieben
+  nur LBA 0 und stellten die installierte Platte bytegenau wieder her.
+  Eine abweichende gültige Windows-Uhrzeit, leerer Startcode oder ein
+  veränderter gesicherter MBR sperrten die Reparatur ohne Schreibzugriff.
+
+### Startergebnis und Grenzen
+
+Beide Festplattenmenüs zeigten **P3 · Windows Me · FAT32** mit LBA
+`0x00601788`. **Enter** führte ohne eingelegte CD bis zum Desktop.
+Eine weitere Kopie vom Ende des dritten Setup-Neustarts startete
+direkt über den Windows-MBR. Alle drei Starts bestätigten die Version,
+die Datenträgernummer von C: und den Inhalt von `C:\WINDOWS\RBME.TXT`.
+Alle Schreibzugriffe des Gasts blieben auf P3.
+
+Beide FAT-Kopien stimmten überein. Das Dateisystem war nach dem
+Herunterfahren als sauber markiert. Die folgenden zehn Dateien blieben
+gegenüber dem dritten Neustart bytegleich. Das galt für Prüfstart,
+Freigabe, F6 und beide Menüstarts sowie für die Kopie mit Direktstart.
+
+- Stammverzeichnis — `IO.SYS`, `MSDOS.SYS`, `COMMAND.COM`
+- `WINDOWS` — `WIN.COM`, `WINVER.EXE`, `RBME.TXT`
+- `WINDOWS\SYSTEM` — `KRNL386.EXE`, `KERNEL32.DLL`, `USER.EXE`, `VMM32.VXD`
+
+**Prüfumfang.** Damit ist die Einzelinstallation auf P3 mit FAT32 in
+QEMU bis zum Festplattenstart geprüft. Beim dritten F5-Start und beim
+Direktstart über den Windows-MBR meldete der Geräte-Manager Code 24
+für das Plug-and-Play-BIOS und Code 23 für Standard-VGA. Im Arbeitsplatz
+fehlte das CD-ROM-Laufwerk. Die Meldungen traten bereits vor F6 auf.
+QEMU meldete unter TCG außerdem eine fehlende Datei `kvmvapic.bin`.
+Die Ursache der Gerätewarnungen bleibt offen. Andere Ziele, mehrere
+aufeinanderfolgende Installationen und physische Hardware erfordern
+eigene Tests.
+
+### Schreibzugriffe und Plattenvergleich
+
+Jede Zeile vergleicht die gesamte Platte mit ihrem eigenen Ausgangsstand.
+Die IDE-Spalte zählt auch wiederholte Schreibbefehle. Die letzte Spalte
+nennt nur die außerhalb von P3 geänderten Sektoren. Die beiden
+Menüstarts verwenden je eine Kopie der mit F6 eingerichteten Platte.
+Der Start mit dem Windows-MBR verwendet eine eigene Kopie.
+
+| Durchlauf | IDE-Schreibbefehle | Geänderte Sektoren | Davon außerhalb von P3 |
+| --- | ---: | ---: | --- |
+| Setup von CD | 914.279 | 859.354 | MBR |
+| F5 Nr. 1 · DE | 30.784 | 10.844 | MBR, `RBSTATE.B` |
+| F5 Nr. 2 · EN | 181.056 | 68.279 | – |
+| F5 Nr. 3 · DE und Testdatei | 43.400 | 31.166 | – |
+| Prüfstart · EN | 2.254 | 257 | `RBSTATE.A` |
+| Freigabe · DE | 2 | 2 | `RBCFG.A`, `RBSTATE.B` |
+| Windows-MBR | 2.996 | 606 | – |
+| F6 · DE | 77 | 77 | L2 und MBR |
+| F6 · EN | 77 | 77 | L2 und MBR |
+| Festplattenmenü · DE | 2.211 | 103 | – |
+| Festplattenmenü · EN | 2.370 | 104 | – |
+
+### Prüfsummen
+
+P1, P2, L1 und L3 hatten bei der Übergabe, nach der Freigabe und nach
+beiden Menüstarts dieselben Prüfsummen. Die angegebenen MBR-Werte
+umfassen jeweils den vollständigen Sektor von 512 Bytes.
+
+| Bereich | SHA-256 |
+| --- | --- |
+| P1 | `8274dfceb620fbf219a21ab0048d337d15289bde695db85791ae1c73afd15164` |
+| P2 | `11a2a413f83f8a1331f691fcd1e7dfdc1a711eca0774a771a42db93521fc4b23` |
+| L1 | `2a80b36faeef7ab375bc06ea9b526d0ffd2d5bc96ab94fc822bfc20dd84c94f4` |
+| L3 | `9ac245ddadae15642d85bc398858ad1e993f3f0cd3794b1d168ef340d1fc1812` |
+| P3 bei Übergabe | `2a34c321e784d80c3dd271c2c7db00d410924c4a5b101e1228072323bbea7b6a` |
+| L2 bei Übergabe | `cc8676be91361d2e596a20e97857597bcb6d5b3532ef260adcc859ee606cc884` |
+| P3 nach Freigabe | `2426c55635e89ab0bb9e58744e3fb51a0414e7a6c54c9f89b97da197f40f3cd2` |
+| L2 nach Freigabe | `ef15da5c08b8129b287829d2e4f8ff5953ca74cf7155ce5a38d372d635bc5e57` |
+| Windows-MBR ab dem ersten F5-Start | `6da3c6785d900d51950dfb83493f0d54583dfc8687d4b87a26e2cfe8bd38e7e7` |
+| P3-Bootsektor ab Ende der Kopierphase | `b963d661282d195d817ac7964e7c18d6bada10a36b007afa0974e4443640ee13` |
+| MBR nach F6 · DE | `64e3c6a32a5144d2f0b5cbbbc558a80b359fc4c812b4d796412dfb56e2a5e9a4` |
+| MBR nach F6 · EN | `64e3c6a32a5144d2f0b5cbbbc558a80b359fc4c812b4d796412dfb56e2a5e9a4` |

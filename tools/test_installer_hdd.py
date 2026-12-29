@@ -26,9 +26,10 @@ L2, ROOT_LBA, SAVED = 11518668, 11518921, 11518969
 BOOT, STAGE = SAVED + 4, SAVED + 20
 
 
-def installation(work, build, slot, generation=2, dos=False, serial=None, legacy=False):
+def installation(work, build, slot, generation=2, dos=False, serial=None, legacy=False, *, order=None):
     """Build the expected complete HDD from independent file and sector layouts."""
-    size, _, base, pending, staged, ready = records(work, slot, generation, dos, serial, legacy)
+    size, _, base, pending, staged, ready = records(
+        work, slot, generation, dos, serial, legacy, order=order)
     if slot == 1:
         base[0] = bytes(440) + base[0][440:]
     elif slot == 3:
@@ -96,12 +97,13 @@ def campaign(exe, bios, work, shipped, freedos):
         with case(name, **options) as (page, ui):
             page(None, 'BLOCKED', ui['WZ_HD_HOLD'], ui[reason] if reason else ui['READ_ONLY'])
 
-    def transfer(name, lang, slot, dos=False, path=raw):
+    def transfer(name, lang, slot, dos=False, path=raw, *, order=None):
+        order = order or PLANS[slot]
         with case(name, lang, path, source='HDD', guest='RB P2 DOS PASS' if dos else PASS) as (page, ui):
             rows = page(None, 'HDD MENU', ui['WZ_HD_MENU'], ui['WZ_HD_START'], ui['READ_ONLY'])
-            if (rows[10][:40].split() != ['>', f'P{slot}', *SYSTEMS[PLANS[slot][0][1] - 1].split()]
+            if (rows[10][:40].split() != ['>', f'P{slot}', *SYSTEMS[order[0][1] - 1].split()]
                     or rows[10].split()[-1] != f'0x{START[slot]:08X}'
-                    or (len(PLANS[slot]) > 1 and ui['WZ_HD_PLANNED'] not in rows[12])):
+                    or (len(order) > 1 and ui['WZ_HD_PLANNED'] not in rows[12])):
                 raise ValueError('Unexpected first HDD choice or pending entry')
             for key in ('0', '2', '3', 'v'):
                 page(key, None)
@@ -126,10 +128,12 @@ def campaign(exe, bios, work, shipped, freedos):
         write_fixture(expected, size, ready)
         compare(vdi, expected)
 
-    def cycle(slot, lang, generation=2, dos=False, serial=None, legacy=False):
+    def cycle(slot, lang, generation=2, dos=False, serial=None, legacy=False, *, order=None):
         size, base, pending, _, ready, steps = installation(
-            work, programs['F6'][lang][0], slot, generation, dos, serial, legacy)
+            work, programs['F6'][lang][0], slot, generation, dos, serial, legacy, order=order)
         name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
+        if order:
+            name += ' ' + SYSTEMS[order[0][1] - 1]
         write_fixture(raw, size, base if legacy else ready)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
@@ -144,7 +148,7 @@ def campaign(exe, bios, work, shipped, freedos):
         with case(name + ' cold check', lang, vdi) as (page, ui):
             page(None, 'HDD INTACT', ui['WZ_HD_OK'], ui['READ_ONLY'])
         compare(vdi, expected)
-        transfer(name, lang, slot, dos, vdi)
+        transfer(name, lang, slot, dos, vdi, order=order)
         compare(vdi, expected)
         if legacy:
             # The serial originally prepared by RetroBoot is now stale.
@@ -155,6 +159,7 @@ def campaign(exe, bios, work, shipped, freedos):
     cycle(1, 'en', serial=0x8A012345)
     cycle(1, 'de', serial=0x5D9B9C0F, legacy=True)
     cycle(3, 'de', 3)
+    cycle(3, 'en', order=[(3, 7)])
     cycle(2, 'en')
     if freedos:
         cycle(2, 'en', dos=True)

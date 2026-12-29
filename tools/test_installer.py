@@ -377,12 +377,12 @@ def campaign(exe, bios, work, shipped, raw, extents, lang, build):
         page(None, 'SLOTS', ui['WZ_TITLE'], ui['READ_ONLY'], '0x52424931', ui['WZ_LIMIT'])
         page('ret', 'SLOTS', ui['WZ_EMPTY'])
         # The shipped disk has one FAT16 and two FAT32 targets. Exercise all
-        # eighteen pairs against independent UI expectations in both languages.
+        # 21 pairs against independent UI expectations in both languages.
         for slot in (1, 2, 3):
             for system in range(1, len(SYSTEMS) + 1):
-                if system in (1, 5, 6) and slot != 1:
+                if (system in (1, 5, 6) and slot != 1) or (system == 7 and slot == 1):
                     page(str(slot), 'CHOOSE')
-                    page(str(system), 'CHOOSE', ui['IP_CHS_FAT'])
+                    page(str(system), 'CHOOSE', ui['IP_ONLY_FAT32' if system == 7 else 'IP_CHS_FAT'])
                     page('esc', 'SLOTS')
                 else:
                     rows = assign(page, slot, system)
@@ -824,13 +824,14 @@ def draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults=False):
     with case('both Windows 98 editions', target=source) as (page, ui):
         load(page, ui, split)
 
-    # A v1 private copy may have the new built-in's code, ID and display
+    # A private copy may have the new built-in's code, ID and display
     # label. Its original stored name must still prevent a silent match.
-    last, entries = identities(2, [(3, 4)])
-    other = dict(entries[0], id=3, name='win98se/win98fe')
-    sample(source, (b, draft_record(**binding, profiles=[other], last_id=last, generation=2)))
-    with case('private code 4', target=source) as (page, ui):
-        page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
+    for code, stored in ((4, 'win98se/win98fe'), (7, 'win98se/winme')):
+        last, entries = identities(2, [(3, code)])
+        other = dict(entries[0], id=3, name=stored)
+        sample(source, (b, draft_record(**binding, profiles=[other], last_id=last, generation=2)))
+        with case(f'private code {code}', target=source) as (page, ui):
+            page('l', 'BLOCKED', ui['WZ_DRAFT_BAD'])
 
     # Legacy plan on disk, then a separate first edit of an uncommitted v2 draft.
     legacy_id = 0x0000000200010001
