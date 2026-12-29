@@ -5,6 +5,9 @@
 #include "mbr_compare.h"
 #include "rescue_text.h"
 #include "installer_draft_data.h"
+#ifdef RB_SETUP_SECOND
+#include "fat_image.h"
+#endif
 
 rb_install_tables rb_setup_original;
 
@@ -281,8 +284,14 @@ static const char *restore_order(rb_setup_plan *plan)
     const char *error;
     for (i = 0; i < live.count; ++i) {
         item = live.choice[i];
-        /* Only the first slot of a held plan may already have FAT bytes.
-           The preparation reader proves every one of them before display. */
+#ifdef RB_SETUP_SECOND
+        /* F4 checks the exact ordered metadata separately. Keep every
+           profile and layout check in rb_setup_assign for the second slot. */
+        if (i == 1 && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
+            plan->targets[choices[item].slot].occupied = RB_INSTALL_NO_LBA;
+        }
+#endif
+        /* The first target has its own preparation or installation proof. */
         if (!i && live.phase && live.phase != RB_INSTALL_PLANNED) {
             plan->order[plan->count++] = choices[item].slot;
             plan->targets[choices[item].slot].os = choices[item].os;
@@ -542,7 +551,14 @@ const char *rb_trial_check_next(rb_setup_plan *plan, rb_setup_progress progress)
     }
     error = next_plan(plan);
     if (!error) {
+#ifdef RB_SETUP_SECOND
+        const rb_setup_target *t = &plan->targets[plan->order[1]];
+        rb_u32 last = rb_fat_metadata_last(&t->fat);
+        if (last < t->start || last >= t->end) { return RB_RS_IP_LAYOUT; }
+        error = rb_setup_check_span(plan, 1, last + 1, progress);
+#else
         error = rb_setup_check_span(plan, 1, plan->targets[plan->order[1]].start, progress);
+#endif
     }
     return error ? error : next_plan(plan);
 }

@@ -36,6 +36,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | CD key | Purpose |
 | --- | --- |
 | **Enter** | Open the installation wizard |
+| **F4** | [Prepare the active second target after F7](docs/Installer.md#prepare-and-hand-off-the-second-target) and separately record the media handoff |
 | **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
 | **F6** | [Install HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
 | **F7** | [Switch to the empty second target](docs/Installer.md#switch-to-the-second-target) or review an interrupted switch before HDD deployment |
@@ -83,9 +84,10 @@ can release the first profile. Other planned systems stay untouched.
 On a separate test copy **before F6**, **F7** records the switch on L2
 and changes the active and hidden flags of the first two selected primaries.
 After interruption the [journal](docs/InstallationState.md#switching-to-the-second-target)
-allows a fresh review from the CD. The second partition is still empty.
-Only the CD can continue this test. Formatting and Setup for the second
-system remain pending.
+allows a fresh review from the CD. After the switch, **F4** prepares the
+empty second partition. **H** requires separate confirmation and records
+the handoff on L2. Stop at the external DOS prompt or initial Setup screen.
+Controlled Setup restarts and approval still cover the first system only.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
 pristine guest disk's first sector. After approval, **F6** saves the full

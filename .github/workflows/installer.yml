@@ -50,6 +50,10 @@ jobs:
           retention-days: 30
 
   installer-switch:
+    strategy:
+      fail-fast: false
+      matrix:
+        campaign: [switch, second]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -71,8 +75,8 @@ jobs:
           python3 tools/build_rescue.py --language de
       - name: Prepare CD packaging
         run: make iso-deps
-      - name: Switch to the second target and check recovery after interrupted writes
-        run: python3 tools/test_installer_switch.py
+      - name: Check second-target writes and recovery after interruption
+        run: python3 tools/test_installer_${{ matrix.campaign }}.py ${{ matrix.campaign == 'second' && '--freedos' || '' }}
 
   installer-profiles:
     runs-on: ubuntu-24.04

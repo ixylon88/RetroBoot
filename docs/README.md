@@ -41,6 +41,7 @@
 | [Rettungsstart von der Installations-CD](Installer.md#unabhängiger-rettungsstart) | **F8** startet die Diagnose auch ohne Festplatte oder mit beschädigtem MBR. |
 | [Kontrollierter Setup-Neustart](Installer.md#kontrollierter-setup-neustart) | **F5** prüft das erste isolierte Ziel. Jeder Start über den Partitionsbootsektor benötigt eine eigene Bestätigung. |
 | [Prüfstart und Freigabe](Installer.md#prüfstart-und-freigabe) | **V** unter **F5** bietet einen Prüfstart an. Nach der Rückkehr zur CD sind Prüfcode und ausdrückliche Bestätigung erforderlich. |
+| [Zweites Ziel vorbereiten](Installer.md#zweites-ziel-vorbereiten-und-übergeben) | **F4** prüft nach dem Wechsel das aktive Ziel und legt FAT16 oder FAT32 an. **H** öffnet die gesonderte Übergabe. |
 | [Zum zweiten Ziel wechseln](Installer.md#auf-das-zweite-ziel-umschalten) | **F7** prüft die erste Freigabe, protokolliert den Wechsel und erkennt unterbrochene Schreibvorgänge nach einem Kaltstart. |
 | [Festplattenstart der ersten Installation](Installer.md#festplattenstart-und-mbr-reparatur) | **F6** installiert den Loader beim freigegebenen Testsystem oder stellt den RetroBoot-Startcode im MBR wieder her. |
 | [Windows 95 RTM auf P1](InstallerWin95RTM.de.md) · [English](InstallerWin95RTM.md) | Deutsche OEM-CD, FAT16 und Start über das Festplattenmenü |

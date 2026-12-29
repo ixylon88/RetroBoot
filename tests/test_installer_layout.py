@@ -79,10 +79,19 @@ class InstallerLayoutTests(unittest.TestCase):
                     self.assertEqual(reference_header(disk.plan()) == fixed, widths == (16, 32, 32))
                     writes = [11518953, 11518957, 11518965, 11518961]
                     header = (path / 'installer_prepare_data.h').read_text()
+                    second = (path / 'installer_second_data.h').read_text()
+                    target_writes = [11518967]
                     for i, bits in enumerate(widths):
                         targets = expected[bits][i]
                         self.assertIn(f'{{{len(writes)},{len(targets)}}}', header)
+                        self.assertIn(f'{{{len(target_writes)},{len(targets)}}}', second)
                         writes.extend(targets)
+                        target_writes.extend(targets)
+                    self.assertIn(f'#define MEDIA_INDEX {len(target_writes)}\n', second)
+                    target_writes.append(11518968)
+                    self.assertEqual((path / 'setup_target_lbas.inc').read_text(),
+                                     'dd ' + ', '.join(map(str, target_writes)) + '\n')
+                    self.assertIn('{' + ','.join(f'{lba}UL' for lba in target_writes) + '}', second)
                     self.assertIn(f'#define VIEW_INDEX {len(writes)}\n', header)
                     writes.extend((10474380, 11647125, 0))
                     self.assertEqual((path / 'installer_draft_lbas.inc').read_text(),

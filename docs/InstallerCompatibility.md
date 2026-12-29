@@ -136,9 +136,21 @@ supplies the expected journal and MBR for whole-disk comparisons.
 After both rescue builds, `python3 tools/test_installer_switch.py` runs the
 campaign. The installer workflow runs it in a separate job.
 
+The [F4 formatter](InstallationState.md#preparing-the-second-target)
+checks the same 710 multi-entry plans with 513 cuts per write. The
+242 FAT16 cases have five sectors each, the 468 FAT32 cases ten each,
+including the hold and handoff receipt. This adds 3,021,570 simulated
+interruptions. The [QEMU campaign](../tools/test_installer_second.py)
+continues on the disk switched by F7 for P3 → P1 → P2. A second case
+uses a repeated Windows 95 B profile on P2 → P3 → P1.
+It compares the entire disk against an independent image, checks the
+actual ATA writes and flushes, and exercises partial sectors, cold entry,
+cancellation and changed evidence. With `--freedos`, an independent CD
+checks the new `C:` serial and empty root after both handoffs.
+
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-The CD stops with the empty second target active. Formatting, handoff,
-restart, verification and deployment of later entries remain open.
+The CD stops at the second media handoff. Setup restart, verification,
+approval and deployment for later entries remain open.
 The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

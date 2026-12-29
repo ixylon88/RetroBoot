@@ -27,7 +27,18 @@ typedef struct {
     rb_u32 cached, first[3], size[3];
     rb_u8 fat[2][512], sector[512];
 } fat_reader;
+#ifdef RB_SETUP_SECOND
+/* F4 reads only the installed first target. The two mutually exclusive
+   readers can reuse a single workspace in the 64 KiB CD application. */
+#define fs rb_second_fat_workspace
+#ifdef RB_INSTALLED_FAT16
+extern fat_reader fs;
+#else
+fat_reader fs;
+#endif
+#else
 static fat_reader fs;
+#endif
 
 static rb_u16 word(const rb_u8 *p)
 {

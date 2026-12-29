@@ -15,6 +15,8 @@ Auf der aktuellen CD öffnet **Enter** den hier gezeigten Assistenten.
 **F5** führt zu Setup-Neustart und Prüfstart. **F6** prüft den
 Festplattenstart der freigegebenen Testinstallation. **F7** wechselt auf
 einer separaten Testkopie vor dem F6-Einbau zum leeren zweiten Ziel.
+Danach bereitet **F4** das zweite Ziel vor. **H** bestätigt die Übergabe
+nach erneuter Prüfung und separater Freigabe.
 **F8** startet die unabhängige
 Rettungsdiagnose. Das neue Startmenü geht den Aufnahmen voraus.
 Der Assistent liest die
@@ -23,7 +25,8 @@ Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
 *On the current CD, **Enter** opens the wizard shown here.
 **F5** covers Setup restarts and verification. **F6** checks HDD startup
 on an approved test disk. **F7** switches to the empty second target on
-a separate test copy before F6 deployment. **F8** starts
+a separate test copy before F6 deployment. **F4** then prepares the second
+target. **H** opens a separate handoff review. **F8** starts
 the independent rescue diagnostic. The new menu precedes these screenshots.
 The wizard reads the partition tables and checks the sectors reserved for
 FAT metadata.*

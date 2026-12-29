@@ -1,0 +1,85 @@
+/* CD switch and second preparation share the same reconstruction of
+   the two views, first-system proof and verified single-sector writes. */
+#ifndef RB_INSTALLER_SWITCH_CHECK_H
+#define RB_INSTALLER_SWITCH_CHECK_H
+#include "installer_first.h"
+#include "installer_mbr.h"
+#include "installer_transition.h"
+#ifdef RB_SETUP_SECOND
+#include "setup_target.h"
+#else
+#include "setup_switch.h"
+#endif
+#include "installer_unused.h"
+
+#define MBR (plan.base.tables[0])
+static rb_u8 intent[512], next_mbr[512];
+
+static const char *read_both(rb_u32 lba, rb_u8 *sector)
+{
+    rb_u8 physical[512];
+    plan.error_lba = lba;
+    if (rb_disk_read(lba, sector, 0) || rb_ata_copy_read(0, lba, physical)) { return RB_RS_FP_IO; }
+    return equal(sector, physical, 512) ? 0 : RB_RS_IP_CHANGED;
+}
+
+static const char *verify(rb_u32 lba, const rb_u8 *expected)
+{
+    rb_u8 sector[512];
+    const char *error = read_both(lba, sector);
+    if (error) { return error; }
+    return equal(sector, expected, 512) ? 0 : RB_RS_IP_CHANGED;
+}
+
+static int classify(const rb_u8 *journal, const rb_trial_info *info)
+{
+    rb_install_tables view;
+    rb_u8 before[512];
+    rb_install_render(view, rb_setup_original, plan.order[0] + 1);
+    rb_copy_bytes(before, MBR, 440);
+    rb_copy_bytes(before + 440, view[0] + 440, 72);
+    rb_install_render(view, rb_setup_original, plan.order[1] + 1);
+    rb_copy_bytes(next_mbr, MBR, 440);
+    rb_copy_bytes(next_mbr + 440, view[0] + 440, 72);
+    switch_record(intent, before, next_mbr, info, &observed, evidence.digest);
+    return switch_status(MBR, journal, intent, before, next_mbr);
+}
+
+static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
+{
+    rb_trial_info info;
+    rb_u16 phase;
+    const rb_setup_target *t;
+    const char *error;
+    plan.error_lba = RB_INSTALL_NO_LBA;
+    if (rb_ide_load_pair(drive) != 1) { return RB_RS_WZ_PROFILE; }
+    if (!rb_setup_single_disk()) { return RB_RS_WZ_MEDIA_DISKS; }
+    error = rb_setup_scan(&plan, 0);
+    if (!error) { error = rb_draft_resume(&plan, &phase); }
+    if (error) { return error; }
+    if (!plan.single || plan.count < 2 || phase != RB_INSTALL_READY) { return RB_RS_WZ_SWITCH_NEED; }
+    error = inspect(RB_INSTALL_READY);
+    if (error) { return error; }
+    rb_trial_get(&info);
+    if (!info.staged || info.vbr_crc != observed.boot_crc) { return RB_RS_WZ_TRIAL_CRC; }
+    t = &plan.targets[plan.order[0]];
+    plan.error_lba = 0;
+    if (!fixture_code(MBR) && !rb_windows_mbr_known(MBR, t->os, t->fat.bits)) {
+        return RB_RS_WZ_HD_FOREIGN;
+    }
+    error = read_both(SWITCH_LBA, journal);
+    if (error) { return error; }
+    *status = classify(journal, &info);
+    if (!*status) { return RB_RS_WZ_SWITCH_BAD; }
+    return unused();
+}
+
+static const char *write_checked(rb_u16 index, rb_u32 lba, const rb_u8 *data)
+{
+    plan.error_lba = lba;
+    if (!rb_ide_can_flush()) { return RB_RS_FW_FLUSH; }
+    if (rb_ata_install_write(index, data) || verify(lba, data)) { return RB_RS_WZ_SWITCH_IO; }
+    return 0;
+}
+
+#endif

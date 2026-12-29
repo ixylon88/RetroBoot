@@ -17,6 +17,10 @@ org 0x7C00
 %ifdef RB_INSTALLER_CD
     %define RESTART_END (SECOND_END + (RB_RESTART_BYTES + 511) / 512)
     %define HDD_END (RESTART_END + (RB_HDD_BYTES + 511) / 512)
+    %define SWITCH_END (HDD_END + (RB_SWITCH_BYTES + 511) / 512)
+    %if RB_TARGET_BYTES < 33 || RB_TARGET_BYTES > RB_HDD_FILE_MAX
+        %error Invalid second target payload size
+    %endif
     %if RB_SWITCH_BYTES < 33 || RB_SWITCH_BYTES > RB_HDD_FILE_MAX
         %error Invalid partition switch payload size
     %endif
@@ -94,18 +98,25 @@ entry:
 %ifndef RB_INSTALLER_CD
     mov [drive], dl
 %endif
+%ifdef RB_INSTALLER_CD
+    ; All early failures can use the same short jump to the read-error exit.
+    %define RB_EARLY_FAIL .load_error
+    test dl, dl
+%else
+    %define RB_EARLY_FAIL failed
     cmp dl, 0                  ; defined boot medium A:, target remains 80h
-    jne failed
+%endif
+    jne RB_EARLY_FAIL
     push ds
     int 0x12
     pop ds
     cmp ax, (RB_LOAD_SEG * 16 + RB_SEGMENT_BYTES) / 1024
-    jb failed
+    jb RB_EARLY_FAIL
     mov ax, [0x040E]
     test ax, ax
     jz .memory
     cmp ax, RB_LOAD_SEG + RB_SEGMENT_BYTES / 16
-    jb failed
+    jb RB_EARLY_FAIL
 .memory:
 %ifdef RB_SECOND_BYTES
 %ifdef RB_INSTALLER_CD
@@ -134,8 +145,13 @@ entry:
     mov [lba], ax
 %endif
 %endif
+%ifdef RB_INSTALLER_CD
+    push word RB_LOAD_SEG
+    pop es
+%else
     mov ax, RB_LOAD_SEG
     mov es, ax
+%endif
     xor di, di
     mov cx, RB_SEGMENT_BYTES / 2
     mov ax, 0xA5A5
@@ -183,9 +199,7 @@ entry:
     push ds
     push es
     xor ah, ah
-%ifdef RB_INSTALLER_CD
-    xor dl, dl
-%else
+%ifndef RB_INSTALLER_CD
     mov dl, [drive]
 %endif
     int 0x13
@@ -198,6 +212,7 @@ entry:
     dec byte [retries]
 %endif
     jnz .retry
+.load_error:
     jmp failed
 .read:
 %ifdef RB_INSTALLER_CD
@@ -272,17 +287,18 @@ entry:
     je .launch
     mov bp, second_program
     cmp al, 13
-    je .selected
-    ; F5..F7 are three adjacent 8-byte descriptors. Reject all
+    je .load
+    ; F4..F7 are four adjacent 8-byte descriptors. Reject all
     ; ordinary, extended and out-of-range keys before indexing them.
     test al, al
     jnz .choose
-    sub ax, 0x3f00
-    cmp ax, 0x0200
+    sub ah, 0x3e
+    cmp ah, 3
     ja .choose
     shr ax, 5
-    add ax, restart_program
+    add ax, target_program
     xchg ax, bp
+.load:
     jmp .selected
 .launch:
     xor dl, dl
@@ -327,6 +343,8 @@ first_program dw 33, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
 second_program dw FIRST_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
+target_program dw SWITCH_END, RB_TARGET_BYTES
+    dd RB_TARGET_CRC
 restart_program dw SECOND_END, RB_RESTART_BYTES
     dd RB_RESTART_CRC
 hdd_program dw RESTART_END, RB_HDD_BYTES
@@ -334,7 +352,7 @@ hdd_program dw RESTART_END, RB_HDD_BYTES
 switch_program dw HDD_END, RB_SWITCH_BYTES
     dd RB_SWITCH_CRC
 ready db 'RB CD READY', 10
-menu db 13, 10, ' RetroBoot', 13, 10, 13, 10, ' ', RB_BOOT_MENU, 13, 10, 0
+menu db 13, 10, 'RetroBoot', 13, 10, 13, 10, RB_BOOT_MENU, 13, 10, 0
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.
 first_program dw 33, FIRST_END, RB_RESCUE_BYTES
