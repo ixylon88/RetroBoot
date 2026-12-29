@@ -33,6 +33,7 @@
 | [Installationsassistent](Installer.md) | Bis zu drei Systeme einplanen, das erste Ziel vorbereiten und [die Übergabe an das Originalmedium vormerken](Installer.md#übergabe-an-das-originalmedium). |
 | [Installer compatibility](InstallerCompatibility.md) | OS test status, disk dependencies, custom profiles and five tracked work items |
 | [MS-DOS 6.22 mit dem Assistenten](InstallerDos622.de.md) | Installation von CD auf P1, Sektorvergleich, F5-Sperre und separater Festplattenstart |
+| [Windows 3.0 bis Me bestimmen](WindowsIdentification.de.md) · [English](WindowsIdentification.md) | Acht Installationen von der DOS-CD, [Dateiprüfsummen](Windows3Files.csv), [Win16-Test](Win16VersionProbe.md) und Unterscheidung der Windows-9x-Ausgaben |
 | [Windows 3.11 auf MS-DOS 6.22](InstallerWin311.de.md) | Versionsanzeigen, erweiterter 386-Modus, Standardmodus und Rückkehr zu DOS auf P1 |
 | [Windows für Workgroups 3.11](InstallerWfw311.de.md) | WINVER unter DOS und Windows, 16- und 32-Bit-Dateizugriff auf C: und separater Laufwerksstatus |
 | [Alternate test disks](InstallerLayouts.md) | Bilingual VirtualBox instructions for the generated FAT layouts |
@@ -41,10 +42,13 @@
 | [Kontrollierter Setup-Neustart](Installer.md#kontrollierter-setup-neustart) | **F5** prüft das erste isolierte Ziel. Jeder Start über den Partitionsbootsektor benötigt eine eigene Bestätigung. |
 | [Prüfstart und Freigabe](Installer.md#prüfstart-und-freigabe) | **V** unter **F5** bietet einen Prüfstart an. Nach der Rückkehr zur CD sind Prüfcode und ausdrückliche Bestätigung erforderlich. |
 | [Festplattenstart der ersten Installation](Installer.md#festplattenstart-und-mbr-reparatur) | **F6** installiert den Loader beim freigegebenen Testsystem oder stellt den RetroBoot-Startcode im MBR wieder her. |
+| [Windows 95 RTM auf P1](InstallerWin95RTM.de.md) · [English](InstallerWin95RTM.md) | Deutsche OEM-CD, FAT16 und Start über das Festplattenmenü |
+| [Windows 95 A auf P1](InstallerWin95A.de.md) · [English](InstallerWin95A.md) | OSR1, Vergleich mit RTM und unterschiedliche Datei- und Produktversionen der Shell |
 | [Windows 95 B OSR2.0 auf P2](InstallerWin95B20.de.md) | Vergleich mit OSR2.1, USB-Zusatz, IOS-Schutzfehler, geänderte `IO.SYS`, Freigabe und Festplattenstart |
 | [Windows 95 B OSR2.1 auf P2](InstallerWin95B.de.md) | FAT32, zwei F5-Neustarts, Freigabe, Uhrzeit im MBR, F6-Einbau und Start über das RetroBoot-Menü |
 | [Windows 98 Erstausgabe auf P3](InstallerWin98FE.de.md) · [English](InstallerWin98FE.md) | Deutsches OEM-Setup auf FAT32, Vergleich von MBR, Bootsektor und Dateiversionen mit der Zweiten Ausgabe |
 | [Windows 98 SE auf P3](InstallerWin98SE.de.md) · [English](InstallerWin98SE.md) | FAT32, Start der deutschen CD ohne Löschabfrage, drei F5-Neustarts, Diskettenemulation, Prüfstart, Freigabe und F6-Reparatur |
+| [Windows Me auf P3](InstallerWinME.de.md) · [English](InstallerWinME.md) | Deutsches Setup mit privatem Profil, Vergleich von Bootsektoren und Versionsangaben |
 | [Installationsassistent in VirtualBox](Installer-VirtualBox.md) | Zehn Bildschirmfotos von der ersten Prüfung bis zum Beenden, mit Windows 95 OSR2 auf P2 an erster Stelle |
 | [Installationsplanung](InstallationPlan.md) | Betriebssystem und Zielplatz wählen, temporäre Sicht auf primäre und logische Volumes prüfen |
 | [Setup-Partitionssicht](InstallationView.md) | Geprüfte P2-Sicht anwenden und nach einem Kaltstart aus der Sicherung zurücknehmen |

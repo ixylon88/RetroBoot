@@ -99,8 +99,9 @@ Reparatur waren nicht erforderlich.
 
 Der Test gilt für diese deutsche Windows-3.11-Ausgabe auf dem bestehenden
 Eintrag `dos622`. Für [Windows für Workgroups 3.11](InstallerWfw311.de.md)
-liegt ein eigener Test auf derselben DOS-Basis vor. Windows 3.1, eine neue
-Installation mit einem benutzerdefinierten Profil, P2/P3, VirtualBox und
-echte Hardware bleiben eigenständige Tests unter
+liegt ein eigener Test auf derselben DOS-Basis vor. Der
+[Vergleich der DOS-CD](WindowsIdentification.de.md) umfasst auch das
+deutsche Windows 3.1. Eine neue Installation mit benutzerdefiniertem Profil,
+P2/P3, VirtualBox und echte Hardware bleiben eigenständige Tests unter
 [#54](https://github.com/ixylon88/RetroBoot/issues/54) und
 [#56](https://github.com/ixylon88/RetroBoot/issues/56).

@@ -124,6 +124,12 @@ approval and F6. With the CD removed, the RetroBoot menu started DOS
 on the first approved partition. This result covers the QEMU reference
 disk with an initially blank MBR bootstrap.
 
+[Windows identification from 3.0 to Me](docs/WindowsIdentification.md)
+([Deutsch](docs/WindowsIdentification.de.md)) compares all eight Windows
+setups on the DOS CD. The Win16 API returned only two different values.
+The installed kernel and WINVER file hashes together distinguished all
+eight reference installations.
+
 [German Windows 3.11](docs/InstallerWin311.md) also ran on a copy of
 that P1 installation. The existing DOS menu entry remained in place.
 Both `WIN` and `WIN /S` reached Program Manager and returned to DOS.
