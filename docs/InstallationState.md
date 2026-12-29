@@ -65,7 +65,7 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, F5, F6 and wizard HDD loader understand
+ranges. Only the matching wizard, F5, F6, F7 and wizard HDD loader understand
 the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F5, F6 and the installed HDD stage check the live volume against
+bytes. F5, F6, F7 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -336,12 +336,90 @@ checks contribute to this comparison.
 On success the wizard's table renderer projects the change from the first
 isolated view to the second. The disk stays at A7/B8, with the first target
 active and later entries planned. No scan result or authorization survives
-the preview. A future writer must repeat the checks before any transition.
+the preview. F7 repeats the checks before the transition.
+
+## Switching to the second target
+
+[CD F7](Installer.md#switch-to-the-second-target) loads a separate checked
+`RBNEXT.BIN` program. It is an alternative to F6 deployment on a disposable
+copy of a first approval. There is no chainload path. The current endpoint
+is an active **empty** second target, with its plan entry still `planned`.
+A later step must prepare it before a media handoff can be offered.
+
+The sole enrolled disk must match the CD. F7 verifies both configuration
+and state pairs through A7/B8, all three EBRs, the approved first VBR
+and installed-file evidence. It applies the F6 bootstrap policy for the
+first profile and FAT type. The original and destination MBR tails are
+rendered from the template and the first two positions in saved order.
+Their only differences are the active flag and hidden type bit in each
+of those two entries. Bytes 0–439 (including a Windows stamp), the disk
+ID, partition boundaries, all other entries and the signature survive.
+
+The review shows the two targets and only bytes still to change. It
+requires the disk ID, Enter and a separate confirmation in the selected
+language. Before any write, F7 repeats the checks, including a complete
+zero scan of the second partition, a check of unused L2 ranges and a
+comparison against the reviewed first volume. A preview in F5 confers
+no permission. Neither a confirmation nor a successful scan persists.
+
+### Switch journal
+
+F7 can write exactly two LBAs in order. The first is a reserved sector
+immediately after the 512-byte `RBSTATE.B` file, inside its allocated
+four-sector cluster on L2 (`0x00AFC3F6` on the reference disk). It is
+outside the file length. File copies cannot preserve this record. F6
+requires this sector to be zero. In turn, F7 requires the F6 deployment
+area to be empty. The second allowed LBA is zero. Both addresses are
+compiled into the ATA writer. The disk cannot supply a destination.
+
+| Offset | Bytes | Contents in little-endian order for integers |
+| ---: | ---: | --- |
+| 0 | 8 | ASCII `RBNEXT01` |
+| 8 | 8 | Original draft generation and CRC32 of the draft body |
+| 16 | 8 | CRC32 of the complete original and destination MBRs |
+| 24 | 28 | First volume serial, VBR CRC32, two trial fingerprints and three observed file sizes |
+| 52 | 8 | Two fingerprints from the live first-volume read sequence |
+| 60 | 440 | Exact original bootstrap bytes |
+| 500 | 8 | Zero |
+| 508 | 4 | CRC32 of bytes 0–507 |
+
+Every write requires ATA flush and matching BIOS and ATA readback. The
+first approval, live MBR and expected journal are checked again before
+the MBR write. After it, F7 verifies the new view and the same journal.
+The matching MBR is the completion evidence. The journal stays in place,
+so there is no third write to mark completion or clear a flag.
+
+### Cold recovery from the same CD
+
+A torn sector here means a prefix of the expected new bytes followed by
+the corresponding unchanged suffix of the old sector. The original
+journal sector is zero. For the MBR both full images are known. Where
+several cut positions yield identical bytes, they lead to the same action.
+
+| Journal | Live MBR | F7 action |
+| --- | --- | --- |
+| Empty | Original | Offer a new switch. |
+| Exact partial prefix | Original | Offer to finish the journal and then the switch. |
+| Complete and matching | Original or matching partial prefix | Offer to write only the MBR. |
+| Complete and matching | Destination | Verify and report completion without writing. |
+| Any other combination | Any | Stop without writing. |
+
+An interrupted change can leave no active primary or two active primaries.
+Only the F7 partition walk tolerates a second active flag in its scratch
+copy. The preserved sector must still pass the entire ordered comparison.
+No repair runs on boot. All paths that can write require fresh consent and
+the full scan. An I/O error stops the operation even if a failed flush left
+the new sector visible. A fresh CD boot checks the bytes actually present.
+
+This model assumes a single writer and a device that honors flush ordering.
+The fingerprints cover the sectors read during installation checks. They
+are not a complete volume backup. Unrecognized tears, lost sectors or
+other mismatches require read-only diagnosis and an external disk copy.
 
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
-program. The CD still checks Rescue before presenting the four choices.
+program. The CD still checks Rescue before presenting the five choices.
 The HDD stage is linked with read-only disk services. Neither program
 performs a Setup restart or changes a configuration or state record.
 

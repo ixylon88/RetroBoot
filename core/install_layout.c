@@ -55,6 +55,17 @@ static rb_u16 __cdecl table_read(rb_u32 lba, rb_u8 *out, void *opaque)
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
         if (lba != reference[i].lba) { continue; }
         for (b = 0; b < 512; ++b) { out[b] = s->tables[i][b]; }
+#ifdef RB_SETUP_SWITCH
+        /* During a torn high-to-low switch two primaries may be active.
+           Only the F7 walker's scratch copy ignores the extra active bit.
+           The snapshot retains every byte for the ordered journal check. */
+        if (!i) {
+            rb_u16 active = 0;
+            for (b = 446; b < 494; b += 16) {
+                if (out[b] == 0x80 && ++active > 1) { out[b] = 0; }
+            }
+        }
+#endif
         return 0;
     }
     return 1;
@@ -156,7 +167,7 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
     return 0;
 }
 
-#ifndef RB_SETUP_HDD
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 static void row(rb_u16 table, rb_u16 entry, rb_u16 offset, rb_u8 old_value, rb_u8 new_value)
 {
     rb_putc(table ? 'L' : 'P'); rb_putc('0' + (table ? table : entry + 1));
@@ -182,8 +193,8 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
     }
 }
 
-/* The F6 CD uses the wizard screen instead of the console report. */
-#ifndef RB_SETUP_HDD
+/* The F6 and F7 programs use the wizard screen instead of the console report. */
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 void rb_install_target(const rb_install_snapshot *s)
 {
     print(RB_RS_DISK_ID); rb_putc(' '); rb_install_hex(INSTALL_DISK_ID, 8); print("    FAT"); count("", s->fat.bits);

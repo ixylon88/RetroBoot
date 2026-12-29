@@ -16,6 +16,10 @@ org 0x7C00
 %endif
 %ifdef RB_INSTALLER_CD
     %define RESTART_END (SECOND_END + (RB_RESTART_BYTES + 511) / 512)
+    %define HDD_END (RESTART_END + (RB_HDD_BYTES + 511) / 512)
+    %if RB_SWITCH_BYTES < 33 || RB_SWITCH_BYTES > RB_HDD_FILE_MAX
+        %error Invalid partition switch payload size
+    %endif
     %if RB_HDD_BYTES < 33 || RB_HDD_BYTES > RB_HDD_FILE_MAX
         %error Invalid HDD installer payload size
     %endif
@@ -123,8 +127,12 @@ entry:
     jne .choose
 %endif
 .selected:
+%ifdef RB_INSTALLER_CD
+    mov si, [bp]                ; LBA and retry counter survive both BIOS calls
+%else
     mov ax, [bp]
     mov [lba], ax
+%endif
 %endif
     mov ax, RB_LOAD_SEG
     mov es, ax
@@ -134,9 +142,15 @@ entry:
     rep stosw
     xor bx, bx
 .sector:
+%ifdef RB_INSTALLER_CD
+    mov di, 3
+.retry:
+    mov ax, si
+%else
     mov byte [retries], 3
 .retry:
     mov ax, [lba]
+%endif
     xor dx, dx
     mov cx, 18
     div cx
@@ -178,19 +192,27 @@ entry:
     pop es
     pop ds
     popad
+%ifdef RB_INSTALLER_CD
+    dec di
+%else
     dec byte [retries]
+%endif
     jnz .retry
     jmp failed
 .read:
+%ifdef RB_INSTALLER_CD
+    add bh, 2                   ; advance by 512 bytes
+    inc si
+    cmp bx, [bp+2]              ; loaded bytes vs exact program length
+%else
     add bx, 512
     inc word [lba]
-%ifdef RB_INSTALLER_CD
-    cmp bx, [bp+2]              ; loaded bytes vs exact program length
-%elifdef RB_SECOND_BYTES
+%ifdef RB_SECOND_BYTES
     mov ax, [lba]
     cmp ax, [bp+2]
 %else
     cmp word [lba], FIRST_END
+%endif
 %endif
     jb .sector
     cld
@@ -251,12 +273,16 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .selected
-    mov bp, restart_program
-    cmp ax, 0x3f00               ; F5 independently checks Setup restarts
-    je .selected
-    mov bp, hdd_program
-    cmp ax, 0x4000               ; F6 never runs as part of a Setup restart
-    jne .choose
+    ; F5..F7 are three adjacent 8-byte descriptors. Reject all
+    ; ordinary, extended and out-of-range keys before indexing them.
+    test al, al
+    jnz .choose
+    sub ax, 0x3f00
+    cmp ax, 0x0200
+    ja .choose
+    shr ax, 5
+    add ax, restart_program
+    xchg ax, bp
     jmp .selected
 .launch:
     xor dl, dl
@@ -305,6 +331,8 @@ restart_program dw SECOND_END, RB_RESTART_BYTES
     dd RB_RESTART_CRC
 hdd_program dw RESTART_END, RB_HDD_BYTES
     dd RB_HDD_CRC
+switch_program dw HDD_END, RB_SWITCH_BYTES
+    dd RB_SWITCH_CRC
 ready db 'RB CD READY', 10
 menu db 13, 10, ' RetroBoot', 13, 10, 13, 10, ' ', RB_BOOT_MENU, 13, 10, 0
 %else
@@ -322,9 +350,9 @@ menu db RB_BOOT_MENU, 13, 10, 0
 %endif
 %ifndef RB_INSTALLER_CD
 drive db 0
-%endif
 retries db 0
 lba dw 33
+%endif
 message db 'RB RESCUE LOAD ERROR', 13, 10, 0
 times 510 - ($ - $$) db 0
 dw 0xAA55

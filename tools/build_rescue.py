@@ -143,7 +143,7 @@ def build_programs(destination, language, nasm, run, *, installer):
     if installer:
         name, primary, key = 'installer', 'retroboot-rescue', 'WZ_BOOT_MENU'
         extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART'),
-                  ('setup-hdd', b'RBHDD   BIN', 'HDD')]
+                  ('setup-hdd', b'RBHDD   BIN', 'HDD'), ('setup-switch', b'RBNEXT  BIN', 'SWITCH')]
     else:
         name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
         extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
@@ -519,7 +519,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language, installer_disk):
         remember(path)
-    for name in ('setup-hdd', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
+    for name in ('setup-hdd', 'setup-switch', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))

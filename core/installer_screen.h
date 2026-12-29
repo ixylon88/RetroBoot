@@ -126,7 +126,11 @@ static void changes(rb_u16 step)
 {
     rb_install_tables before, after;
     rb_u16 t, b, row = 13;
+#ifdef RB_SETUP_SWITCH
+    rb_setup_view(&plan, 0, before); /* Only the remaining bytes on recovery. */
+#else
     rb_setup_view(&plan, step - 1, before);
+#endif
     rb_setup_view(&plan, step, after);
     bar(11, 3, 74, BAR);
     text(11, 5, RB_RS_WZ_BYTES, BAR);

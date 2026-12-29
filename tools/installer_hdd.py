@@ -55,10 +55,14 @@ def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
 def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload, disk):
     flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
-    common = ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
-              'installer-layout', 'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-check', 'installer-zero',
-              'media-devices', 'fat-copy-identity', 'setup-hdd-draft', 'restart-fat16', 'restart-fat32',
-              'saved-volume', 'fingerprint', 'vbr-handoff']
+
+    def checks(layout, scan, draft):
+        return ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
+                layout, 'fat-plan-core', 'fat-image', 'setup-geometry', scan, 'installer-zero',
+                'media-devices', 'fat-copy-identity', draft, 'restart-fat16', 'restart-fat32',
+                'saved-volume', 'fingerprint']
+
+    common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
     # The directory contains the linked file length. Relink once with its
     # actual metadata checksums and fail the build if the length changes.
     stage = bytes(1)
@@ -70,7 +74,8 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
         (dest / 'setup_hdd.h').write_text(header, encoding='ascii')
         compile_c('setup-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
-        stage = link('setup-stage2', ['osr2-start', 'osr2-stage', 'setup-stage-ui', *common, 'fat-copy-io'],
+        stage = link('setup-stage2', ['osr2-start', 'osr2-stage', 'setup-stage-ui', *common,
+                                     'vbr-handoff', 'fat-copy-io'],
                      seal_stage2)
     saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
     stage_map = (dest / 'setup-stage2.map').read_text()
@@ -85,16 +90,20 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         raise ValueError('Invalid setup HDD write set')
     # Every gap in the data area, including A/B cluster slack, must be zero.
     files = fixture(disk)[3]
-    first = files[0]
-    gaps = []
-    for lba in [*files, *lbas[:-len(meta)], end]:
-        if first < lba:
-            gaps.append((first, lba - first))
-        first = lba + 1
+
+    def unused(excluded):
+        first = files[0]
+        for lba in [*sorted((*files, *excluded)), end]:
+            if first < lba:
+                yield first, lba - first
+            first = lba + 1
+
+    gaps = unused(lbas[:-len(meta)])
     native = assemble('setup-native', 'tests/format/native_mbr.asm', '-DRB_DUAL_PRIMARY=1', fmt='bin').read_bytes()
     if len(native) != 440:
         raise ValueError('Unexpected test MBR code size')
-    header = ('static const rb_u8 native_code[440] = {' + ','.join(map(str, native)) + '};\n'
+    native_header = 'static const rb_u8 native_code[440] = {' + ','.join(map(str, native)) + '};\n'
+    header = (native_header +
               f'#define HDD_SOURCE {SOURCE}\n#define HDD_COUNT {len(lbas)}\n#define HDD_META {2 + len(chunks)}\n')
     for name, members, rows in (('steps', 'lba, crc', [(saved, 0), (saved + 1, 0),
                                                       *((lba, crc32(data)) for lba, data in steps)]),
@@ -108,13 +117,36 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     assemble('setup-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_HDD=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     compile_c('setup-hdd-ui', 'core/installer_hdd.c', *flags)
-    # Keep the installed stage byte-identical. Only the F6 CD drops the
-    # pair scan and console report to fit a full catalog of slot aliases.
+    # Keep the installed stage byte-identical. The smaller F6 CD program
+    # omits the pair scan and console report to fit all slot aliases.
     compile_c('setup-hdd-layout', 'core/install_layout.c', *flags, '-dRB_INSTALLER_DRAFT=1')
-    common[common.index('installer-layout')] = 'setup-hdd-layout'
     compile_c('setup-hdd-check', 'core/installer_check.c', *flags)
-    common[common.index('restart-check')] = 'setup-hdd-check'
+    common = checks('setup-hdd-layout', 'setup-hdd-check', 'setup-hdd-draft')
     compile_c('setup-mbr', 'core/installer_mbr.c', *flags)
     link('setup-hdd', ['setup-restart', 'runtime', 'setup-hdd-ui', 'setup-mbr', *common,
-                       'installer-ide', 'floppy', 'setup-writer'], seal_payload)
-    return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin']
+                       'vbr-handoff', 'installer-ide', 'floppy', 'setup-writer'], seal_payload)
+
+    # F7 reserves the first slack sector in RBSTATE.B's four-sector
+    # cluster. F6 already requires it to be blank before deployment.
+    journal = files[3] + 1
+    if journal >= saved or journal in lbas:
+        raise ValueError('Switch journal overlaps HDD deployment')
+    ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused([journal]))
+    header = (native_header +
+              f'#define SWITCH_LBA {journal}UL\n'
+              'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
+    (dest / 'setup_switch.h').write_text(header, encoding='ascii')
+    (dest / 'setup_switch_lbas.inc').write_text(f'dd {journal},0\n', encoding='ascii')
+    assemble('switch-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SWITCH=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_SWITCH=1']
+    compile_c('switch-draft', 'core/installer_draft.c', *flags)
+    compile_c('switch-layout', 'core/install_layout.c', *flags, '-dRB_INSTALLER_DRAFT=1')
+    compile_c('switch-ui', 'core/installer_switch.c', *flags)
+    common = checks('switch-layout', 'restart-preview', 'switch-draft')
+    link('setup-switch', ['setup-restart', 'runtime', 'switch-ui', 'setup-mbr', *common,
+                          'installer-ide', 'floppy', 'switch-writer'], seal_payload)
+    switch_map = (dest / 'setup-switch.map').read_text()
+    if any(symbol in switch_map for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
+        raise ValueError('Switch program contains a boot transfer or first-approval writer')
+    return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin', dest / 'setup-switch.bin']

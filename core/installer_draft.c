@@ -17,7 +17,7 @@ typedef struct {
 } draft;
 
 static draft shown, live;
-#ifndef RB_SETUP_HDD
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 static rb_u8 proposed[512];
 #endif
 enum { NONE, SAVE_DRAFT, SAVE_PLAN };
@@ -509,8 +509,7 @@ void rb_trial_get(rb_trial_info *info)
 
 #endif
 
-#ifndef RB_SETUP_HDD
-#ifdef RB_SETUP_RESTART
+#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD)
 /* The first entry is the only one that can be READY in this record format.
    Bind the second entry by saved order, even for repeated OS profiles. */
 static const char *next_plan(rb_setup_plan *plan)
@@ -547,7 +546,10 @@ const char *rb_trial_check_next(rb_setup_plan *plan, rb_setup_progress progress)
     }
     return error ? error : next_plan(plan);
 }
+#endif
 
+#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
+#ifdef RB_SETUP_RESTART
 /* Publish the flags in the older configuration sector while A7 still
    blocks all boots. Recheck both copies before B8 can be considered. */
 const char *rb_trial_stage(rb_setup_plan *plan)

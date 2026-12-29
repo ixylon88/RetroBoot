@@ -13,6 +13,7 @@ static rb_setup_plan plan;
 static rb_u16 count, slots[3], systems[3], detached, occupied;
 static unsigned int writes, number;
 #ifdef RB_SETUP_RESTART
+#include "installer_transition.h"
 enum { CLEAN, BUSY, CANCEL, CHANGED, IO_ERROR };
 static rb_u16 scan;
 static rb_u32 start, length, seen;
@@ -257,6 +258,65 @@ static void check_next(void)
     CHECK(seen == length && !writes);
 }
 
+/* Exercise both sector boundaries for every multi-target plan. Compare
+   against independent byte changes derived from slot positions. */
+static void power_cuts(void)
+{
+    rb_install_tables projected;
+    rb_trial_info info;
+    rb_setup_volume volume;
+    rb_u32 digest[2] = {23, 42};
+    sector after, mixed, record, journal, bad;
+    const rb_u8 *before = tables[0];
+    rb_u16 first = 446 + 16 * slots[0], second = 446 + 16 * slots[1], i;
+    int status;
+    rb_setup_view(&plan, 2, projected);
+    memcpy(after, before, 512);
+    CHECK(after[first] == 0x80 && !after[second] && !(after[first+4] & 16) && (after[second+4] & 16));
+    after[first] = 0;
+    after[first+4] |= 16;
+    after[second] = 0x80;
+    after[second+4] &= 0xef;
+    CHECK(!memcmp(projected[0], after, 512));
+    CHECK(!memcmp(projected[1], tables[1], sizeof(tables) - 512));
+    rb_trial_get(&info);
+    memset(&volume, 0, sizeof(volume));
+    volume.boot_crc = info.vbr_crc;
+    switch_record(record, before, after, &info, &volume, digest);
+    memcpy(mixed, before, 512);
+    memset(journal, 0, 512);
+    for (i = 0; i <= 512; ++i) {
+        status = switch_status(before, journal, record, before, after);
+        CHECK(status == (!i ? SWITCH_NEW : !memcmp(journal, record, 512) ? SWITCH_INTENT : SWITCH_PARTIAL));
+        if (status != SWITCH_INTENT) {
+            CHECK(!switch_status(after, journal, record, before, after));
+        }
+        status = switch_status(mixed, record, record, before, after);
+        CHECK(status == (!memcmp(mixed, after, 512) ? SWITCH_DONE : SWITCH_INTENT));
+        if (i < 512) {
+            journal[i] = record[i];
+            mixed[i] = after[i];
+        }
+    }
+    /* Every byte of a published journal is pinned. Reordered or foreign
+       changes in the MBR do not match a prefix, even with a valid record. */
+    for (i = 0; i < 512; ++i) {
+        journal[i] ^= 1;
+        CHECK(!switch_status(after, journal, record, before, after));
+        journal[i] ^= 1;
+    }
+    memcpy(mixed, before, 512);
+    mixed[second+4] = after[second+4];
+    CHECK(!switch_status(mixed, journal, record, before, after));
+    memcpy(mixed, before, 512);
+    mixed[440] ^= 1;
+    CHECK(!switch_status(mixed, journal, record, before, after));
+    ++volume.sizes[0];
+    switch_record(bad, before, after, &info, &volume, digest);
+    CHECK(!switch_status(before, journal, bad, before, after));
+    CHECK(!writes);
+}
+
 static void restart(void)
 {
     rb_u16 phase, older = generation(ordered) & 1;
@@ -285,6 +345,7 @@ static void restart(void)
     CHECK(rb_trial_stage(&plan) && !writes);
     check_next();
     if (count > 1) {
+        power_cuts();
         /* A later entry cannot grant itself approval, even with a valid CRC. */
         disk[STATE_B][64 + 64*(count-1) + 19] = RB_INSTALL_READY;
         seal(disk[STATE_B]);
