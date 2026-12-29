@@ -1,6 +1,7 @@
 """One controlled boot, cold confirmation and recovery on disposable installer disks."""
 import argparse
 from contextlib import contextmanager
+from itertools import permutations
 from pathlib import Path
 import struct
 import subprocess
@@ -21,8 +22,8 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
 from test_installer_prepare import history
-from test_installer_restart import (PASS, PLANS, REFS, change, check_cd_release, review, target,
-                                    volume_prompt, with_freedos)
+from test_installer_restart import (PASS, PLANS, REFS, change, check_cd_release, check_order,
+                                    review, target, volume_prompt, with_freedos)
 
 CONFIG = (11518953, 11518957)
 
@@ -200,10 +201,9 @@ def check_osr2_file(case, raw, size, base, pending, older):
                 page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
 
 
-def campaign(exe, bios, work, shipped, wizard, freedos):
+def campaign(exe, bios, work, shipped, wizard, freedos, *, orders_only=False):
     restarts = builds('setup-restart', embedded=True)
     raw, expected, vdi = (work / name for name in ('trial.raw', 'expected.raw', 'trial.vdi'))
-    original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
 
     @contextmanager
     def case(name, lang='en', path=raw, menu=False, **options):
@@ -226,9 +226,9 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'vdi', raw, vdi], check=True)
         set_fixture_identity(vdi, UUIDS[0], size // SECTOR, heads=255)
         name = 'FreeDOS' if dos else f'P{slot}' + (' changed DOS serial' if serial else '')
-        profile = (order or PLANS[slot])[0][1]
-        if order:
-            name += ' ' + SYSTEMS[profile - 1]
+        order = order or PLANS[slot]
+        profile = order[0][1]
+        name += ' ' + SYSTEMS[profile - 1] + ' ' + ''.join(str(s) for s, _ in order)
         other = 'en' if lang == 'de' else 'de'
         if serial is not None:
             with case('adopt changed DOS volume', lang, vdi, writes=(STATE_B,), guest=PASS) as (page, ui):
@@ -242,7 +242,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
                 review(page, ui, slot, first=False)
                 page('ret', 'RESTART BOOT')
             compare(vdi, raw)
-        if slot == 1:
+        if slot == 1 and len(order) == 1:
             with case('cancel trial', lang, vdi) as (page, ui):
                 trial(page, ui)
             compare(vdi, raw)
@@ -255,7 +255,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         check_cd_release(work, profile in (3, 4, 7))
         write_fixture(expected, size, pending)
         compare(vdi, expected)
-        if slot == 1:
+        if slot == 1 and len(order) == 1:
             with case('cancel after code', other, vdi) as (page, ui):
                 consent(page, ui, code, older)
                 for key in ('ret', 'v', 'y' if other == 'de' else 'j', '0'):
@@ -264,21 +264,29 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
         with case(name + ' approve', other, vdi, writes=(older, STATE_B)) as (page, ui):
             consent(page, ui, code, older)
             rows = page(ui['WZ_TRIAL_KEY'].lower(), 'APPROVED', ui['WZ_TRIAL_DONE'], ui['WZ_TRIAL_STOP'])
+            check_order(rows, order)
             if rows[16].split() != ['VBR', 'CRC32', f'0x{crc32(base[START[slot] * SECTOR][:SECTOR]):08X}']:
                 raise ValueError('Unexpected VBR checksum')
         write_fixture(expected, size, ready)
         compare(vdi, expected)
         with case(name + ' cold readback', lang, vdi) as (page, ui):
-            page(None, 'APPROVED', ui['WZ_TRIAL_DONE'], ui['READ_ONLY'])
+            rows = page(None, 'APPROVED', ui['WZ_TRIAL_DONE'], ui['READ_ONLY'])
+            check_order(rows, order)
             for key in ('ret', 'v', 'y', 'j'):
                 page(key, None)
         compare(vdi, expected)
 
+    # Each run starts with A5/B6. Only the first VBR boots. Checking the
+    # whole image also protects both later selections and their identities.
+    for order in permutations(((1, 1), (2, 2), (3, 3))):
+        first = order[0][0]
+        cycle(first, 3 if first == 2 else 2, 'en' if first == 2 else 'de', order=order)
+    if orders_only:
+        return
+
     cycle(1, 2, 'de')
     cycle(1, 2, 'en', serial=0x8A012345)
     cycle(1, 2, 'de', serial=0x5D9B9C0F, legacy=True)
-    cycle(2, 3, 'en')
-    cycle(3, 2, 'de')
     cycle(3, 2, 'en', order=[(3, 7)])
     if freedos:
         cycle(2, 2, 'de', dos=True)
@@ -405,8 +413,6 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
     with case('resume after profile write', writes=(STATE_B,)) as (page, ui):
         consent(page, ui, code, older, staged=True)
         page('y', 'APPROVED', ui['WZ_TRIAL_DONE'])
-    if any(sha256(p) != h for p, h in original.items()):
-        raise ValueError('A shipped file changed')
 
 
 if __name__ == '__main__':
@@ -414,7 +420,10 @@ if __name__ == '__main__':
     parser.add_argument('--qemu', default='qemu-system-i386')
     parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
     parser.add_argument('--kit', type=Path)
-    parser.add_argument('--freedos', action='store_true')
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument('--freedos', action='store_true')
+    scope.add_argument('--orders-only', action='store_true',
+                       help='Run only the six synthetic first-target approval orders')
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         folder = Path(tmp)
@@ -422,5 +431,10 @@ if __name__ == '__main__':
         kit, shipped, _, _ = package(folder, binaries)
         if options.kit and sha256(kit) != sha256(options.kit):
             raise ValueError('Installer package differs from the submitted kit')
-        campaign(options.qemu, options.bios, folder, shipped, binaries, options.freedos)
-        print(f'{kit.name} {sha256(kit)} verification and approval checks passed', flush=True)
+        original = {p: sha256(p) for p in shipped.rglob('*') if p.is_file()}
+        campaign(options.qemu, options.bios, folder, shipped, binaries, options.freedos,
+                 orders_only=options.orders_only)
+        if any(sha256(p) != h for p, h in original.items()):
+            raise ValueError('A shipped file changed')
+        result = 'six first-target orders' if options.orders_only else 'verification and approval checks'
+        print(f'{kit.name} {sha256(kit)} {result} passed', flush=True)
