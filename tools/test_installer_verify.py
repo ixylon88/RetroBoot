@@ -19,8 +19,8 @@ from setup_toolchain import sha256
 from state_records import encode as legacy_state
 from test_dos_countdown import compare
 from test_fat_format_plan import LANGUAGES, builds
-from test_install_plan import END, START, SYSTEMS
-from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, package
+from test_install_plan import END, HIDE_P1, SHOW_P3, START, SYSTEMS
+from test_installer import BACKUP, CD, STATE_A, STATE_B, boot, check_changes, package, reverse
 from test_installer_prepare import history
 from test_installer_restart import (PASS, PLANS, REFS, change, check_cd_release, check_order,
                                     review, target, volume_prompt, with_freedos)
@@ -201,6 +201,49 @@ def check_osr2_file(case, raw, size, base, pending, older):
                 page('ret', 'DRAFT INVALID', ui['WZ_TRIAL_WRONG'])
 
 
+def next_range(slot):
+    return [f'FAT{REFS[slot].bits}', 'LBA', f'0x{START[slot]:08X}', '-', f'0x{END[slot]:08X}']
+
+
+def check_approved(rows, ui, order):
+    check_order(rows, order)
+    if len(order) == 1:
+        if rows[24].strip() != ui['WZ_PREP_EXIT'] or rows[12].strip():
+            raise ValueError('Next target offered after the only selection')
+    elif rows[24].strip() != ui['WZ_NEXT_KEYS'] or rows[12][40:].split() != next_range(order[1][0]):
+        raise ValueError(f'Incorrect second target for {order}')
+
+
+def check_next(case, work, raw):
+    # Exercise the non-numeric order once on the real sector reader.
+    # All other orders use the host span oracle to bound CI disk traffic.
+    order = [(3, 3), (1, 1), (2, 2)]
+    size, *_, ready = records(work, 3, order=order)
+    write_fixture(raw, size, ready)
+    with case('cancel second target', 'de') as (page, ui):
+        page(None, 'APPROVED', ui['WZ_NEXT_KEYS'])
+        page('n', 'NEXT CHECK', ui['WZ_NEXT_SCAN'], ui['WZ_CANCEL'])
+        page('esc', 'BLOCKED', ui['WZ_NEXT_HOLD'], ui['FR_CANCEL'])
+    with case('occupied second target') as (page, ui):
+        page(None, 'APPROVED')
+        change(raw, END[1], 511, b'!')
+        page('n', 'BLOCKED', ui['WZ_NEXT_HOLD'], ui['WZ_USED'], f'0x{END[1]:08X}')
+    write_fixture(raw, size, ready)
+    with case('first system changed before preview') as (page, ui):
+        page(None, 'APPROVED')
+        change(raw, REFS[3].root + 24, 0, b'!')
+        page('n', 'BLOCKED', ui['IP_CHANGED'])
+    write_fixture(raw, size, ready)
+    with case('full second target', 'de', minimum_reads=END[1] - START[1] + 1) as (page, ui):
+        page(None, 'APPROVED')
+        page('n', 'NEXT CHECK', ui['WZ_NEXT_SCAN'], ui['READ_ONLY'])
+        rows = page(None, 'NEXT CLEAR', ui['WZ_NEXT_DONE'], ui['WZ_NEXT_LIMIT'],
+                    ui['WZ_PREP_EXIT'], ui['READ_ONLY'], timeout=600)
+        if rows[8].split() != ['P1', *SYSTEMS[0].split(), *next_range(1)]:
+            raise ValueError('Wrong second target in the table preview')
+        check_changes(rows, ui, reverse(HIDE_P1) + reverse(SHOW_P3))
+
+
 def campaign(exe, bios, work, shipped, wizard, freedos, *, orders_only=False):
     restarts = builds('setup-restart', embedded=True)
     raw, expected, vdi = (work / name for name in ('trial.raw', 'expected.raw', 'trial.vdi'))
@@ -264,14 +307,24 @@ def campaign(exe, bios, work, shipped, wizard, freedos, *, orders_only=False):
         with case(name + ' approve', other, vdi, writes=(older, STATE_B)) as (page, ui):
             consent(page, ui, code, older)
             rows = page(ui['WZ_TRIAL_KEY'].lower(), 'APPROVED', ui['WZ_TRIAL_DONE'], ui['WZ_TRIAL_STOP'])
-            check_order(rows, order)
+            check_approved(rows, ui, order)
             if rows[16].split() != ['VBR', 'CRC32', f'0x{crc32(base[START[slot] * SECTOR][:SECTOR]):08X}']:
                 raise ValueError('Unexpected VBR checksum')
+            if slot == 1 and len(order) > 1:
+                # The P1 fixture retains data at the end of P2. It must
+                # stop a P2 scan but leave a P3 scan available immediately.
+                if order[1][0] == 2:
+                    page('n', 'BLOCKED', ui['WZ_NEXT_HOLD'], ui['WZ_USED'], f'0x{END[2]:08X}')
+                else:
+                    page('n', 'NEXT CHECK', ui['WZ_NEXT_SCAN'], ui['READ_ONLY'])
+                    page('esc', 'BLOCKED', ui['WZ_NEXT_HOLD'], ui['FR_CANCEL'])
         write_fixture(expected, size, ready)
         compare(vdi, expected)
         with case(name + ' cold readback', lang, vdi) as (page, ui):
             rows = page(None, 'APPROVED', ui['WZ_TRIAL_DONE'], ui['READ_ONLY'])
-            check_order(rows, order)
+            check_approved(rows, ui, order)
+            if len(order) == 1:
+                page('n', None)
             for key in ('ret', 'v', 'y', 'j'):
                 page(key, None)
         compare(vdi, expected)
@@ -281,6 +334,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos, *, orders_only=False):
     for order in permutations(((1, 1), (2, 2), (3, 3))):
         first = order[0][0]
         cycle(first, 3 if first == 2 else 2, 'en' if first == 2 else 'de', order=order)
+    check_next(case, work, raw)
     if orders_only:
         return
 
@@ -423,7 +477,7 @@ if __name__ == '__main__':
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument('--freedos', action='store_true')
     scope.add_argument('--orders-only', action='store_true',
-                       help='Run only the six synthetic first-target approval orders')
+                       help='Check six synthetic approval orders and the next-target preview')
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         folder = Path(tmp)

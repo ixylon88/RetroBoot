@@ -100,7 +100,7 @@ class InstallerSequence(unittest.TestCase):
                         stream.write(bytes(pair))
                     stream.writelines(vectors(order, parts, names, binding))
 
-            for stage, flags in [('wizard', []), ('restart', ['-DRB_SETUP_RESTART'])]:
+            for stage, flags in [('wizard', []), ('restart', ['-DRB_SETUP_RESTART', '-DRB_SETUP_PREVIEW'])]:
                 with self.subTest(stage=stage):
                     exe = path / f'{stage}.exe'
                     subprocess.run(['cc', '-std=c89', '-Wall', '-Werror', '-O2', '-I', path,

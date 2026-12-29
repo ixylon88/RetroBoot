@@ -121,6 +121,43 @@ static void sequence(void)
     }
 }
 
+#ifndef RB_SETUP_HDD
+static void changes(rb_u16 step)
+{
+    rb_install_tables before, after;
+    rb_u16 t, b, row = 13;
+    rb_setup_view(&plan, step - 1, before);
+    rb_setup_view(&plan, step, after);
+    bar(11, 3, 74, BAR);
+    text(11, 5, RB_RS_WZ_BYTES, BAR);
+    for (t = 0; t < RB_INSTALL_TABLES; ++t) {
+        for (b = 0; b < 512; ++b) {
+            if (before[t][b] == after[t][b]) { continue; }
+            if (t) {
+                text(row, 5, "L", BRIGHT);
+                number(row, 6, t, 0, BRIGHT);
+            } else { slot(row, 5, (b - 446) / 16, BRIGHT); }
+            number(row, 15, rb_install_table_lba(t), 8, NORMAL);
+            number(row, 34, b, 4, NORMAL);
+            number(row, 47, before[t][b], 2, NORMAL);
+            text(row, 55, "->", CYAN);
+            number(row, 61, after[t][b], 2, GOLD);
+            ++row;
+        }
+    }
+    if (row == 13) { text(13, 5, RB_RS_WZ_SAME, NORMAL); }
+}
+
+static void progress_bar(rb_u16 row, rb_u32 done, rb_u32 total)
+{
+    rb_u16 percent = (rb_u16)(done * 100 / total);
+    bar(row, 37, 30, NORMAL);
+    bar(row, 37, (rb_u16)(done * 30 / total), BAR);
+    number(row, percent < 10 ? 71 : (percent < 100 ? 70 : 69), percent, 0, done == total ? GREEN : CYAN);
+    text(row, 72, "%", NORMAL);
+}
+#endif
+
 #ifndef RB_HDD_STAGE
 enum { ASK_DISK, OFFER_TRIAL, ASK_CODE };
 

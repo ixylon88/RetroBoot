@@ -108,8 +108,10 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     assemble('setup-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_HDD=1',
              '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
     compile_c('setup-hdd-ui', 'core/installer_hdd.c', *flags)
-    # Keep the installed stage byte-identical. Only the F6 program drops
-    # the unused pre-Setup pair scan to make room for the bootstrap check.
+    # Keep the installed stage byte-identical. Only the F6 CD drops the
+    # pair scan and console report to fit a full catalog of slot aliases.
+    compile_c('setup-hdd-layout', 'core/install_layout.c', *flags, '-dRB_INSTALLER_DRAFT=1')
+    common[common.index('installer-layout')] = 'setup-hdd-layout'
     compile_c('setup-hdd-check', 'core/installer_check.c', *flags)
     common[common.index('restart-check')] = 'setup-hdd-check'
     compile_c('setup-mbr', 'core/installer_mbr.c', *flags)

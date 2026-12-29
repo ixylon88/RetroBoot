@@ -511,6 +511,43 @@ void rb_trial_get(rb_trial_info *info)
 
 #ifndef RB_SETUP_HDD
 #ifdef RB_SETUP_RESTART
+/* The first entry is the only one that can be READY in this record format.
+   Bind the second entry by saved order, even for repeated OS profiles. */
+static const char *next_plan(rb_setup_plan *plan)
+{
+    rb_u16 slot;
+    const rb_partition *p;
+    const rb_setup_target *t;
+    rb_fat_plan fat;
+    const char *error = rb_draft_verify(plan, RB_INSTALL_READY);
+    if (error) { return error; }
+    /* Verification just refreshed the partition scan and matched the full
+       table set, disk identity, geometry and ordered configuration. */
+    slot = plan->order[1];
+    p = &rb_draft_scan()->entries[slot];
+    t = &plan->targets[slot];
+    if (p->start != t->start || p->sectors != t->end - t->start + 1
+            || rb_plan_primary_fat(&fat, p, plan->base.tables[0] + 446 + 16 * slot,
+                                   &plan->base.disk, plan->base.geometry, 0)
+            || !equal((const rb_u8 *)&t->fat, (const rb_u8 *)&fat, sizeof(fat))) {
+        return RB_RS_IP_CHANGED;
+    }
+    return 0;
+}
+
+const char *rb_trial_check_next(rb_setup_plan *plan, rb_setup_progress progress)
+{
+    const char *error;
+    if (!plan->single || plan->count < 2 || !shown.staged || !progress) {
+        return RB_RS_WZ_PLAN_BAD;
+    }
+    error = next_plan(plan);
+    if (!error) {
+        error = rb_setup_check_span(plan, 1, plan->targets[plan->order[1]].start, progress);
+    }
+    return error ? error : next_plan(plan);
+}
+
 /* Publish the flags in the older configuration sector while A7 still
    blocks all boots. Recheck both copies before B8 can be considered. */
 const char *rb_trial_stage(rb_setup_plan *plan)

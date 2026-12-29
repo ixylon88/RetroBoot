@@ -78,7 +78,7 @@ const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables o
 }
 
 #ifndef RB_SETUP_HDD
-/* Only preparation scans empty installation targets. The F6 CD checks
+/* Preparation and F5 scan empty installation targets. The F6 CD checks
    occupied volumes and has a separate scan for unused L2 sectors. */
 const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, rb_setup_progress progress)
 {
@@ -98,7 +98,11 @@ const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, 
             result = rb_pair_zero_span(first, count, drive);
             if (result) {
                 plan->error_lba = first;
+#ifdef RB_SETUP_PREVIEW
+                if (result > count) { return RB_RS_FP_IO; }
+#else
                 if (result > count) { return RB_RS_FR_IO; }
+#endif
                 plan->error_lba += result - 1;
                 return drive == 0x80 ? RB_RS_WZ_USED : RB_RS_WZ_COPY_USED;
             }
@@ -108,6 +112,7 @@ const char *rb_setup_check_span(rb_setup_plan *plan, rb_u16 step, rb_u32 start, 
     return progress(step, total, total) ? 0 : RB_RS_FR_CANCEL;
 }
 
+#ifndef RB_SETUP_PREVIEW
 const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress)
 {
     const char *error;
@@ -123,4 +128,5 @@ const char *rb_setup_check_pair(rb_setup_plan *plan, rb_setup_progress progress)
     if (!error) { error = rb_setup_scan(plan, 1); }
     return error ? error : rb_setup_check_tables(plan, 0);
 }
+#endif
 #endif

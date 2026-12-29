@@ -98,23 +98,33 @@ and F5 when `cc` is available. It saves in slot order, applies the requested
 order and compares the C writers with the Python record codecs through
 first approval. It checks all four partition tables at each preview step,
 including the final shared-volume view. Each restart reloads the selection
-and checks its IDs and revisions. The probe simulates disk I/O, empty spans
-and FAT occupancy. It also checks a newly occupied target and a later
-entry marked ready with a recomputed checksum.
+and checks its IDs and revisions. The probe simulates disk I/O and FAT
+occupancy. It rejects a newly occupied target and a later entry marked
+ready with a recomputed checksum.
+
+The 14 single-entry plans have no next target. For all 704 multi-entry
+plans the probe checks each F5 span request against the second selection's
+original MBR boundaries. It covers duplicate profiles, altered bounds,
+cancellation, an occupied last sector and a changed state record at the
+end of the scan. No case permits a write during the preview.
 
 The [QEMU check](../tools/test_installer_verify.py) covers all six orders
 of MS-DOS 6.22 on P1, Windows 95 OSR2 on P2 and Windows 98 SE on P3.
 Each run starts with a synthetic first target at A5/B6. The test boots its
 VBR, confirms the trial from the other language CD and reopens the plan
 read-only after a cold start. Whole-image comparisons cover both pending
-targets. After both rescue builds, the focused command is
+targets. Each order checks the proposed second partition. P3 → P1 → P2
+also exercises **N** on the CD, including a complete P1 scan, the four
+proposed MBR byte changes, cancellation, a nonzero final byte on P1 and
+a changed system file on P3. QEMU checks for zero writes and no boot
+transfer during these previews. After both rescue builds, the focused command is
 `python3 tools/test_installer_verify.py --orders-only`. The regular installer
 job includes these cases.
 
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-Both checks stop with the first target approved. The next transition must
-preserve its boot evidence, reject a changed or occupied destination and
-select the next entry by saved order. The first proposed original-media
+The preview stops before switching targets. Preparing the second target
+requires explicit confirmation and a recoverable transition that preserves
+the first approval across interruptions. The first proposed original-media
 run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

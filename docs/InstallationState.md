@@ -322,6 +322,22 @@ The HDD file loader still requires an installed RetroBoot MBR marker and
 management pointer. A profile that passes the record and live VBR checks
 does not supply those missing boot components.
 
+### Read-only preview after first approval
+
+With A7/B8 and at least two entries, **F5 → N** selects the second
+installation by saved position. Slot order and profile equality do not
+determine its position. The CD checks the isolated disk, all four table
+sectors, both configuration and state pairs, and the second target's
+extent and FAT plan on both sides of a complete zero scan. It also
+compares the first system's boot sector and installed-file observations
+with the live review. Only sectors visited by the installed-system
+checks contribute to this comparison.
+
+On success the wizard's table renderer projects the change from the first
+isolated view to the second. The disk stays at A7/B8, with the first target
+active and later entries planned. No scan result or authorization survives
+the preview. A future writer must repeat the checks before any transition.
+
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed

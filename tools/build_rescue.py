@@ -272,6 +272,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
             ('installer-draft','core/installer_draft.c'),('installer-prepare','core/installer_prepare.c'),
             ('installer-layout','core/install_layout.c'),
             ('restart-ui','core/installer_restart.c'),('restart-check','core/installer_check.c'),
+            ('restart-preview','core/installer_check.c'),
             ('restart-draft','core/installer_draft.c'),('restart-fat16','core/installed_fat.c'),
             ('restart-fat32','core/installed_fat.c'),
             ('install-media-ui','core/install_media.c'),('install-target-ui','core/install_media.c'),
@@ -311,6 +312,12 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         if name.startswith('restart-'):
             size_flags = ['-os']
             target_flags = ['-dRB_SETUP_RESTART=1']
+            # F5 needs the single-disk scan only. Keep the existing HDD
+            # stage on its original restart-check object and build flags.
+            if name in ('restart-ui', 'restart-draft', 'restart-preview'):
+                size_flags.append('-oe=0')
+            if name == 'restart-preview':
+                target_flags.append('-dRB_SETUP_PREVIEW=1')
             if name == 'restart-fat16':
                 target_flags.append('-dRB_INSTALLED_FAT16=1')
         run(wcc,'-q','-3','-ms',*size_flags,*target_flags,'-ecc','-s','-zl','-zld','-w4','-wx','-i=include','-i='+str(destination),
@@ -450,7 +457,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
                 'installer-prepare', 'installer-draft-io', 'floppy')]
         if name == 'setup-restart':
             extra = [destination / (n + '.obj') for n in ('restart-ui', 'end-cd', 'installer-plan', 'installer-layout',
-                'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-check', 'installer-zero',
+                'fat-plan-core', 'fat-image', 'setup-geometry', 'restart-preview', 'installer-zero',
                 'installer-ide', 'media-devices', 'fat-copy-identity', 'restart-draft', 'restart-io',
                 'floppy', 'restart-fat16', 'restart-fat32', 'saved-volume', 'fingerprint', 'vbr-handoff')]
         if name in ('install-view', 'install-target-view'):

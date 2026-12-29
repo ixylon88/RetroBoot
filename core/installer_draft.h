@@ -44,6 +44,9 @@ typedef struct {
 } rb_trial_info;
 void rb_trial_get(rb_trial_info *info);
 const rb_setup_volume *rb_trial_volume(void);
+#ifndef RB_SETUP_HDD
+const char *rb_trial_check_next(rb_setup_plan *plan, rb_setup_progress progress);
+#endif
 const char *rb_trial_stage(rb_setup_plan *plan);
 const char *rb_trial_advance(rb_setup_plan *plan, rb_u16 phase, rb_u32 vbr_crc,
                              const rb_setup_volume *adopt);
