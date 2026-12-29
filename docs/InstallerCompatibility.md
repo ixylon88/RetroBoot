@@ -5,6 +5,9 @@ the path from a blank disk to Setup and restart. The
 [compatibility task](https://github.com/ixylon88/RetroBoot/issues/54)
 tracks evidence for individual releases, alternate slots and repeated editions.
 The [reference results](Baseline.md) remain specific to the tested media.
+The [Windows identification matrix](WindowsIdentification.md)
+([Deutsch](WindowsIdentification.de.md)) compares installed files, live
+version reports and optional packages for Windows 3.0 through Me.
 
 ## What determines a valid target?
 
@@ -42,9 +45,11 @@ open even when a related edition passed.
 | Release | Target filesystem in phase 1 | Wizard selection | Original-media evidence |
 | --- | --- | --- | --- |
 | MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md#hdd-startup) in QEMU with a custom German CD. Setup, confirmed FAT16 serial, repeat F5, trial, approval, F6 and HDD-only DOS boot passed. P2/P3 open |
-| Windows 3.1 on DOS | DOS volume | DOS plus Windows installation step | Open |
+| Windows 3.0 and 3.0a | DOS volume | Existing DOS entry plus Windows installation step | [Both German directories](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed Setup on P1 FAT16 in QEMU, cold start, 386 enhanced mode and exit to DOS. P2/P3 open |
+| Windows 3.1 on DOS | DOS volume | Existing DOS entry plus Windows installation step | [German Windows 3.1](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed Setup on P1 FAT16 in QEMU, cold start, 386 enhanced mode and exit to DOS. P2/P3 open |
+| Windows for Workgroups 3.1 | DOS volume | Existing DOS entry plus Windows installation step | [German upgrade over Windows 3.1 and English clean installation](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed on P1 FAT16. Both reached Program Manager after the offline network warning and returned to DOS. Networking and P2/P3 open |
 | Windows 3.11 on DOS | DOS volume | Existing DOS entry plus Windows installation step | [German Windows 3.11 on P1 FAT16](InstallerWin311.md) in QEMU. Express Setup, 386 enhanced mode, standard mode, text file readback and return to MS-DOS 6.22 passed. P2/P3 open |
-| Windows for Workgroups 3.11 | DOS volume | Existing DOS entry plus Windows installation step | [German WfW 3.11 on P1 FAT16](InstallerWfw311.md) in QEMU. Express Setup, cold starts and file readback passed with 16-bit and 32-bit file access. 32-bit disk access unavailable on this IDE setup. FastDisk on compatible hardware, networking and P2/P3 open |
+| Windows for Workgroups 3.11 | DOS volume | Existing DOS entry plus Windows installation step | [German WfW 3.11 on P1 FAT16](InstallerWfw311.md) in QEMU. Express Setup, cold starts and file readback passed with 16-bit and 32-bit file access. 32-bit disk access unavailable on this IDE setup. [English WfW 3.11](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed Setup, cold start and return to DOS on P1. FastDisk on compatible hardware, networking and P2/P3 open |
 | Windows 95 RTM | CHS FAT16 below 2 GiB | `win95rtm` | [German OEM CD on P1](InstallerWin95RTM.md) in QEMU. Two F5 starts, trial, approval, Windows MBR and both HDD menus passed. Setup needed a CD startup floppy and instruction counting for the first restart. Both CDs installed and repaired the loader. P2/P3 and other media remain open |
 | Windows 95 A (OSR1) | CHS FAT16 below 2 GiB | `win95osr1` | [German CD on P1](InstallerWin95A.md) in QEMU. Two F5 starts, trial, approval, Windows MBR and both HDD menus passed. Setup needed a CD startup floppy and `-icount shift=4,align=off,sleep=on` on restart. System Properties showed `4.00.950a`, VER showed `4.00.950`. Both CDs installed and repaired the loader. P2/P3 and other media remain open |
 | Windows 95 B OSR2.0 | FAT16 or FAT32 | `win95osr2` family | [German CD on P2 FAT32 and OSR2.1 comparison](InstallerWin95B20.md) in QEMU. Two F5 restarts, trial, approval, Windows MBR boot and both HDD menus passed. The first restart needed `-icount shift=3,align=off,sleep=on`. Both CDs installed and repaired the loader. Substituting only the later `IO.SYS` invalidated the trial code. FAT16, P1/P3 and other media remain open |
@@ -52,7 +57,7 @@ open even when a related edition passed.
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md). FAT16 and duplicate installs open |
 | Windows 98 first edition | FAT16 or FAT32 | `win98fe` | [German OEM CD on P3 FAT32](InstallerWin98FE.md) in QEMU. Three F5 restarts, trial, approval, Windows MBR and both HDD menus passed. Both CDs repaired an exact Windows MBR replacement. [NDIS required adjusted QEMU timing](InstallerWin98FE.md#ndis-on-the-third-start) from the third F5 start. FAT16 and P1/P2 remain open |
 | Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16 and P1/P2 remain open |
-| Windows ME | FAT32 reference target | Pending | Open |
+| Windows Me | FAT32 reference target | Private copy of `win98se` only | [German Setup on P3](InstallerWinME.md) in QEMU reached the product key prompt after F5. Key rejected. Desktop, approval, F6 and HDD boot remain open |
 
 The Windows 95 disk-size restriction applies to the whole medium. NT
 boot delegation has a [separate scope](https://github.com/ixylon88/RetroBoot/issues/55).

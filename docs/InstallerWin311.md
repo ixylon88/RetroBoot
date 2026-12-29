@@ -103,7 +103,8 @@ includes the subsequent F5 and F6 writes.
 
 This result covers one German Windows 3.11 installation on the existing
 `dos622` entry. [Windows for Workgroups 3.11](InstallerWfw311.md) has a
-separate test on the same DOS baseline. Windows 3.1, new custom
-profile deployments, P2/P3, VirtualBox and physical hardware remain
+separate test on the same DOS baseline. The [DOS CD comparison](WindowsIdentification.md)
+also covers German Windows 3.1. New custom profile deployments, P2/P3,
+VirtualBox and physical hardware remain
 separate tests under [#54](https://github.com/ixylon88/RetroBoot/issues/54)
 and [#56](https://github.com/ixylon88/RetroBoot/issues/56).
