@@ -57,7 +57,7 @@ open even when a related edition passed.
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [P2 FAT32](T12.md). FAT16 and duplicate installs open |
 | Windows 98 first edition | FAT16 or FAT32 | `win98fe` | [German OEM CD on P3 FAT32](InstallerWin98FE.md) in QEMU. Three F5 restarts, trial, approval, Windows MBR and both HDD menus passed. Both CDs repaired an exact Windows MBR replacement. [NDIS required adjusted QEMU timing](InstallerWin98FE.md#ndis-on-the-third-start) from the third F5 start. FAT16 and P1/P2 remain open |
 | Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16 and P1/P2 remain open |
-| Windows Me | FAT32 reference target | Private copy of `win98se` only | [German Setup on P3](InstallerWinME.md) in QEMU reached the product key prompt after F5. Key rejected. Desktop, approval, F6 and HDD boot remain open |
+| Windows Me | FAT32 reference target | Private copy of `win98se` only | [German Setup on P3](InstallerWinME.md) reached the desktop after three F5 restarts and booted directly from the HDD. Plug and Play BIOS code 24, no CD-ROM in My Computer. RetroBoot trial, approval, F6 and installed menu boot remain open |
 
 The Windows 95 disk-size restriction applies to the whole medium. NT
 boot delegation has a [separate scope](https://github.com/ixylon88/RetroBoot/issues/55).

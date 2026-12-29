@@ -122,41 +122,85 @@ Another `KRNL386.EXE` in `MINI.CAB` matched the 75,490-byte file from
 The installed kernel came from `WIN_16.CAB`. A recursive search by
 filename alone can select the wrong kernel even on a single CD.
 
-## First F5 and Setup checkpoint
+## First F5 restart
 
 The German installer CD showed `P3  Windows Me  FAT32`, VBR LBA
 `0x00601788` and disk ID `0x52424931`. F5 advanced `RBSTATE.B` on
 L2 at LBA 11,518,965 from generation 4 to 6. The trace reached
 `RB INSTALLER RESTART BOOT`. CD 1 replaced the installer CD one
 second later. Windows updated its configuration files, initialized the
-driver database and ran Plug and Play detection. **Setup rejected the
-product key.** Installation stopped on that page.
+driver database and ran Plug and Play detection.
 
-The second measurement used a separate disk copy while Setup was idle
-at the prompt. The source matched the copy in two full comparisons and
-the I/O counters did not move during copying. This is an intermediate
-on-disk state. It cannot establish that Windows would finish Setup or
-boot from the hard disk on its own.
+An initial attempt stopped at product key entry. Two complete comparisons
+with unchanged I/O counters confirmed the copy of the idle disk. This
+provided a control before the wizard completed. The three registry values
+below and the W4 container were already present at that point.
 
-| Observation | Before the first restart | At the prompt after F5 |
+A fresh copy of the disk from before the first restart went through
+the same German F5 handoff. Setup accepted a matching product key,
+completed the wizard and requested a second restart. The right column
+records this second restart boundary.
+
+| Observation | Before the first restart | After the first F5 |
 | --- | --- | --- |
-| MBR bytes 218–223 | `00 00 00 00 00 00` | `00 00 80 59 08 01` |
+| MBR bytes 218–223 | `00 00 00 00 00 00` | `00 00 80 05 29 01` |
 | `SYSTEM\VMM32.VXD` | W3, 464878 bytes | W4, 1044620 bytes |
 | `SYSTEM\VMM32\NTKERN.VXD` | `4.90.0.3000`, 203994 bytes | No separate file |
 | Standalone `VMM.VXD` in `SYSTEM` or `SYSTEM\VMM32` | Absent | Absent |
 
-Of the 30,420 IDE write commands after the reset, only two were outside
-P3. The first changed `RBSTATE.B`. Command 7,934 wrote LBA 0. Of 10,903
+Of the 31,724 IDE write commands after the reset, only two were outside
+P3. The first changed `RBSTATE.B`. Command 7,934 wrote LBA 0. Of 10,890
 sectors that differed from the previous checkpoint, these were the only
 two outside P3. Only offsets 220–223 changed in the MBR. They match
 the [drive and clock pattern](InstallerWin98SE.md#when-the-clock-appeared).
-The VBR and the four measured Windows files stayed byte-identical to
-their post-copy state.
+The VBR, both kernels and `WINVER.EXE` matched the post-copy state.
+In `USER.EXE` another 32 bytes changed in strings 514 and 518. The file
+version stayed the same. A hash of this file can therefore depend on
+the stage of Setup.
 
-### Registry and limits
+## Second F5 restart
+
+The English RetroBoot CD showed generation 6. The Windows CD replaced
+it again after the P3 handoff. The private profile did not trigger the
+[floppy emulation release](InstallerWin98SE.md#why-the-second-cd-boot-stalled)
+for the built-in Windows 98 profiles. Setup completed the Start menu
+shortcuts, updated system settings and requested another restart.
+
+All 199,781 IDE write commands stayed within P3. The full disk
+comparison found 68,711 changed sectors, all on P3. The MBR and P3
+boot sector stayed unchanged. Both kernels, `USER.EXE`, `WINVER.EXE`
+and the W4 container matched their first F5 state byte for byte.
+
+## Third F5 restart and HDD boots
+
+The German RetroBoot CD still showed generation 6. CD 1 replaced it
+after handoff. Windows reached the desktop. System Properties reported
+`Microsoft Windows Me` and `4.90.3000`. A DOS box returned
+`Windows Millennium [Version 4.90.3000]` for `VER`. The volume serial
+from `VOL` matched the prepared P3.
+
+After a normal shutdown, two separate copies booted directly from the
+hard disk with no CD inserted. The first copy was unchanged at startup.
+Its desktop, `VER` and `VOL` reproduced the previous observations. The
+second copy had two test programs added to `C:\` while powered off.
+Each row compares a run with its own starting disk, excluding the offline
+addition of the probes.
+
+| Run through normal shutdown | IDE write commands | Changed sectors | Writes or differences outside P3 |
+| --- | ---: | ---: | ---: |
+| Third F5 | 49,823 | 37,332 | 0 |
+| HDD only | 2,354 | 254 | 0 |
+| HDD with probes | 2,586 | 484 | 0 |
+
+All three runs preserved the post-F5 MBR and P3 boot sector. The final
+MBR SHA-256 was `d53a0c69b140a06daee03dcf731b410143072b01d998eab0f0affe1ac9318115`.
+
+## Registry and runtime measurements
+
 
 A read-only check followed the key hierarchy in `WINDOWS\SYSTEM.DAT`
-to `HKLM\Software\Microsoft\Windows\CurrentVersion` at both points,
+to `HKLM\Software\Microsoft\Windows\CurrentVersion` after copying and
+after each of the three F5 restarts,
 using the [CREG format description](https://github.com/libyal/libcreg/blob/main/documentation/Windows%209x%20Registry%20File%20%28CREG%29%20format.asciidoc).
 All three string values were already present before F5 and stayed the same.
 
@@ -166,7 +210,26 @@ All three string values were already present before F5 and stayed the same.
 | `VersionNumber` | `4.90.3000` |
 | `SubVersionNumber` | One space, byte `20` |
 
-The [matrix](WindowsIdentification.md#windows-95-98-and-me) leaves
-`VER` and System Properties open. No desktop, API probe, trial,
-approval or F6 result is claimed. In particular, a shared MBR hash
-does not qualify a private profile for loader installation.
+The [two probes](Win16VersionProbe.md#windows-me-cross-check) ran
+in the same desktop session. The 32-bit program also read the three
+registry strings above through the Windows API.
+
+| Interface | Raw result | Interpretation |
+| --- | --- | --- |
+| Win16 `GetVersion`, AX, two launches | `0x5F03` | 3.95 |
+| Win32 `GetVersion`, EAX | `0xC0005A04` | 4.90 from the low word |
+| Win32 `GetVersionExA` | Major 4, minor 90, build `0x045A0BB8`, platform 1 | Build 3000 from `0x0BB8` |
+
+For `GetVersion` the low byte gives the major version and the next
+byte gives the minor version. Here `0x5F` is decimal 95 and `0x5A`
+is decimal 90. The Win16 result alone would misidentify this system.
+The [matrix](WindowsIdentification.md#windows-95-98-and-me) keeps the
+runtime readings separate from the installed file versions.
+
+## Limits
+
+On the third F5 boot, Device Manager reported code 24 for Plug and Play
+BIOS and a warning on the display adapter. My Computer showed no CD-ROM
+drive. The cause was not isolated. The direct boots exercised the
+Windows MBR with P3 active. RetroBoot trial, approval, F6 and boot from
+an installed RetroBoot menu remain untested for Me.

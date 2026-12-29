@@ -96,11 +96,9 @@ deutschen Windows 3.11 passten alle fünf zu `WIN311`, drei auch zu
 
 ## Windows 95, 98 und Me
 
-Für Windows 95 und 98 stammen `VER` aus der DOS-Box und die nächste
-Spalte aus den Systemeigenschaften. Dateiversionen behalten alle vier
-Zahlenfelder, Anzeigen ihre jeweiligen Zusätze. Bei Me sind nur die
-Dateien und die Registry während des Setups belegt. Die beiden
-Laufzeitwerte stehen noch aus.
+`VER` lief jeweils in einer DOS-Box unter Windows. Die nächste Spalte
+gibt die Anzeige der Systemeigenschaften wieder. Dateiversionen behalten
+alle vier Zahlenfelder, Anzeigen ihre jeweiligen Zusätze.
 
 | Ausgabe | `VER` | Systemeigenschaften | `KERNEL32.DLL` | Weiteres Merkmal |
 | --- | --- | --- | --- | --- |
@@ -111,7 +109,7 @@ Laufzeitwerte stehen noch aus.
 | [95 C / OSR2.5][c] | `4.00.1111` | `4.00.950 C` | `4.0.0.1111` | `SHELL32.DLL` `4.72.2106.4` (IE 4.01) |
 | [98 FE](InstallerWin98FE.de.md) | `4.10.1998` | `4.10.1998` | `4.10.0.1998` | `USER.EXE` `4.10.0.1998` |
 | [98 SE](InstallerWin98SE.de.md) | `4.10.2222` | `4.10.2222 A` | `4.10.0.2222` | `USER.EXE` `4.10.0.2222` |
-| [Me, Setup auf P3](InstallerWinME.de.md) | offen | offen | `4.90.0.3000` | Registry vor und nach F5, `VersionNumber=4.90.3000` |
+| [Me auf P3](InstallerWinME.de.md) | `4.90.3000` | `4.90.3000` | `4.90.0.3000` | `GetVersion` meldete unter Win16 3.95, unter Win32 4.90 |
 
 - **RTM und A.** Die Produktversion der Shell blieb bei OSR1 auf
   `4.0.0.950`. Die Dateiversion änderte sich. Nach Updates belegt das
@@ -134,9 +132,12 @@ Laufzeitwerte stehen noch aus.
   in `MINI.CAB` ist bytegleich mit der aus dem englischen WfW 3.1.
   Die für Me vorgesehene Datei in `WIN_16.CAB` hat 127427 Byte.
   Genau diese Datei lag nach dem Kopieren im Systemverzeichnis.
-  [Bei Me](InstallerWinME.de.md) stand der Registry-Wert bereits vor dem
-  ersten Neustart fest. Setup stoppte später bei der Schlüsseleingabe.
-  Eine passende Versionsnummer belegt daher keinen erfolgreichen Start.
+  [Bei Me](InstallerWinME.de.md) stand `VersionNumber=4.90.3000` schon
+  vor dem ersten Neustart fest, sogar bei einem Versuch, der an der
+  Schlüsseleingabe endete. Die fertige Installation erreichte den Desktop
+  beim Kaltstart von Festplatte. In [derselben Sitzung](InstallerWinME.de.md#registry-und-laufzeitmessungen)
+  lieferte Win16 den Wert `0x5F03` und Win32 den Wert `0xC0005A04`.
+  Das untere Wort des Build-Feldes von `GetVersionExA` war `0x0BB8` (3000).
 
 ### Welche USB-Version meldet VMM?
 

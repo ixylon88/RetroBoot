@@ -131,7 +131,7 @@ großen Datei aus dem [englischen WfW 3.1](WindowsIdentification.de.md#ein-insta
 einzelnen CD kann die Suche nach dem Dateinamen den falschen Kernel
 liefern.
 
-## Erstes F5 und Zwischenstand
+## Erster Neustart über F5
 
 Die deutsche Installations-CD zeigte `P3  Windows Me  FAT32`, den
 Partitionsbootsektor an LBA `0x00601788` und die Platten-ID
@@ -140,33 +140,83 @@ Generation 4 auf 6. Das Protokoll erreichte `RB INSTALLER RESTART BOOT`.
 Eine Sekunde später ersetzte CD 1 die Installations-CD von RetroBoot.
 Windows aktualisierte die Konfigurationsdateien, richtete die
 Treiberdatenbank ein und startete die Plug-and-Play-Erkennung.
-**Setup lehnte den Produktschlüssel ab.** Der Versuch endete auf dieser
-Seite.
 
-Für die zweite Messung entstand eine Kopie der Platte, während Setup
-auf eine Eingabe wartete. Zwei vollständige Vergleiche bestätigten die
-Übereinstimmung mit der Quelle. Die E/A-Zähler blieben beim Kopieren
-konstant. Dieser Zwischenstand belegt weder den Abschluss der
-Installation noch einen selbständigen Start von der Festplatte.
+Ein erster Versuch hielt bei der Schlüsseleingabe an. Das ermöglicht
+einen Vergleich vor Abschluss des Assistenten. Zwei vollständige
+Vergleiche bei unveränderten E/A-Zählern bestätigten die Kopie der
+ruhenden Platte. In diesem Versuch waren bereits die drei unten
+aufgeführten Registry-Werte und der W4-Container vorhanden.
 
-| Messwert | Vor dem ersten Neustart | Am Eingabedialog nach F5 |
+Der weitere Test begann auf einer neuen Kopie der Platte vom Stand
+vor dem ersten Neustart. Die deutsche CD führte denselben F5-Schritt
+aus. Mit einem passenden Produktschlüssel schloss der Assistent die
+Eingabe ab und Windows forderte einen weiteren Neustart an.
+Die rechte Spalte zeigt den Stand an diesem zweiten Neustart.
+
+| Messwert | Vor dem ersten Neustart | Nach dem ersten F5 |
 | --- | --- | --- |
-| MBR-Bytes 218–223 | `00 00 00 00 00 00` | `00 00 80 59 08 01` |
+| MBR-Bytes 218–223 | `00 00 00 00 00 00` | `00 00 80 05 29 01` |
 | `SYSTEM\VMM32.VXD` | W3, 464.878 Byte | W4, 1.044.620 Byte |
 | `SYSTEM\VMM32\NTKERN.VXD` | `4.90.0.3000`, 203.994 Byte | Keine einzelne Datei mehr |
 | Separate `VMM.VXD` in `SYSTEM` oder `SYSTEM\VMM32` | Fehlt | Fehlt |
 
-Von den 30.420 IDE-Schreibbefehlen nach dem Neustart lagen zwei
+Von den 31.724 IDE-Schreibbefehlen nach dem Neustart lagen zwei
 außerhalb von P3. Der erste änderte `RBSTATE.B`. Befehl 7.934 schrieb
-auf LBA 0. Von 10.903 veränderten Sektoren lagen ebenfalls nur diese
+auf LBA 0. Von 10.890 veränderten Sektoren lagen ebenfalls nur diese
 zwei außerhalb von P3. Im MBR änderten sich ausschließlich die Offsets
 220–223. Sie passen zum [Muster für Laufwerksnummer und Uhrzeit](InstallerWin98SE.de.md).
-Der Bootsektor von P3 und die vier gemessenen Windows-Dateien waren
-bytegleich mit dem Stand nach dem Kopieren.
+Der Partitionsbootsektor, beide Kernel und
+`WINVER.EXE` blieben gegenüber dem Stand nach dem Kopieren bytegleich.
+In `USER.EXE` änderten sich weitere 32 Bytes in den Zeichenketten 514
+und 518. Die Dateiversion blieb unverändert. Eine Prüfsumme über diese
+Datei kann also bereits vom Stand des Assistenten abhängen.
 
-### Registry und Grenzen
+## Zweiter Neustart über F5
 
-Die Auswertung von `WINDOWS\SYSTEM.DAT` folgte an beiden Messpunkten
+Die englische RetroBoot-CD zeigte Generation 6. Nach der Übergabe an
+P3 ersetzte die Windows-CD wieder die RetroBoot-CD. Das private Profil
+löst die [Freigabe der Diskettenemulation](InstallerWin98SE.de.md)
+für die integrierten Windows-98-Profile nicht aus. Dennoch schloss
+Setup die Einrichtung der Startmenü-Verknüpfungen ab. Nach der
+Aktualisierung der Systemeinstellungen forderte es einen Neustart an.
+
+Alle 199.781 IDE-Schreibbefehle lagen innerhalb von P3. Der vollständige
+Plattenvergleich ergab 68.711 veränderte Sektoren, alle auf P3.
+MBR und Partitionsbootsektor blieben unverändert. Beide Kernel,
+`USER.EXE`, `WINVER.EXE` und der W4-Container stimmten bytegenau mit
+dem Stand nach dem ersten F5 überein.
+
+## Dritter Neustart über F5 und Kaltstarts
+
+Die deutsche RetroBoot-CD zeigte weiterhin Generation 6. Nach der
+Übergabe wurde wieder CD 1 eingelegt. Windows erreichte den Desktop.
+Die Systemeigenschaften zeigten `Microsoft Windows Me` und `4.90.3000`.
+In der DOS-Box meldete `VER` den Text `Windows Millennium [Version 4.90.3000]`.
+Die mit `VOL` ermittelte Seriennummer des Volumes stimmte mit der
+vorbereiteten P3 überein.
+
+Nach dem regulären Herunterfahren starteten zwei getrennte Kopien direkt
+von Festplatte ohne eingelegte CD. Die erste Kopie war vor dem Start
+unverändert. Desktop, `VER` und `VOL` bestätigten die vorherigen Befunde.
+Auf die zweite Kopie kamen im ausgeschalteten Zustand zwei Prüfprogramme
+nach `C:\`. Jeder Vergleich beginnt mit dem jeweiligen Ausgangsstand.
+Das vorherige Hinzufügen der Prüfprogramme zählt somit nicht mit.
+
+| Lauf bis zum Herunterfahren | IDE-Schreibbefehle | Veränderte Sektoren | Schreibzugriffe oder Unterschiede außerhalb von P3 |
+| --- | ---: | ---: | ---: |
+| Dritter Start über F5 | 49.823 | 37.332 | 0 |
+| Nur Festplatte | 2.354 | 254 | 0 |
+| Festplatte mit Prüfprogrammen | 2.586 | 484 | 0 |
+
+In allen drei Läufen blieben MBR und P3-Bootsektor auf dem Stand nach
+dem ersten F5. Die abschließende SHA-256-Prüfsumme des MBR war
+`d53a0c69b140a06daee03dcf731b410143072b01d998eab0f0affe1ac9318115`.
+
+## Registry und Laufzeitmessungen
+
+
+Die Auswertung von `WINDOWS\SYSTEM.DAT` folgte nach dem Kopieren und
+nach jedem der drei F5-Neustarts
 dem Schlüsselpfad `HKLM\Software\Microsoft\Windows\CurrentVersion`
 anhand der [Beschreibung des CREG-Formats](https://github.com/libyal/libcreg/blob/main/documentation/Windows%209x%20Registry%20File%20%28CREG%29%20format.asciidoc).
 Die Datei wurde nur gelesen. Alle drei Zeichenketten waren bereits
@@ -178,7 +228,26 @@ vor F5 vorhanden und blieben unverändert.
 | `VersionNumber` | `4.90.3000` |
 | `SubVersionNumber` | Ein Leerzeichen, Byte `20` |
 
-In der [Matrix](WindowsIdentification.de.md#windows-95-98-und-me)
-bleiben `VER` und die Systemeigenschaften offen. Desktop, API-Test,
-Prüfstart, Freigabe und F6 stehen noch aus. Aus dem gleichen MBR-Hash
-folgt keine Freigabe des privaten Profils für den Einbau des Bootloaders.
+Die [beiden Prüfprogramme](Win16VersionProbe.md#windows-me-cross-check)
+liefen in derselben Windows-Sitzung. Das 32-Bit-Programm las die drei
+obigen Registry-Werte zusätzlich über die Windows-API aus.
+
+| Schnittstelle | Rohwert | Auswertung |
+| --- | --- | --- |
+| Win16 `GetVersion`, AX, zweimal gestartet | `0x5F03` | 3.95 |
+| Win32 `GetVersion`, EAX | `0xC0005A04` | 4.90 aus dem unteren Wort |
+| Win32 `GetVersionExA` | Hauptversion 4, Nebenversion 90, Build `0x045A0BB8`, Plattform 1 | Build 3000 aus `0x0BB8` |
+
+Bei `GetVersion` liefert das niedrigste Byte die Hauptversion, das
+nächste die Nebenversion. `0x5F` entspricht dezimal 95 und `0x5A`
+dezimal 90. Wer nur den Win16-Wert ausliest, ordnet das System falsch
+ein. Die [Matrix](WindowsIdentification.de.md#windows-95-98-und-me)
+führt Laufzeitwerte und Dateiversionen getrennt auf.
+
+## Grenzen
+
+Nach dem dritten Start über F5 meldete der Geräte-Manager Code 24 beim
+Plug-&-Play-BIOS und ein Warnsymbol beim Grafikadapter. Im Arbeitsplatz
+fehlte das CD-ROM-Laufwerk. Die Ursache blieb offen. Bei den Kaltstarts
+bootete der Windows-MBR mit aktiver P3. RetroBoot-Probestart, Freigabe,
+F6 und Start über ein installiertes RetroBoot-Menü stehen für Me noch aus.

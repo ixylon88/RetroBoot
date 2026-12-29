@@ -84,10 +84,9 @@ compares the five files on a host without starting Windows.
 
 ## Windows 95, 98 and Me
 
-For Windows 95 and 98, `VER` ran in a Windows DOS box. The next column
-records System Properties. File versions retain all four numeric fields
-and display strings keep their original suffixes. The Me row covers
-the files and registry during Setup. Its runtime readings remain open.
+`VER` ran in a Windows DOS box. The next column records System
+Properties. File versions retain all four numeric fields and display
+strings keep their original suffixes.
 
 | Release | `VER` | System Properties | `KERNEL32.DLL` | Additional observation |
 | --- | --- | --- | --- | --- |
@@ -98,7 +97,7 @@ the files and registry during Setup. Its runtime readings remain open.
 | [95 C / OSR2.5][c] | `4.00.1111` | `4.00.950 C` | `4.0.0.1111` | `SHELL32.DLL` `4.72.2106.4` (IE 4.01) |
 | [98 FE](InstallerWin98FE.md) | `4.10.1998` | `4.10.1998` | `4.10.0.1998` | `USER.EXE` `4.10.0.1998` |
 | [98 SE](InstallerWin98SE.md) | `4.10.2222` | `4.10.2222 A` | `4.10.0.2222` | `USER.EXE` `4.10.0.2222` |
-| [Me, Setup on P3](InstallerWinME.md) | Open | Open | `4.90.0.3000` | Registry before and after F5, `VersionNumber=4.90.3000` |
+| [Me on P3](InstallerWinME.md) | `4.90.3000` | `4.90.3000` | `4.90.0.3000` | Win16 `GetVersion` reported 3.95, Win32 reported 4.90 |
 
 - **RTM and A.** The OSR1 shell's product version stayed at `4.0.0.950`.
   Its file version changed. A suffix alone cannot establish OEM provenance
@@ -117,9 +116,12 @@ the files and registry during Setup. Its runtime readings remain open.
   `WIN_17.CAB` (USER). The 75490-byte `KRNL386.EXE` from `MINI.CAB` matches
   English WfW 3.1 exactly. The Me payload in `WIN_16.CAB` has 127427 bytes.
   The system directory contained that exact file after copying.
-  [Me Setup](InstallerWinME.md) wrote the registry value before the first
-  restart and later stopped at the product key prompt. A matching version
-  therefore cannot prove that the system reached the desktop.
+  [Me Setup](InstallerWinME.md) wrote `VersionNumber=4.90.3000` before
+  the first restart, even in a run that stopped at the product key prompt.
+  The completed installation reached the desktop on direct HDD boot.
+  In the [same session](InstallerWinME.md#registry-and-runtime-measurements)
+  Win16 returned `0x5F03`, Win32 returned `0xC0005A04` and the low
+  word of the Win32 `GetVersionExA` build field was `0x0BB8` (3000).
 
 ### Which USB version does VMM report?
 
