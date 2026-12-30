@@ -93,7 +93,9 @@ def campaign(exe, bios, work, shipped, scope):
         blocked('HDD deployment started', 'WZ_HD_USED')
         image(bytes([before[0] ^ 1]) + before[1:])
         blocked('foreign bootstrap', 'WZ_HD_FOREIGN')
-        image(journal=partial[:500] + intent[500:])
+        # Drop four known nonzero signature bytes. Most bootstrap bytes
+        # are already zero, so a gap there can be a complete record.
+        image(journal=intent[:4] + bytes(4) + intent[8:])
         blocked('out-of-order journal', 'WZ_SWITCH_BAD')
         image(after)
         blocked('unauthorized switch', 'WZ_SWITCH_BAD')
