@@ -29,7 +29,14 @@ const rb_partition_scan *rb_draft_scan(void)
 #endif
 const rb_u32 rb_install_capacity = INSTALL_CAPACITY;
 const rb_u32 rb_install_disk_id = INSTALL_DISK_ID;
+/* Allow space for all 27 slot labels without changing the reference
+   binaries. These stages need neither a second table of chooser titles
+   nor the standalone layout console and rehearsal helpers. */
+#if defined(RB_INSTALL_SLOT_TITLES) && (defined(RB_SETUP_HDD) || defined(RB_SETUP_SWITCH))
+#define RB_SLOT_MENU_ONLY
+#else
 const char *const rb_install_systems[] = RB_INSTALL_TITLES;
+#endif
 #ifdef RB_INSTALL_SLOT_TITLES
 const char *const rb_install_names[3][RB_INSTALL_UNASSIGNED] = RB_INSTALL_SLOT_TITLES;
 #endif
@@ -39,12 +46,14 @@ rb_u32 rb_install_table_lba(rb_u16 table)
     return reference[table].lba;
 }
 
+#ifndef RB_SLOT_MENU_ONLY
 void rb_install_hex(rb_u32 value, rb_u16 digits)
 {
     static const char alphabet[] = "0123456789ABCDEF";
     print("0x");
     while (digits) { rb_putc(alphabet[(value >> (4 * --digits)) & 15]); }
 }
+#endif
 
 /* The partition walker only sees the sectors captured for this review.
    An unexpected link can never send the BIOS reader to another address. */
@@ -146,6 +155,7 @@ const char *rb_install_observe(rb_install_snapshot *s, rb_u16 os, rb_u16 slot)
     return observe(s, os, slot, 0);
 }
 
+#ifndef RB_SLOT_MENU_ONLY
 const char *rb_install_observe_osr2(rb_install_snapshot *s)
 {
     return observe(s, RB_INSTALL_WIN95OSR2, 2, 1);
@@ -166,6 +176,7 @@ const char *rb_install_empty_boot(rb_install_snapshot *s, rb_sector_reader read)
     s->error_lba = RB_INSTALL_NO_LBA;
     return 0;
 }
+#endif
 
 #if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 static void row(rb_u16 table, rb_u16 entry, rb_u16 offset, rb_u8 old_value, rb_u8 new_value)
