@@ -20,6 +20,12 @@ org 0x7C00
     %define SWITCH_END (HDD_END + (RB_SWITCH_BYTES + 511) / 512)
     %define TARGET_END (SWITCH_END + (RB_TARGET_BYTES + 511) / 512)
     %define FOLLOW_END (TARGET_END + (RB_FOLLOW_BYTES + 511) / 512)
+    %if RB_FAT3_BYTES < 33 || RB_FAT3_BYTES > RB_HDD_FILE_MAX
+        %error Invalid third FAT payload size
+    %endif
+    %if RB_RUN3_BYTES < 33 || RB_RUN3_BYTES > RB_HDD_FILE_MAX
+        %error Invalid third restart payload size
+    %endif
     %if RB_THIRD_BYTES < 33 || RB_THIRD_BYTES > RB_HDD_FILE_MAX
         %error Invalid third target switch payload size
     %endif
@@ -133,7 +139,7 @@ entry:
 .memory:
 %ifdef RB_SECOND_BYTES
 %ifdef RB_INSTALLER_CD
-    ; Check the complete independent rescue program before offering setup.
+    ; Check the rescue program and adjacent menu text before offering setup.
     mov bp, first_program
 %else
     mov si, menu
@@ -287,11 +293,13 @@ entry:
     mov ax, 3
     push ds
     int 0x10
-    pop ds
     cld
-    mov si, menu
+    push word RB_LOAD_SEG
+    pop ds
+    mov si, RB_CD_MENU
     call print_line
-    ; print_line consumed the terminator. SI now points at ready.
+    pop ds
+    mov si, ready
 .signal:
     lodsb
     out 0xE9, al
@@ -308,12 +316,12 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .load
-    ; F1..F7 are seven adjacent 8-byte descriptors. Reject all
-    ; ordinary, extended and out-of-range keys before indexing them.
+    ; F1..F10 use adjacent 8-byte descriptors. F8 already branched
+    ; to rescue, so Enter can occupy that slot in the table.
     test al, al
     jnz .choose
     sub ah, 0x3b
-    cmp ah, 6
+    cmp ah, 9
     ja .choose
     shr ax, 5
     add ax, third_program
@@ -361,8 +369,6 @@ print_line:
     ; Fixed LBA, exact length and CRC32 for each independent CD program.
 first_program dw 33, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
-second_program dw FIRST_END, RB_SECOND_BYTES
-    dd RB_SECOND_CRC
 third_program dw RB_THIRD_LBA, RB_THIRD_BYTES
     dd RB_THIRD_CRC
 pair_program dw FOLLOW_END, RB_PAIR_BYTES
@@ -377,8 +383,13 @@ hdd_program dw RESTART_END, RB_HDD_BYTES
     dd RB_HDD_CRC
 switch_program dw HDD_END, RB_SWITCH_BYTES
     dd RB_SWITCH_CRC
-menu db 10, 'RB', 10, 10, RB_BOOT_MENU, 13, 10, 0
-ready db 'RB CD READY', 10      ; must immediately follow menu
+second_program dw FIRST_END, RB_SECOND_BYTES
+    dd RB_SECOND_CRC
+fat3_program dw RB_FAT3_LBA, RB_FAT3_BYTES
+    dd RB_FAT3_CRC
+run3_program dw RB_RUN3_LBA, RB_RUN3_BYTES
+    dd RB_RUN3_CRC
+ready db 'RB CD READY', 10
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.
 first_program dw 33, FIRST_END, RB_RESCUE_BYTES

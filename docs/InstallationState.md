@@ -65,7 +65,7 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, installer CD programs F1 through F7
+ranges. Only the matching wizard, installer CD programs F1–F7, F9, F10
 and wizard HDD loader understand the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F1 through F7 and the installed HDD stage check the live volume against
+bytes. F1–F7, F9, F10 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -606,6 +606,60 @@ ends at a blank active target, without a format writer or boot transfer.
 On a cold return after completion, F1 checks the journal, MBR and two
 approved systems without writing. This verifies the completed switch.
 It does not certify the current contents of the third volume.
+
+## Preparing the third target
+
+[CD F9](Installer.md#prepare-and-hand-off-the-third-target) loads
+`RBFAT3.BIN`. The active primary must match position three of a committed
+plan. Both earlier approvals, the full F1 journal and the switched MBR
+must match the reconstructed values. The checks run again before and
+after each full scan and after each sector write. The target may contain
+only the ordered [format prefix](#preparing-the-second-target) and zeroes
+elsewhere. Each scan covers the rest of the primary through its last byte.
+
+| Action | Record | Reference LBA |
+| --- | --- | --- |
+| Before FAT metadata | `RBFMT301` | `0x00AFC3EF` |
+| Separate H approval after preparation | `RBMED301` | `0x00AFC3F0` |
+
+These are the last two slack sectors of the `RBCFG.B` cluster. Each
+contains the eight-byte signature, the CRC32 of `RBNEXT02` bytes 0–507
+at offset 8, the target start and length in sectors at 12 and 16,
+zeroes at 20–507 and a CRC32 of bytes 0–507 at 508. The F1 CRC binds
+both history fields. The F9 writer can address these two sectors and
+the compiled FAT metadata for the selected layout. It cannot change
+the MBR or transfer control to a volume. A complete handoff permits
+read-only inspection of the still empty target.
+
+## Third-system restarts and approval
+
+[CD F10](Installer.md#restart-and-approve-the-third-system) loads
+`RBRUN3.BIN`. It reconstructs the first MBR from F7 and the second from
+the code saved by F1 and the second partition view. The complete F3
+history must match that second MBR. The live MBR must retain the exact
+third view from byte 440 through 511. Its code must either match the F1
+copy or match an accepted Windows bootstrap for the third profile and
+FAT width. Each subsequent transition rechecks all three installations.
+
+| Action | Record | Reference LBA |
+| --- | --- | --- |
+| First Setup restart | `RBRUN301` | `0x00AFC3EA` |
+| One-time trial | `RBTRY301` | `0x00AFC3EB` |
+| Approval after cold return | `RBAPP301` | `0x00AFC3EC` |
+
+Only these three slack sectors of the `RBCFG.A` cluster are present in
+the F10 write table. The [F3 record layout and recovery rules](#second-system-restarts-and-approval)
+apply with `RBMED301`, the live third MBR and the third volume. The first
+restart normally leaves file observations open for Setup. A changed
+MS-DOS serial on FAT16 pins them immediately. A complete trial consumes
+the boot even if transfer failed. Approval needs the recorded trial code
+and a separate confirmation. Subsequent visits check all three systems
+without writing. The F2 two-entry deployment remains a separate branch
+from the state before F1.
+
+All five new records use cluster slack outside the 512-byte file lengths.
+Recovery requires a sector copy. The same single-writer, flush and
+readback assumptions as for F7 apply.
 
 ## Deploying two approved HDD entries
 

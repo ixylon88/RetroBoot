@@ -4,6 +4,14 @@
 #include "installer_plan.h"
 #include "state.h"
 
+#ifdef RB_SETUP_FAT3
+#define RB_FORMAT_STEP 2
+#elif defined(RB_SETUP_SECOND)
+#define RB_FORMAT_STEP 1
+#else
+#define RB_FORMAT_STEP 0
+#endif
+
 /* Only a confirmed DOS Setup serial change uses this extension.
    The stable file evidence excludes access dates and unrelated FAT links. */
 typedef struct {

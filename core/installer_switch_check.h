@@ -5,7 +5,11 @@
 #include "installer_first.h"
 #include "installer_mbr.h"
 #include "installer_transition.h"
-#ifdef RB_SETUP_THIRD
+#ifdef RB_SETUP_FAT3
+#include "setup_fat3.h"
+#elif defined(RB_SETUP_RUN3)
+#include "setup_run3.h"
+#elif defined(RB_SETUP_THIRD)
 #include "setup_third.h"
 #elif defined(RB_SETUP_FOLLOW)
 #include "setup_follow.h"
@@ -106,6 +110,18 @@ static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
     }
     t = &plan.targets[plan.order[1]];
     plan.error_lba = 0;
+#ifdef RB_SETUP_RUN3
+    /* The third Setup may have replaced the bootstrap. Recover the exact
+       second bootstrap from F1. F3 and F1 independently bind it below. */
+    error = read_both(THIRD_LBA, journal);
+    if (error) { return error; }
+    rb_copy_bytes(next_mbr, journal + 60, 440);
+    if (!equal(next_mbr, intent + 60, 440) && !rb_windows_mbr_known(next_mbr, t->os, t->fat.bits)) {
+        return RB_RS_WZ_HD_FOREIGN;
+    }
+    t = &plan.targets[plan.order[2]];
+    plan.error_lba = 0;
+#endif
     if (!equal(MBR, journal + 60, 440) && !rb_windows_mbr_known(MBR, t->os, t->fat.bits)) {
         return RB_RS_WZ_HD_FOREIGN;
     }

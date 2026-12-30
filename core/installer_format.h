@@ -1,12 +1,7 @@
-/* Identical rendering and zero checks for both installation steps.
+/* Identical rendering and zero checks for all installation steps.
    The selected step and writer addresses are fixed by the CD program. */
 #ifndef RB_INSTALLER_FORMAT_H
 #define RB_INSTALLER_FORMAT_H
-#ifdef RB_SETUP_SECOND
-#define RB_FORMAT_STEP 1
-#else
-#define RB_FORMAT_STEP 0
-#endif
 
 static void render(rb_u8 *out, const rb_setup_plan *plan, rb_u32 lba)
 {

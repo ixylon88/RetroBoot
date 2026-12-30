@@ -12,7 +12,7 @@ try:
     from .installer_layout import DEFAULT_LAYOUT
     from .installer_profiles import catalog_id, load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
-    from .installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
+    from .installer_hdd import FAT3_SOURCE, PAIR_SOURCE, RUN3_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -40,7 +40,7 @@ except ImportError:
     from installer_layout import DEFAULT_LAYOUT
     from installer_profiles import catalog_id, load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
-    from installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
+    from installer_hdd import FAT3_SOURCE, PAIR_SOURCE, RUN3_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -145,22 +145,40 @@ def build_programs(destination, language, nasm, run, *, installer):
         extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART'),
                   ('setup-hdd', b'RBHDD   BIN', 'HDD'), ('setup-switch', b'RBNEXT  BIN', 'SWITCH'),
                   ('setup-target', b'RBFAT2  BIN', 'TARGET'), ('setup-follow', b'RBFOLLOWBIN', 'FOLLOW'),
-                  ('setup-pair', b'RBPAIR  BIN', 'PAIR'), ('setup-third', b'RBTHIRD BIN', 'THIRD')]
+                  ('setup-pair', b'RBPAIR  BIN', 'PAIR'), ('setup-third', b'RBTHIRD BIN', 'THIRD'),
+                  ('setup-fat3', b'RBFAT3  BIN', 'FAT3'), ('setup-run3', b'RBRUN3  BIN', 'RUN3')]
     else:
         name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
         extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
     program = (destination / (primary + '.bin')).read_bytes()
-    flags = ['-DRB_INSTALLER_CD=1', f'-DRB_THIRD_LBA={THIRD_SOURCE}'] if installer else []
+    flags = []
+    strings = load_catalog(language)
+    loading = program
     programs = []
+    if installer:
+        menu = ('\r\nRetroBoot\r\n\r\n' + strings[key] + '\r\n\r\n'
+                + strings['WZ_BOOT_FIRST'] + '\r\n' + strings['WZ_BOOT_SECOND'] + '\r\n'
+                + strings['WZ_BOOT_THIRD'] + '\r\n\r\n' + strings['WZ_BOOT_HDD'] + '\r\n'
+                + strings['WZ_BOOT_RESCUE'] + '\r\n\0').encode('cp437')
+        # Load the adjacent text sector along with the sealed rescue file.
+        # F8 clears this temporary area during ordinary BSS initialization.
+        menu_at = (len(program) + 511) & ~511
+        if len(menu) > 512 or menu_at + 512 > inspect_payload(program)['bss_end']:
+            raise ValueError('Installer menu must fit one temporary BSS sector')
+        programs.append((b'RBCHOICETXT', menu))
+        loading = program.ljust(menu_at, b'\xa5') + menu
+        flags = ['-DRB_INSTALLER_CD=1', f'-DRB_CD_MENU={menu_at}',
+                 f'-DRB_THIRD_LBA={THIRD_SOURCE}', f'-DRB_FAT3_LBA={FAT3_SOURCE}', f'-DRB_RUN3_LBA={RUN3_SOURCE}']
+    else:
+        flags.append('-DRB_BOOT_MENU=' + ','.join(map(str, strings[key].encode('cp437'))))
     for stem, filename, tag in extras:
         extra = (destination / (stem + '.bin')).read_bytes()
         check_seal(extra)
         flags.extend([f'-DRB_{tag}_BYTES={len(extra)}', f'-DRB_{tag}_CRC={zlib.crc32(extra)}'])
         programs.append((filename, extra))
     boot = destination / (name + '-boot.bin')
-    menu = load_catalog(language)[key].encode('cp437')
-    run(nasm, '-Werror', '-f', 'bin', '-I', './', f'-DRB_RESCUE_BYTES={len(program)}',
-        f'-DRB_RESCUE_CRC={zlib.crc32(program)}', '-DRB_BOOT_MENU=' + ','.join(map(str, menu)), *flags,
+    run(nasm, '-Werror', '-f', 'bin', '-I', './', f'-DRB_RESCUE_BYTES={len(loading)}',
+        f'-DRB_RESCUE_CRC={zlib.crc32(loading)}', *flags,
         'boot/rescue.asm', '-o', boot)
     image = bytearray(allocate_profile(make_image(boot.read_bytes(), program), fat12_set))
     first = 2 + (len(program) + 511) // 512
@@ -168,8 +186,9 @@ def build_programs(destination, language, nasm, run, *, installer):
     if installer:
         programs.append((b'RBL2    BIN', (destination / 'setup-release.bin').read_bytes()))
         programs.append((b'RBPAIRL2BIN', (destination / 'setup-pair-release.bin').read_bytes()))
-    sources = {b'RBL2    BIN': HDD_SOURCE, b'RBPAIRL2BIN': PAIR_SOURCE, b'RBTHIRD BIN': THIRD_SOURCE}
-    # Keep the existing release offsets and place F1 after both HDD bundles.
+    sources = {b'RBL2    BIN': HDD_SOURCE, b'RBPAIRL2BIN': PAIR_SOURCE, b'RBTHIRD BIN': THIRD_SOURCE,
+               b'RBFAT3  BIN': FAT3_SOURCE, b'RBRUN3  BIN': RUN3_SOURCE}
+    # Keep the existing release offsets and place the third-target tools after both HDD bundles.
     programs.sort(key=lambda entry: sources.get(entry[0], 0))
     for index, (filename, extra) in enumerate(programs, 4):
         if filename in sources:
@@ -525,7 +544,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language, installer_disk):
         remember(path)
-    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'setup-third', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
+    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'setup-third', 'setup-fat3', 'setup-run3', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))

@@ -419,6 +419,10 @@ transfer:
 install_lbas:
 %ifdef RB_SETUP_PAIR
 %include "setup_pair_lbas.inc"
+%elifdef RB_SETUP_FAT3
+%include "setup_fat3_lbas.inc"
+%elifdef RB_SETUP_RUN3
+%include "setup_run3_lbas.inc"
 %elifdef RB_SETUP_THIRD
 %include "setup_third_lbas.inc"
 %elifdef RB_SETUP_FOLLOW

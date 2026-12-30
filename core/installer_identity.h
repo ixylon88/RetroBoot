@@ -16,6 +16,25 @@ static const rb_u8 *profile_code(const rb_u8 *cfg, const rb_u8 *entry)
     return entry + (cfg[8] == LEGACY ? ID : PROFILE);
 }
 
+static int greater(const rb_u8 *a, const rb_u8 *b)
+{
+    rb_u16 n = 8;
+    while (n) {
+        --n;
+        if (a[n] != b[n]) { return a[n] > b[n]; }
+    }
+    return 0;
+}
+
+static void choice_fields(rb_u8 *out, rb_u16 item, rb_u16 code_offset)
+{
+    const rb_u8 *name = name_code[choices[item].os];
+    rb_copy_bytes(out, slot_data[choices[item].slot].prefix, 18);
+    rb_copy_bytes(out + 18, name, 26);
+    rb_copy_bytes(out + code_offset, name + 26, 2);
+}
+
+#ifndef RB_APPROVED_ONLY
 /* Little-endian arithmetic, including the carry across the 32-bit boundary.
    Both counters stop at their maximum. Zero is never issued. */
 static int increment(rb_u8 *p, rb_u16 width)
@@ -23,16 +42,6 @@ static int increment(rb_u8 *p, rb_u16 width)
     while (width--) {
         if (++*p) { return 1; }
         ++p;
-    }
-    return 0;
-}
-
-static int greater(const rb_u8 *a, const rb_u8 *b)
-{
-    rb_u16 n = 8;
-    while (n) {
-        --n;
-        if (a[n] != b[n]) { return a[n] > b[n]; }
     }
     return 0;
 }
@@ -75,14 +84,6 @@ static int assign_identity(rb_u8 *out, rb_u8 *last, const rb_u8 *previous)
     return 1;
 }
 
-static void choice_fields(rb_u8 *out, rb_u16 item, rb_u16 code_offset)
-{
-    const rb_u8 *name = name_code[choices[item].os];
-    rb_copy_bytes(out, slot_data[choices[item].slot].prefix, 18);
-    rb_copy_bytes(out + 18, name, 26);
-    rb_copy_bytes(out + code_offset, name + 26, 2);
-}
-
 static int next_draft(rb_u8 *out, const rb_u8 *previous, const rb_u16 *items, rb_u16 count)
 {
     rb_u16 i;
@@ -101,6 +102,7 @@ static int next_draft(rb_u8 *out, const rb_u8 *previous, const rb_u16 *items, rb
     seal(out);
     return 1;
 }
+#endif
 
 /* Rebuild every byte, including the bound medium, live layout, immutable
    names, installation targets, unused space and seal. Check the transition

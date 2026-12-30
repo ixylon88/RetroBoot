@@ -21,6 +21,8 @@ Danach bereitet **F4** [das zweite Ziel vor](#zweites-ziel-vorbereiten-und-über
 **F3** übernimmt [Neustarts und Freigabe des zweiten Systems](#zweites-system-neu-starten-und-freigeben).
 Danach prüft **N** [das dritte Ziel](#drittes-ziel-prüfen) nur lesend.
 **F1** [schaltet auf das dritte Ziel um](#auf-das-dritte-ziel-umschalten).
+**F9** [bereitet das dritte Ziel vor](#drittes-ziel-vorbereiten-und-übergeben).
+**F10** übernimmt [Neustarts und Freigabe des dritten Systems](#drittes-system-neu-starten-und-freigeben).
 Auf einer separaten Kopie installiert **F2** das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
@@ -50,7 +52,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F1** / **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F1–F7**, **F9**, **F10** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -222,7 +224,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F1**, **F2**, **F3**, **F4**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F1–F7**, **F9** oder **F10**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -569,9 +571,58 @@ behalten. Nur die Zielplatte am ersten IDE-Master anschließen.
    Ein vollständiger Wechsel wird nur geprüft. Bei einer Sperre die
    Platte unverändert lassen und mit **F8** untersuchen.
 
-**Hier endet der Test.** Die dritte Partition ist aktiv und noch leer.
-Kein Festplattenstart. **F4** gehört ausschließlich zum zweiten Ziel.
-Für **F2** bleibt die separate Kopie vor dem ersten F1-Schreibzugriff.
+Die dritte Partition ist aktiv und noch leer. Kein Festplattenstart.
+**F4** gehört ausschließlich zum zweiten Ziel. Für **F2** bleibt die
+separate Kopie vor dem ersten F1-Schreibzugriff.
+
+## Drittes Ziel vorbereiten und übergeben
+
+1. Nach dem vollständigen Wechsel mit **F1** dieselbe CD starten und
+   **F9** wählen. Nur die Zielplatte bleibt angeschlossen. Bei der Folge
+   P3 → P1 → P2 steht der Pfeil jetzt vor **P2**. Platten-ID, Bereich,
+   FAT-Typ und sämtliche Schreibziele kontrollieren.
+2. Acht Hexadezimalstellen der Platten-ID ohne Präfix eingeben, **Enter**
+   drücken und mit **J** bestätigen. Die CD prüft die beiden früheren
+   Installationen und das ganze dritte Ziel. Sie schreibt zuerst den
+   Vermerk auf L2 und zuletzt den primären Partitionsbootsektor.
+3. Nach erfolgreicher Vorbereitung mit **Esc** pausieren oder mit **H**
+   die Übergabe prüfen. Erneut Platten-ID, **Enter** und **J** bestätigen.
+   Nach einer weiteren Vollprüfung ändert sich nur ein Sektor auf L2.
+4. Die VM ausschalten und vom passenden externen Medium starten. Vor
+   der Installation mit `VOL C:` die angezeigte Seriennummer abgleichen
+   und mit `DIR C:\` das leere Hauptverzeichnis prüfen. Bei Abweichungen
+   anhalten. Die Prüfung der Übergabe endet hier.
+
+Bei einer Unterbrechung vor dem externen Start erneut **F9** wählen.
+Nur ausstehende Sektoren erscheinen zur Bestätigung. Nach vollständiger
+Übergabe bleibt die Prüfung des leeren Ziels schreibgeschützt. Sobald das
+externe Setup Dateien installiert hat, ist für Neustarts **F10** zuständig.
+
+## Drittes System neu starten und freigeben
+
+**Nur auf einer entbehrlichen Testkopie nach F9 und H.** Voraussetzung
+sind die Bootdateien auf dem dritten Ziel und die erste Neustartaufforderung
+des externen Setups. Die Sicherungsplatte bleibt getrennt.
+
+1. Von derselben CD starten und **F10** wählen. Alle drei Einträge und
+   den Bootsektor des dritten Ziels prüfen. Eine geänderte Seriennummer
+   kann nur bei MS-DOS auf FAT16 gesondert bestätigt werden.
+2. Platten-ID eingeben und **Enter** drücken. Nur der erste Setup-Neustart
+   erhält einen eigenen Eintrag auf L2. Für weitere Neustarts **F10**
+   wiederholen. RetroBoot schreibt dabei nichts.
+3. Nach Abschluss von Setup mit **F10** und **V** den einmaligen Prüfstart
+   wählen. Prüfcode außerhalb der VM notieren. Platten-ID und **Enter**
+   bestätigen. Ein vollständiger Prüfeintrag sperrt auch bei einem
+   Stromausfall vor dem eigentlichen Start jede weitere Startübergabe.
+4. Erst nach beobachtetem DOS-Prompt oder Windows-Desktop des dritten
+   Systems herunterfahren, die CD kalt starten und mit **F10** zurückkehren.
+   Prüfcode eingeben, **Enter** drücken und mit **J** bestätigen.
+   **Esc** lässt die Freigabe offen.
+
+Bei einem unvollständigen Prüfeintrag erlaubt **F10** nur **V** oder
+**Esc**. Bei unklarem Start oder fehlendem Code die externe Plattenkopie
+verwenden. Nach der dritten Freigabe prüft **F10** alle drei Systeme nur
+lesend. **Hier endet der CD-Test.** Ein Dreiermenü ist noch nicht installiert.
 
 ## Gemeinsames Festplattenmenü
 
@@ -700,6 +751,8 @@ Then **F4** [prepares the second target](#prepare-and-hand-off-the-second-target
 **F3** handles [restarts and approval of the second system](#restart-and-approve-the-second-system).
 After approval **N** [checks the third target](#check-the-third-target) read-only.
 **F1** [switches to the third target](#switch-to-the-third-target).
+**F9** [prepares the third target](#prepare-and-hand-off-the-third-target).
+**F10** handles [restarts and approval of the third system](#restart-and-approve-the-third-system).
 On a separate copy **F2** installs the [two-system HDD menu](#two-system-hdd-menu).
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
@@ -720,7 +773,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or **F1** / **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F1–F7**, **F9**, **F10** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -877,7 +930,7 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F1**, **F2**, **F3**, **F4**, **F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
+**F1–F7**, **F9** or **F10**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -1191,9 +1244,56 @@ IDE master.
    switch is verified without writing. If blocked, leave the disk
    unchanged and use **F8** for diagnosis.
 
-**Stop here.** The third primary is active and empty. Do not boot from
+The third primary is active and empty. Do not boot from
 disk. **F4** prepares only the second target. The **F2** test needs the
 separate copy saved before the first F1 write.
+
+## Prepare and hand off the third target
+
+1. After **F1** completes, boot the same CD and select **F9** with only
+   the target disk attached. In P3 → P1 → P2 the arrow now points at
+   **P2**. Check the disk ID, extent, FAT type and every write address.
+2. Enter the eight hex digits of the disk ID without a prefix, press
+   **Enter** and confirm with **Y**. The CD checks both earlier systems
+   and the entire third target. It writes the L2 intent first and the
+   primary volume boot sector last.
+3. Pause with **Esc** or select **H** for the separate handoff review.
+   Confirm with the disk ID, **Enter** and **Y** again. After another
+   complete scan only one L2 sector changes.
+4. Power off and boot the matching external medium. Before installation,
+   compare the serial from `VOL C:` with the CD display and check the
+   empty root with `DIR C:\`. Stop on any difference. This ends the
+   handoff test.
+
+After an interruption before external boot, return to **F9**. Only the
+outstanding sectors appear for confirmation. A complete handoff allows
+read-only verification of the empty volume. After external Setup has
+installed files, use **F10** for restarts.
+
+## Restart and approve the third system
+
+**Disposable test copy only, after F9 and H.** External Setup must have
+installed boot files on the third target and requested its first restart.
+Keep the backup disk detached.
+
+1. Boot the same CD and select **F10**. Review all three entries and the
+   third volume boot sector. Only MS-DOS on FAT16 can offer separate
+   acceptance of a changed serial.
+2. Enter the disk ID and press **Enter**. Only the first Setup restart
+   records a sector on L2. Repeat **F10** for further requested restarts.
+   RetroBoot makes no writes on those boots.
+3. Once Setup has finished, select **F10** and **V** for the one-time
+   trial. Record the trial code outside the VM. Confirm with the disk ID
+   and **Enter**. A complete trial record blocks further transfers even
+   if power failed before the actual boot.
+4. Only after observing the third system's DOS prompt or Windows desktop,
+   shut down, cold-boot the CD and select **F10**. Enter the trial code,
+   press **Enter** and confirm with **Y**. **Esc** leaves approval pending.
+
+A partial trial record permits only **V** or **Esc** on return to **F10**.
+If the boot result or code is unknown, use the external disk copy. After
+the third approval, **F10** verifies all three systems without writing.
+**The CD test ends here.** No three-entry HDD menu is installed.
 
 ## Two-system HDD menu
 
@@ -1298,7 +1398,7 @@ against later changes or replaces a verified external backup.
 
 The preview requires the supplied disk ID, layout and compatible BIOS
 geometry. Drafts and plans never carry over verification results or
-authorize a boot. Preparing further targets, reviewing further OS bootstraps
+authorize a boot. Three-entry HDD deployment, reviewing further OS bootstraps
 and validating the original Setup sequences remain open in
 [#51](https://github.com/ixylon88/RetroBoot/issues/51).
 
@@ -1354,6 +1454,13 @@ MBR switch in both partition orders. It checks refusal after changes to
 either approved system, write and flush failures, interrupted sectors
 and cold verification of the completed switch. Each successful switch
 is compared with an independent whole-disk image.
+
+`python3 tools/test_installer_final.py --freedos` checks **F9** and
+**F10**, including recovery, both FAT widths and repeated profiles.
+The FAT32 case carries the same disk from **F1** through handoff, an
+external FreeDOS volume check, a test installation confined to P2, and
+third approval. The two CI groups run with `--case fat` and `--case run`.
+The fixtures exercise the CD transitions independently of original Setup.
 
 `python3 tools/test_installer_pair.py --freedos` checks **F2**, both HDD
 selections without a CD, duplicate names, interrupted switches in both

@@ -40,7 +40,7 @@ static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after
     switch_build(record, before, after, info, volume, digest, 0);
 }
 
-#if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE) || defined(RB_SETUP_THIRD)
+#if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE) || (defined(RB_SETUP_THIRD) && !defined(RB_SETUP_RUN3))
 /* A completed prefix of the new sector followed by the old suffix.
    Equal bytes make the cut ambiguous, never the resulting image. */
 static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
@@ -68,7 +68,7 @@ static int pair_view(const rb_u8 *live, const rb_u8 *first, const rb_u8 *second)
 }
 #endif
 
-#if !defined(RB_SETUP_FOLLOW) || defined(RB_SETUP_THIRD)
+#if !defined(RB_SETUP_FOLLOW) || (defined(RB_SETUP_THIRD) && !defined(RB_SETUP_RUN3))
 static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *expected,
                          const rb_u8 *before, const rb_u8 *after)
 {

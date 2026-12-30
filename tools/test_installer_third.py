@@ -22,20 +22,25 @@ from test_installer_verify import CONFIG, enter
 THIRD = CONFIG[1] + 1
 
 
-def campaign(exe, bios, work, shipped, scope):
-    programs = builds('setup-third', embedded=True)
-    raw, oracle = work / 'third.raw', work / 'expected.raw'
+def approved(work, high, last=2):
     # P3 -> P1 -> P2 with an adopted DOS serial. The opposite direction
     # starts with two copies of Windows 95 B on P2 and P3, ending on P1.
-    high = scope == 'recovery'
     second, profile, third = (3, 2, 1) if high else (1, 1, 2)
     serial = None if high else 0x93456781
     changes = reverse(HIDE_P1) + reverse(SHOW_P3) if high else HIDE_P1 + SHOW_P2
-    size, base = history(work, second, profile, serial)
+    size, base = history(work, second, profile, serial, last=last)
     records = progress(base, second, serial, False)
     base.update({lba * SECTOR: data for lba, data in zip(LBAS, records)})
     before = base[0]
     after, intent = expected_sectors(base, second, changes, history=(base[JOURNAL * SECTOR], records[2]))
+    return size, base, after, intent, second, profile, third, changes
+
+
+def campaign(exe, bios, work, shipped, scope, *, raw=None):
+    programs = builds('setup-third', embedded=True)
+    raw, oracle = raw or work / 'third.raw', work / 'expected.raw'
+    size, base, after, intent, second, profile, third, changes = approved(work, scope == 'recovery')
+    before = base[0]
     span = END[third] - START[third] + 1
 
     def image(mbr=before, journal=bytes(SECTOR), path=raw):
@@ -154,7 +159,7 @@ def campaign(exe, bios, work, shipped, scope):
         return
 
     if scope in ('normal', 'recovery', 'journal'):
-        cut = 451 if high else 0
+        cut = 451 if scope == 'recovery' else 0
         prior = intent if cut else partial if scope == 'journal' else bytes(SECTOR)
         if scope == 'journal':
             # Also demonstrate the opposite torn state, with no active primary.
