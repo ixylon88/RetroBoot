@@ -15,7 +15,7 @@ from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, START, SYSTEMS
 from test_installer import CD, STATE_B, boot, check_changes, package, reverse
 from test_installer_follow import LBAS, history, progress
 from test_installer_restart import REFS, change
-from test_installer_second import MEDIA
+from test_installer_second import MEDIA, fixture
 from test_installer_switch import JOURNAL, expected_sectors
 from test_installer_verify import CONFIG, enter
 
@@ -106,12 +106,23 @@ def campaign(exe, bios, work, shipped, scope):
         for offset in (52, 500, 504):
             image(journal=seal(intent[:offset] + bytes([intent[offset] ^ 1]) + intent[offset + 1:]))
             blocked(f'resealed wrong intent at byte {offset}', 'WZ_SWITCH_BAD')
-        image(journal=partial)
-        for program, key in [('setup-switch', 'switch'), ('setup-target', 'second'),
-                             ('setup-follow', 'follow'), ('setup-pair', 'pair')]:
+
+        def other_blocked(program, key, reason, *details):
             with boot(exe, bios, work, shipped / LANGUAGES['en'] / CD, raw, builds(program, embedded=True)['en'][1],
                       program + ' after F1 intent', None, **{key: True}) as page:
-                page(None, 'BLOCKED', load_catalog('en')['WZ_HD_USED'], timeout=120)
+                page(None, 'BLOCKED', load_catalog('en')[reason], *details, timeout=120)
+
+        # Once the second OS exists, F7 already stops on occupied FAT
+        # metadata. Isolate the L2 guard on a valid pre-F4 disk as well.
+        _, switched, _, _ = fixture(work, 1, 1)
+        write_fixture(raw, size, {**switched, THIRD * SECTOR: partial})
+        for program, key in [('setup-switch', 'switch'), ('setup-target', 'second')]:
+            other_blocked(program, key, 'WZ_HD_USED', f'0x{THIRD:08X}')
+        image(journal=partial)
+        other_blocked('setup-switch', 'switch', 'WZ_OCCUPIED')
+        other_blocked('setup-target', 'second', 'WZ_HD_USED', f'0x{THIRD:08X}')
+        other_blocked('setup-follow', 'follow', 'WZ_HD_USED')
+        other_blocked('setup-pair', 'pair', 'WZ_HD_USED')
         with case('cancel at final prompt', 'de') as (page, ui):
             confirm(page, ui, resume=True)
             page('x', None)
