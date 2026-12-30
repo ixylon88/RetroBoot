@@ -96,7 +96,10 @@ def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT, *, user_profiles=N
             raise ValueError('Installer CD and disk layout differ')
         image = paired_floppy((directory / 'installer.img').read_bytes(), disk_layout.serials, size // SECTOR)
         settings = dict(volume_id='RB_SETUP_' + lang.upper(), application='RETROBOOT SETUP',
-                        image_path='/SETUP.IMG;1', readme_text=b'RetroBoot. Enter: plan. F3: second Setup. F4: second FAT and handoff. F5: first Setup. F6: HDD. F7: switch. F8: read-only rescue.\r\n')
+                        image_path='/SETUP.IMG;1', readme_text=(
+                            b'RetroBoot. Enter: plan. F2: two-system HDD menu. F3: second Setup. '
+                            b'F4: second FAT and handoff. F5: first Setup. F6: single-system HDD startup. '
+                            b'F7: switch. F8: read-only rescue.\r\n'))
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -123,7 +126,8 @@ def inventory(occupied=None):
 @contextmanager
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
          backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
-         slave=None, restart=False, guest=None, trial=False, deploy=False, switch=False, second=False, follow=False):
+         slave=None, restart=False, guest=None, trial=False, deploy=False, switch=False, second=False,
+         follow=False, pair=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -172,7 +176,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                     if drive.get('device') in ('target', 'backup'):
                         if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
                             raise ValueError(name + ': disk accessed before CD selection')
-                selection = ('f3' if follow else 'f4' if second else 'f7' if switch else
+                selection = ('f2' if pair else 'f3' if follow else 'f4' if second else 'f7' if switch else
                              'f6' if deploy else 'f5' if restart else 'ret')
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': selection}], 'hold-time': 20})
 
@@ -182,7 +186,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 if state is None:
                     return
                 visits[state] += 1
-                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=max(120, timeout) if deploy else timeout,
+                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=max(120, timeout) if deploy or pair else timeout,
                             occurrence=visits[state], encoding='cp437')
                 q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
                 rows = screen_rows(vga.read_bytes())
@@ -202,7 +206,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             elif not cut and not hdd:
                 page('esc', 'END')
             q.call('stop')
-            if restart or hdd or deploy or switch or second or follow:
+            if restart or hdd or deploy or switch or second or follow or pair:
                 transfers = [s for s in log.read_text(encoding='cp437').splitlines()
                              if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT', 'RB INSTALLER HDD BOOT')]
                 if transfers != ([transfer] if guest else []):
@@ -258,8 +262,8 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
             if load_catalog(lang)['WZ_BOOT_MENU'] not in screen_rows(vga.read_bytes())[3]:
                 raise ValueError('Missing CD boot menu')
             selection = {'installer': 'ret', 'restart': 'f5', 'hdd': 'f6', 'switch': 'f7',
-                         'target': 'f4', 'follow': 'f3', None: 'f8'}
-            for key in ('0', '1', 'h', 'f2', 'f9', selection[failure]):
+                         'target': 'f4', 'follow': 'f3', 'pair': 'f2', None: 'f8'}
+            for key in ('0', '1', 'h', 'f1', 'f9', selection[failure]):
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
         if failure:
             data = wait_marker(proc, log, 'RB RESCUE LOAD ERROR\n', encoding='cp437')
@@ -280,7 +284,7 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
     print(f'{lang} CD {name} | {"load stopped" if failure else "F8, F4, Esc, Enter"} | zero writes', flush=True)
 
 
-def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart, deploy, switch, target_program, follow):
+def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart, deploy, switch, target_program, follow, pair):
     medium = shipped / LANGUAGES[lang] / CD
     with raw.open('rb') as f:
         mbr = f.read(SECTOR)
@@ -327,12 +331,14 @@ def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, rest
     fifth = fourth + ((len(deploy['binary']) + SECTOR - 1) // SECTOR) * SECTOR
     sixth = fifth + ((len(switch['binary']) + SECTOR - 1) // SECTOR) * SECTOR
     seventh = sixth + ((len(target_program['binary']) + SECTOR - 1) // SECTOR) * SECTOR
+    eighth = seventh + ((len(follow['binary']) + SECTOR - 1) // SECTOR) * SECTOR
     for program, offset, binary in (('installer', second, installer[1]['binary']),
                                     ('restart', third, restart['binary']),
                                     ('hdd', fourth, deploy['binary']),
                                     ('switch', fifth, switch['binary']),
                                     ('target', sixth, target_program['binary']),
                                     ('follow', seventh, follow['binary']),
+                                    ('pair', eighth, pair['binary']),
                                     ('rescue', first, rescue['binary'])):
         if original[offset:offset + len(binary)] != binary:
             raise ValueError('Embedded CD program differs from the verified build')
@@ -960,6 +966,7 @@ def run(exe, bios, full=(), plan_faults=False):
     switch = builds('setup-switch', embedded=True)
     target = builds('setup-target', embedded=True)
     follow = builds('setup-follow', embedded=True)
+    pair = builds('setup-pair', embedded=True)
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -969,7 +976,7 @@ def run(exe, bios, full=(), plan_faults=False):
         for lang in LANGUAGES:
             rescue_campaign(exe, bios, work, shipped, raw, lang, builds_by_lang[lang],
                             rescue[lang][1], restart[lang][1], deploy[lang][1], switch[lang][1], target[lang][1],
-                            follow[lang][1])
+                            follow[lang][1], pair[lang][1])
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
         draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults)

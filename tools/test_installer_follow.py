@@ -23,9 +23,9 @@ from test_installer_verify import boot_fields, enter
 LBAS = (STATE_A + 1, STATE_A + 2, STATE_A + 3)
 
 
-def history(work, slot, profile, serial=None, dos=False):
+def history(work, slot, profile, serial=None, dos=False, *, pair_only=False):
     """Overlay only a test volume on the confirmed F4 disk. Derive F3 sectors independently."""
-    size, switched, steps, _ = fixture(work, slot, profile)
+    size, switched, steps, _ = fixture(work, slot, profile, pair_only=pair_only)
     base = {**switched, HOLD * SECTOR: steps[0][1], MEDIA * SECTOR: steps[-1][1]}
     _, volume, _ = target(work, slot, [(slot, profile)])
     if dos:

@@ -36,10 +36,11 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | CD key | Purpose |
 | --- | --- |
 | **Enter** | Open the installation wizard |
+| **F2** | [Install the two-system HDD menu](docs/Installer.md#two-system-hdd-menu) after both approvals |
 | **F3** | [Restart, verify and approve the second system](docs/Installer.md#restart-and-approve-the-second-system) after the F4 handoff |
 | **F4** | [Prepare the active second target after F7](docs/Installer.md#prepare-and-hand-off-the-second-target) and separately record the media handoff |
 | **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
-| **F6** | [Install HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
+| **F6** | [Install single-system HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
 | **F7** | [Switch to the empty second target](docs/Installer.md#switch-to-the-second-target) or review an interrupted switch before HDD deployment |
 | **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
 
@@ -90,8 +91,15 @@ empty second partition. **H** requires separate confirmation and records
 the handoff on L2. After the external media check and initial Setup file
 copy, **F3** restarts the **second** system in the saved order. A separate
 **V** trial and a cold return to **F3** allow approval. The first approval
-stays intact. This test ends at read-only confirmation of both systems.
-HDD deployment still requires the separate first-system copy.
+stays intact. **F2** now installs the joint menu on this copy.
+
+With the CD removed, **1** and **2** select entries in installation
+order. **Enter** boots the active system without writing. Switching
+requires a further **Y** (German **J**). Only the two active flags and
+two visibility bytes in LBA 0 change. After an interrupted switch, the
+[HDD menu](docs/InstallationState.md#deploying-two-approved-hdd-entries)
+can finish a recognized partial change after fresh confirmation.
+A third planned system remains unavailable.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
 pristine guest disk's first sector. Before any F7 switch, **F6** saves the full

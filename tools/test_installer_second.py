@@ -23,7 +23,7 @@ from test_installer_verify import enter, records
 HOLD, MEDIA = JOURNAL + 1, JOURNAL + 2
 
 
-def fixture(work, slot, profile=2):
+def fixture(work, slot, profile=2, *, pair_only=False):
     """Independent host records, FAT bytes and order. The first volume is already approved."""
     if slot == 1:
         size, _, base, _, _, ready = records(work, 3)
@@ -32,7 +32,8 @@ def fixture(work, slot, profile=2):
         size, _, base, _, _, ready = records(work, 3, order=[(3, 3), (2, profile), (1, 1)])
         after, intent = expected_sectors(base, 3, reverse(SHOW_P3) + SHOW_P2)
     else:
-        size, _, base, _, _, ready = records(work, 2, order=[(2, 2), (3, profile), (1, 1)])
+        order = [(2, 2), (3, profile)] + ([] if pair_only else [(1, 1)])
+        size, _, base, _, _, ready = records(work, 2, order=order)
         after, intent = expected_sectors(base, 2, reverse(SHOW_P2) + SHOW_P3)
     ref = REFS[slot]
     body = intent[8:500] + struct.pack('<II', ref.start, ref.length) + bytes(4)

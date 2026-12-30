@@ -19,6 +19,10 @@ org 0x7C00
     %define HDD_END (RESTART_END + (RB_HDD_BYTES + 511) / 512)
     %define SWITCH_END (HDD_END + (RB_SWITCH_BYTES + 511) / 512)
     %define TARGET_END (SWITCH_END + (RB_TARGET_BYTES + 511) / 512)
+    %define FOLLOW_END (TARGET_END + (RB_FOLLOW_BYTES + 511) / 512)
+    %if RB_PAIR_BYTES < 33 || RB_PAIR_BYTES > RB_HDD_FILE_MAX
+        %error Invalid two-system deployment payload size
+    %endif
     %if RB_FOLLOW_BYTES < 33 || RB_FOLLOW_BYTES > RB_HDD_FILE_MAX
         %error Invalid second restart payload size
     %endif
@@ -301,15 +305,15 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .load
-    ; F3..F7 are five adjacent 8-byte descriptors. Reject all
+    ; F2..F7 are six adjacent 8-byte descriptors. Reject all
     ; ordinary, extended and out-of-range keys before indexing them.
     test al, al
     jnz .choose
-    sub ah, 0x3d
-    cmp ah, 4
+    sub ah, 0x3c
+    cmp ah, 5
     ja .choose
     shr ax, 5
-    add ax, follow_program
+    add ax, pair_program
     xchg ax, bp
 .load:
     jmp .selected
@@ -356,6 +360,8 @@ first_program dw 33, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
 second_program dw FIRST_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
+pair_program dw FOLLOW_END, RB_PAIR_BYTES
+    dd RB_PAIR_CRC
 follow_program dw TARGET_END, RB_FOLLOW_BYTES
     dd RB_FOLLOW_CRC
 target_program dw SWITCH_END, RB_TARGET_BYTES

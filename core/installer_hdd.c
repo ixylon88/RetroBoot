@@ -1,9 +1,13 @@
-/* F6 is a separate CD program. The HDD build has no floppy dependency,
-   ATA writer, Setup transition, partition switch or automatic start. */
+/* F6 installs the read-only single-system stage. F2 installs a separate
+   two-system stage whose only permitted write address is LBA 0. */
 #include "installer_first.h"
 #include "mbr_ata.h"
 #include "osr2_layout.h"
+#ifdef RB_SETUP_PAIR
+#include "pair_hdd.h"
+#else
 #include "setup_hdd.h"
+#endif
 
 static rb_trial_info info;
 static rb_u8 saved[512], live[512], expected[512];
@@ -12,7 +16,7 @@ static rb_installed_reference reviewed;
 #define MBR (plan.base.tables[0])
 
 /* L2 metadata is either the complete four-file template or a sector from
-   this release. F6 additionally checks the exact bytes and publication order.
+   this release. The CD additionally checks the exact bytes and publication order.
    The HDD stage accepts only the completed seven-file template. */
 int rb_hdd_metadata(rb_u32 lba, const rb_u8 *sector, int original)
 {
@@ -34,22 +38,51 @@ static const char *read_sector(rb_u32 lba)
     return equal(live, physical, 512) ? 0 : RB_RS_IP_CHANGED;
 }
 
+#ifndef RB_HDD_STAGE
+#include "rescue_file.h"
+#include "installer_mbr.h"
+#ifdef RB_SETUP_PAIR
+#include "pair_release.h"
+#define DEPLOY_IO RB_RS_WZ_PAIR_DEPLOY_IO
+#else
+#include "setup_release.h"
+#define DEPLOY_IO RB_RS_WZ_HD_IO
+#endif
+#include "installer_unused.h"
+static int windows;
+#endif
+
+#ifdef RB_SETUP_PAIR
+#include "installer_pair.h"
+#endif
+
 /* Bind the saved whole sector to the approved plan, VBR and stable file
    contents. Access dates and free cluster hints are allowed to change. */
 static void proof(void)
 {
+#ifdef RB_SETUP_PAIR
+    const rb_installed_reference *first = &reviewed;
+    rb_u32 fields[10];
+    fields[9] = approval;
+#else
+    const rb_installed_reference *first = &evidence;
     rb_u32 fields[9];
+#endif
     fields[0] = rb_crc32(saved, 512);
     fields[1] = info.config_crc;
     fields[2] = info.vbr_crc;
-    fields[3] = evidence.trial[0];
-    fields[4] = evidence.trial[1];
-    fields[5] = evidence.sizes[0];
-    fields[6] = evidence.sizes[1];
-    fields[7] = evidence.sizes[2];
+    fields[3] = first->trial[0];
+    fields[4] = first->trial[1];
+    fields[5] = first->sizes[0];
+    fields[6] = first->sizes[1];
+    fields[7] = first->sizes[2];
     fields[8] = info.generation;
     clear(expected, 512);
+#ifdef RB_SETUP_PAIR
+    rb_copy_bytes(expected, (const rb_u8 *)"RBHDD002", 8);
+#else
     rb_copy_bytes(expected, (const rb_u8 *)"RBHDD001", 8);
+#endif
     rb_copy_bytes(expected + 8, (const rb_u8 *)fields, sizeof(fields));
     fields[0] = rb_crc32(expected, 508);
     rb_copy_bytes(expected + 508, (const rb_u8 *)fields, 4);
@@ -70,6 +103,9 @@ static const char *open_ready(void)
     if (!error) { error = rb_draft_resume(&plan, &phase); }
     if (error) { return error; }
     if (!plan.single || !plan.count || phase != RB_INSTALL_READY) { return RB_RS_WZ_HD_NEED; }
+#ifdef RB_SETUP_PAIR
+    if (plan.count < 2) { return RB_RS_WZ_PAIR_NEED; }
+#endif
     error = inspect(RB_INSTALL_READY);
     if (error) { return error; }
     rb_trial_get(&info);
@@ -98,16 +134,27 @@ static const char *check_saved(int first)
     if (!equal(MBR, hdd_code, 440)) { return RB_RS_WZ_HD_FOREIGN; }
     error = read_sector(SETUP_SAVED);
     if (error) { return error; }
+#ifdef RB_SETUP_PAIR
+    if (!first && !equal(live, saved, 512)) { return RB_RS_WZ_HD_BIND; }
+#else
     if (!equal(live + 440, MBR + 440, 72) || (!first && !equal(live, saved, 512))) {
         return RB_RS_WZ_HD_BIND;
     }
+#endif
     rb_copy_bytes(saved, live, 512);
+#ifdef RB_SETUP_PAIR
+    error = pair_check(first);
+    if (error) { return error; }
+#endif
     proof();
     error = read_sector(SETUP_SAVED + 1);
     if (error) { return error; }
     return equal(expected, live, 512) ? 0 : RB_RS_WZ_HD_BIND;
 }
 
+#ifdef RB_SETUP_PAIR
+#include "installer_pair_menu.h"
+#else
 void __cdecl rb_menu_run(void)
 {
     const char *error;
@@ -135,14 +182,8 @@ void __cdecl rb_menu_run(void)
     marker("RB INSTALLER HDD BOOT");
     rb_handoff(&boot);
 }
+#endif
 #else
-#include "rescue_file.h"
-#include "setup_release.h"
-#include "installer_mbr.h"
-
-static int windows;
-
-#include "installer_unused.h"
 
 static int repairable(void)
 {
@@ -192,7 +233,11 @@ static const char *scan(rb_u16 *drive, rb_u16 *done)
     }
     plan.error_lba = 0;
     if (*done < HDD_COUNT ? !equal(saved, MBR, 512) : !repairable()) { return RB_RS_WZ_HD_FOREIGN; }
+#ifdef RB_SETUP_PAIR
+    return pair_check(0);
+#else
     return recheck(RB_INSTALL_READY, &reviewed);
+#endif
 }
 
 static const char *write_checked(rb_u16 i, rb_u32 lba)
@@ -200,10 +245,10 @@ static const char *write_checked(rb_u16 i, rb_u32 lba)
     const char *error;
     plan.error_lba = lba;
     if (!rb_ide_can_flush()) { return RB_RS_FW_FLUSH; }
-    if (rb_ata_install_write(i, expected)) { return RB_RS_WZ_HD_IO; }
+    if (rb_ata_install_write(i, expected)) { return DEPLOY_IO; }
     error = read_sector(lba);
     if (error) { return error; }
-    return equal(live, expected, 512) ? 0 : RB_RS_WZ_HD_IO;
+    return equal(live, expected, 512) ? 0 : DEPLOY_IO;
 }
 
 static const char *install(rb_u16 *drive, rb_u16 done)
@@ -222,7 +267,7 @@ static const char *install(rb_u16 *drive, rb_u16 done)
     }
     if (done < HDD_COUNT) {
         error = scan(drive, &fresh);
-        if (error || fresh != HDD_COUNT) { return error ? error : RB_RS_WZ_HD_IO; }
+        if (error || fresh != HDD_COUNT) { return error ? error : DEPLOY_IO; }
     }
     /* No other LBA can follow publication. Preserve every reviewed tail byte. */
     error = read_sector(0);
@@ -234,7 +279,7 @@ static const char *install(rb_u16 *drive, rb_u16 done)
     rb_copy_bytes(MBR, expected, 512);
     error = scan(drive, &fresh);
     if (error) { return error; }
-    return fresh == HDD_COUNT ? 0 : RB_RS_WZ_HD_IO;
+    return fresh == HDD_COUNT ? 0 : DEPLOY_IO;
 }
 
 static const char *deploy(rb_u16 *drive)
@@ -247,6 +292,10 @@ static const char *deploy(rb_u16 *drive)
     if (!error) { error = read_sector(SETUP_SAVED); }
     if (error) { return error; }
     rb_copy_bytes(saved, empty(live, 512) ? MBR : live, 512);
+#ifdef RB_SETUP_PAIR
+    error = pair_check(1);
+    if (error) { return error; }
+#else
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_FOREIGN; }
     windows = !fixture_code(saved);
     if (windows) {
@@ -255,20 +304,29 @@ static const char *deploy(rb_u16 *drive)
             return RB_RS_WZ_HD_FOREIGN;
         }
     }
+#endif
     error = scan(drive, &done);
     /* Only allocating new files needs a full scan of free data sectors.
        A code-only repair never claims or touches free clusters. */
     if (!error && done < HDD_COUNT) {
         error = unused();
+#ifdef RB_SETUP_PAIR
+        if (!error) { error = pair_check(0); }
+#else
         if (!error) { error = recheck(RB_INSTALL_READY, &reviewed); }
+#endif
     }
     if (error) { return error; }
     if (done == HDD_COUNT && equal(MBR, hdd_code, 440)) {
         review_target(RB_RS_WZ_HD_OK);
         result = "RB INSTALLER HDD INTACT";
     } else {
-        review_target(done == HDD_COUNT ? RB_RS_WZ_HD_REPAIR :
-                      done ? RB_RS_WZ_HD_RESUME : RB_RS_WZ_HD_INSTALL);
+#ifdef RB_SETUP_PAIR
+        const char *title = RB_RS_WZ_PAIR_INSTALL;
+#else
+        const char *title = RB_RS_WZ_HD_INSTALL;
+#endif
+        review_target(done == HDD_COUNT ? RB_RS_WZ_HD_REPAIR : done ? RB_RS_WZ_HD_RESUME : title);
         if (windows) { text(15, 4, RB_RS_WZ_HD_WINDOWS, BRIGHT); }
         if (done < HDD_COUNT) {
             text(16, 4, RB_RS_WZ_HD_RANGE, CYAN);

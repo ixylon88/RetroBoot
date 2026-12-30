@@ -78,7 +78,7 @@ static const char *inspect(rb_u16 phase)
 #endif
     clear((rb_u8 *)&evidence, sizeof(evidence));
     evidence.serial = saved->serial ? saved->serial : rb_install_disk_id ^ t->start;
-#ifndef RB_SETUP_HDD
+#if !defined(RB_SETUP_HDD) || defined(RB_SETUP_PAIR)
     if ((step || phase == RB_INSTALL_MEDIA_HANDOFF) && t->fat.bits == 16 && RB_INSTALL_IS_DOS(t->os)) {
         evidence.serial = 0;
     }
@@ -114,10 +114,12 @@ static const char *recheck(rb_u16 phase, const rb_installed_reference *review)
     return 0;
 }
 
-#ifndef RB_SETUP_SWITCH
+#if !defined(RB_SETUP_SWITCH) || defined(RB_SETUP_PAIR)
 static void review_target(const char *title)
 {
+#ifndef RB_SETUP_PAIR
     const rb_setup_target *t = &plan.targets[plan.order[0]];
+#endif
     page(CHECK, "");
 #ifndef RB_SETUP_HDD
     mode(RB_RS_WZ_DRAFT_TITLEBAR);
@@ -125,9 +127,11 @@ static void review_target(const char *title)
     identity();
     text(7, 4, title, GOLD);
     sequence();
+#ifndef RB_SETUP_PAIR
     text(10, 40, t->fat.bits == 16 ? "FAT16" : "FAT32", CYAN);
     text(10, 48, "VBR", CYAN);
     number(10, 52, t->start, 8, BRIGHT);
+#endif
 }
 
 #endif

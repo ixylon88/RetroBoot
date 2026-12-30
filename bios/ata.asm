@@ -417,7 +417,9 @@ transfer:
 %ifdef RB_INSTALL_VIEW
 ; Both the C table indices and these absolute addresses come from the same layout.
 install_lbas:
-%ifdef RB_SETUP_FOLLOW
+%ifdef RB_SETUP_PAIR
+%include "setup_pair_lbas.inc"
+%elifdef RB_SETUP_FOLLOW
 %include "setup_follow_lbas.inc"
 %elifdef RB_SETUP_SECOND
 %include "setup_target_lbas.inc"

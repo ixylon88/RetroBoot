@@ -1,4 +1,4 @@
-"""Build the read-only setup HDD stage and the separately sealed F6 installer."""
+"""Build the separate single-system and two-system HDD releases and CD installers."""
 import struct
 from zlib import crc32
 
@@ -11,8 +11,9 @@ except ImportError:
     from installer_draft import fixture, follow_lbas
     from installer_layout import DEFAULT_LAYOUT
 
-# Contiguous FAT12 file on the same emulated floppy as the F6 program.
-SOURCE = 640
+# Fixed starts on the same emulated FAT12 floppy. The CD builder checks both extents.
+SOURCE = 768
+PAIR_SOURCE = 896
 MODEL = 'VBOX HARDDISK'
 
 
@@ -53,8 +54,8 @@ def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
 
 
 def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal_payload, disk):
-    flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
-    compile_c('setup-hdd-draft', 'core/installer_draft.c', *flags)
+    hdd_flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
+    compile_c('setup-hdd-draft', 'core/installer_draft.c', *hdd_flags)
 
     def checks(layout, scan, draft, readers='restart'):
         return ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
@@ -62,33 +63,11 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
                 'media-devices', 'fat-copy-identity', draft, readers + '-fat16', readers + '-fat32',
                 'saved-volume', 'fingerprint']
 
-    common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
-    # The directory contains the linked file length. Relink once with its
-    # actual metadata checksums and fail the build if the length changes.
-    stage = bytes(1)
-    for _ in range(2):
-        saved, _, meta = release(admin, vbr, bootstrap, stage, disk)
-        header = (f'#define SETUP_SAVED {saved}UL\n'
-                  f'#define SETUP_MODEL "{MODEL:<40}"\n#define SETUP_SERIAL "{disk.serials[0]:<20}"\n'
-                  'static const struct { rb_u32 lba, crc; } deployed[] = {\n')
-        header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
-        (dest / 'setup_hdd.h').write_text(header, encoding='ascii')
-        compile_c('setup-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
-        stage = link('setup-stage2', ['osr2-start', 'osr2-stage', 'setup-stage-ui', *common,
-                                     'vbr-handoff', 'fat-copy-io'],
-                     seal_stage2)
-    saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
-    stage_map = (dest / 'setup-stage2.map').read_text()
-    if final != meta or 'rb_ata_install_write' in stage_map or 'rb_dos_write_' in stage_map:
-        raise ValueError('HDD stage size changed or a writer entered the read-only build')
-
-    steps = [*chunks, *meta]
-    lbas = [saved, saved + 1, *(lba for lba, data in steps)]
+    compile_c('setup-hdd-layout', 'core/install_layout.c', *hdd_flags, '-dRB_INSTALLER_DRAFT=1')
+    compile_c('setup-hdd-check', 'core/installer_check.c', *hdd_flags)
+    compile_c('setup-mbr', 'core/installer_mbr.c', *hdd_flags)
     end = admin['start_lba'] + admin['sectors']
-    if (len(set(lbas)) != len(lbas) or max(lbas) >= end
-            or any(lba <= saved + 1 for lba, data in chunks)):
-        raise ValueError('Invalid setup HDD write set')
-    # Every gap in the data area, including A/B cluster slack, must be zero.
+    # The only nonzero slack permitted by F2 is the six validated receipts.
     files = fixture(disk)[3]
 
     def unused(excluded):
@@ -98,33 +77,10 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
                 yield first, lba - first
             first = lba + 1
 
-    gaps = unused(lbas[:-len(meta)])
     native = assemble('setup-native', 'tests/format/native_mbr.asm', '-DRB_DUAL_PRIMARY=1', fmt='bin').read_bytes()
     if len(native) != 440:
         raise ValueError('Unexpected test MBR code size')
     native_header = 'static const rb_u8 native_code[440] = {' + ','.join(map(str, native)) + '};\n'
-    header = (native_header +
-              f'#define HDD_SOURCE {SOURCE}\n#define HDD_COUNT {len(lbas)}\n#define HDD_META {2 + len(chunks)}\n')
-    for name, members, rows in (('steps', 'lba, crc', [(saved, 0), (saved + 1, 0),
-                                                      *((lba, crc32(data)) for lba, data in steps)]),
-                                ('gaps', 'first, count', gaps)):
-        header += 'static const struct { rb_u32 ' + members + '; } ' + name + '[] = {\n'
-        header += ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in rows) + '};\n'
-    (dest / 'setup_release.h').write_text(header, encoding='ascii')
-    (dest / 'setup_hdd_lbas.inc').write_text('dd ' + ','.join(map(str, [*lbas, 0])) + '\n', encoding='ascii')
-    bundle = dest / 'setup-release.bin'
-    bundle.write_bytes(b''.join(data for _, data in steps))
-    assemble('setup-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_HDD=1',
-             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
-    compile_c('setup-hdd-ui', 'core/installer_hdd.c', *flags)
-    # Keep the installed stage byte-identical. The smaller F6 CD program
-    # omits the pair scan and console report to fit all slot aliases.
-    compile_c('setup-hdd-layout', 'core/install_layout.c', *flags, '-dRB_INSTALLER_DRAFT=1')
-    compile_c('setup-hdd-check', 'core/installer_check.c', *flags)
-    common = checks('setup-hdd-layout', 'setup-hdd-check', 'setup-hdd-draft')
-    compile_c('setup-mbr', 'core/installer_mbr.c', *flags)
-    link('setup-hdd', ['setup-restart', 'runtime', 'setup-hdd-ui', 'setup-mbr', *common,
-                       'vbr-handoff', 'installer-ide', 'floppy', 'setup-writer'], seal_payload)
 
     # F7 reserves the first slack sector in RBSTATE.B's four-sector
     # cluster. F6 already requires it to be blank before deployment.
@@ -133,9 +89,70 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # F3 can only append the three second-system restart records in
     # RBSTATE.A cluster slack. No FAT, MBR or state file destination.
     follow = follow_lbas(files)
-    if (admin['fat']['sectors_per_cluster'] != 4 or reserved[-1] >= saved
-            or set(reserved + follow).intersection([*files, *lbas])):
-        raise ValueError('Installer journals overlap HDD deployment')
+
+    def deployment(pair):
+        name = 'setup-pair' if pair else 'setup'
+        source = PAIR_SOURCE if pair else SOURCE
+        program = name if pair else 'setup-hdd'
+        flags = hdd_flags.copy()
+        if pair:
+            flags.extend(['-dRB_SETUP_SWITCH=1', '-dRB_SETUP_SECOND=1', '-dRB_SETUP_FOLLOW=1', '-dRB_SETUP_PAIR=1'])
+            compile_c('pair-draft', 'core/installer_draft.c', *flags)
+            common = checks('switch-layout', 'setup-hdd-check', 'pair-draft', 'target')
+            assemble('pair-mbr', 'bios/ata.asm', '-DRB_MENU_MBR_ONLY=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+        else:
+            common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
+        # The directory contains the linked file length. Relink once with its
+        # actual metadata checksums and fail the build if the length changes.
+        stage = bytes(1)
+        for _ in range(2):
+            saved, _, meta = release(admin, vbr, bootstrap, stage, disk)
+            header = (f'#define SETUP_SAVED {saved}UL\n'
+                      f'#define SETUP_MODEL "{MODEL:<40}"\n#define SETUP_SERIAL "{disk.serials[0]:<20}"\n')
+            if pair:
+                header += f'#define PAIR_INTENT {journal}UL\n#define PAIR_RUN {follow[0]}UL\n'
+            header += 'static const struct { rb_u32 lba, crc; } deployed[] = {\n'
+            header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
+            (dest / ('pair_hdd.h' if pair else 'setup_hdd.h')).write_text(header, encoding='ascii')
+            compile_c(name + '-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
+            stage = link(name + '-stage2', ['osr2-start', 'osr2-stage', name + '-stage-ui', *common,
+                                         'vbr-handoff', 'pair-mbr' if pair else 'fat-copy-io'],
+                         seal_stage2)
+        saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
+        stage_map = (dest / (name + '-stage2.map')).read_text()
+        if final != meta or ('rb_ata_install_write' in stage_map) != pair or 'rb_dos_write_' in stage_map:
+            raise ValueError('HDD stage size or permitted writer set changed')
+
+        steps = [*chunks, *meta]
+        lbas = [saved, saved + 1, *(lba for lba, data in steps)]
+        if (len(set(lbas)) != len(lbas) or max(lbas) >= end
+                or any(lba <= saved + 1 for lba, data in chunks)):
+            raise ValueError('Invalid setup HDD write set')
+        if (admin['fat']['sectors_per_cluster'] != 4 or reserved[-1] >= saved
+                or set(reserved + follow).intersection([*files, *lbas])):
+            raise ValueError('Installer journals overlap HDD deployment')
+        gaps = unused(lbas[:-len(meta)] + (reserved + follow if pair else []))
+        header = (native_header +
+                  f'#define HDD_SOURCE {source}\n#define HDD_COUNT {len(lbas)}\n#define HDD_META {2 + len(chunks)}\n')
+        for table, members, rows in (('steps', 'lba, crc', [(saved, 0), (saved + 1, 0),
+                                                          *((lba, crc32(data)) for lba, data in steps)]),
+                                    ('gaps', 'first, count', gaps)):
+            header += 'static const struct { rb_u32 ' + members + '; } ' + table + '[] = {\n'
+            header += ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in rows) + '};\n'
+        (dest / ('pair_release.h' if pair else 'setup_release.h')).write_text(header, encoding='ascii')
+        table = dest / ('setup_pair_lbas.inc' if pair else 'setup_hdd_lbas.inc')
+        table.write_text('dd ' + ','.join(map(str, [*lbas, 0])) + '\n', encoding='ascii')
+        bundle = dest / (name + '-release.bin')
+        bundle.write_bytes(b''.join(data for _, data in steps))
+        assemble(name + '-writer', 'bios/ata.asm', '-I', str(dest) + '/',
+                 '-DRB_SETUP_PAIR=1' if pair else '-DRB_SETUP_HDD=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+        compile_c(program + '-ui', 'core/installer_hdd.c', *flags)
+        if not pair:
+            common = checks('setup-hdd-layout', 'setup-hdd-check', 'setup-hdd-draft')
+        link(program, ['setup-restart', 'runtime', program + '-ui', 'setup-mbr', *common,
+                       'vbr-handoff', 'installer-ide', 'floppy', name + '-writer'], seal_payload)
+        return [bundle, dest / (name + '-stage2.bin'), dest / (program + '.bin')]
+
     for program, allowed in (('switch', [journal]), ('target', reserved), ('follow', reserved + follow)):
         ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused(allowed))
         header = (native_header +
@@ -179,5 +196,5 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
-    return [bundle, dest / 'setup-stage2.bin', dest / 'setup-hdd.bin',
-            dest / 'setup-switch.bin', dest / 'setup-target.bin', dest / 'setup-follow.bin']
+    return [*deployment(False), dest / 'setup-switch.bin', dest / 'setup-target.bin',
+            dest / 'setup-follow.bin', *deployment(True)]
