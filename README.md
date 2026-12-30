@@ -91,7 +91,10 @@ empty second partition. **H** requires separate confirmation and records
 the handoff on L2. After the external media check and initial Setup file
 copy, **F3** restarts the **second** system in the saved order. A separate
 **V** trial and a cold return to **F3** allow approval. The first approval
-stays intact. **F2** now installs the joint menu on this copy.
+stays intact. For a three-entry plan, **N** on the **F3** approval screen
+[checks the third target](docs/Installer.md#check-the-third-target)
+and previews the switch without writing. **F2** installs the joint menu
+for the two approved systems.
 
 With the CD removed, **1** and **2** select entries in installation
 order. **Enter** boots the active system without writing. Switching
@@ -99,7 +102,7 @@ requires a further **Y** (German **J**). Only the two active flags and
 two visibility bytes in LBA 0 change. After an interrupted switch, the
 [HDD menu](docs/InstallationState.md#deploying-two-approved-hdd-entries)
 can finish a recognized partial change after fresh confirmation.
-A third planned system remains unavailable.
+The third entry remains planned and cannot boot.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
 pristine guest disk's first sector. Before any F7 switch, **F6** saves the full

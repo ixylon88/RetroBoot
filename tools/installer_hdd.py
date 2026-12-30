@@ -57,9 +57,9 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     hdd_flags = ['-os', '-oe=0', '-dRB_SETUP_RESTART=1', '-dRB_SETUP_HDD=1']
     compile_c('setup-hdd-draft', 'core/installer_draft.c', *hdd_flags)
 
-    def checks(layout, scan, draft, readers='restart'):
+    def checks(layout, scan, draft, readers='restart', *, fat='fat-image'):
         return ['partitions', 'installer-config', 'ui', 'disk', 'probe', 'abi', 'arith', 'installer-plan',
-                layout, 'fat-plan-core', 'fat-image', 'setup-geometry', scan, 'installer-zero',
+                layout, 'fat-plan-core', fat, 'setup-geometry', scan, 'installer-zero',
                 'media-devices', 'fat-copy-identity', draft, readers + '-fat16', readers + '-fat32',
                 'saved-volume', 'fingerprint']
 
@@ -186,12 +186,16 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     flags.append('-dRB_SETUP_FOLLOW=1')
     compile_c('follow-ui', 'core/installer_follow.c', *flags)
     compile_c('follow-draft', 'core/installer_draft.c', *flags)
-    common = checks('setup-hdd-layout', 'setup-hdd-check', 'follow-draft', 'target')
+    # F3 needs the metadata bounds, but never renders a sector for formatting.
+    # Leave room for the nine-profile catalog and per-slot aliases.
+    compile_c('follow-bounds', 'core/fat_image.c', '-os', '-dRB_FAT_METADATA_ONLY=1')
+    common = checks('setup-hdd-layout', 'restart-preview', 'follow-draft', 'target', fat='follow-bounds')
     link('setup-follow', ['setup-restart', 'runtime', 'follow-ui', 'setup-mbr', *common,
                           'installer-ide', 'floppy', 'follow-writer', 'end-cd', 'vbr-handoff'], seal_payload)
     symbols = (dest / 'setup-follow.map').read_text()
-    if '_rb_handoff' not in symbols or '_rb_trial_stage' in symbols or '_rb_trial_advance' in symbols:
-        raise ValueError('Invalid second restart handoff or first-approval writer')
+    if ('_rb_handoff' not in symbols or '_rb_trial_check_next' not in symbols
+            or any(s in symbols for s in ('_rb_trial_stage', '_rb_trial_advance', '_rb_fat_empty_sector'))):
+        raise ValueError('Invalid F3 handoff, preview or writer set')
     for program in ('setup-switch', 'setup-target'):
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):

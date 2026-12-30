@@ -69,7 +69,7 @@ static const char *scan(const rb_installed_reference *review, const rb_second_pr
     sequence();
     text(7, 4, RB_RS_WZ_NEXT_SCAN, BRIGHT);
     error = check(review, p);
-    if (!error) { error = rb_trial_check_next(&plan, progress); }
+    if (!error) { error = rb_trial_check_next(&plan, 1, progress); }
     if (!error) { error = unused(); }
     if (!error) { error = check(review, p); }
     if (error) { return error; }

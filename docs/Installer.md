@@ -19,6 +19,7 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 **F7** [schaltet auf das zweite Ziel um](#auf-das-zweite-ziel-umschalten).
 Danach bereitet **F4 FAT** [das zweite Ziel vor](#zweites-ziel-vorbereiten-und-übergeben).
 **F3 #2** übernimmt [Neustarts und Freigabe des zweiten Systems](#zweites-system-neu-starten-und-freigeben).
+Danach prüft **N** [das dritte Ziel](#drittes-ziel-prüfen) nur lesend.
 **F2 2x** installiert das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
@@ -525,6 +526,27 @@ Plattenkopie zur Wiederherstellung. **F8** dient der Diagnose.
 Nach der Freigabe prüft **F3** beide Systeme nur lesend. Die erste
 Freigabe bleibt unverändert.
 
+## Drittes Ziel prüfen
+
+**Vor dem Einbau des Festplattenmenüs mit F2.** Bei drei Einträgen
+zeigt **F3** nach der zweiten Freigabe auch den FAT-Typ und den ersten
+und letzten Sektor des dritten Ziels an. Die Auswahl erscheint auch
+nach einem Kaltstart mit derselben Installations-CD.
+
+1. Reihenfolge und Partitionsnummer prüfen. Bei P3 → P1 → P2 steht
+   Windows 98 SE auf P3, MS-DOS auf P1 und Windows 95 OSR2 ist auf P2
+   geplant. P1 bleibt aktiv.
+2. **N** prüft beide Systeme und die gespeicherten Freigaben, liest die
+   letzten 32 Sektoren von P2 und danach den Rest ab dem Anfang von P2.
+   **Esc** bricht die Prüfung ab.
+3. Sind alle Sektoren leer, prüft RetroBoot beide Systeme und den
+   Installationsverlauf erneut. Die Vorschau zeigt die vier MBR-Bytes,
+   die sich beim Wechsel ändern würden. **Esc** beendet die Vorschau.
+
+Die Prüfung schreibt nichts. Sie erteilt keine Freigabe für einen
+Partitionswechsel oder eine Formatierung. Bei nur zwei Einträgen
+endet die Prüfung beider Systeme mit der Anzeige der Freigabe.
+
 ## Gemeinsames Festplattenmenü
 
 **Nur für eine entbehrliche Testkopie nach der zweiten Freigabe.**
@@ -650,6 +672,7 @@ separate confirmation. At the CD menu **Enter** opens the wizard,
 **F7** [switches to the second target](#switch-to-the-second-target).
 Then **F4 FAT** [prepares the second target](#prepare-and-hand-off-the-second-target).
 **F3 #2** handles [restarts and approval of the second system](#restart-and-approve-the-second-system).
+After approval **N** [checks the third target](#check-the-third-target) read-only.
 **F2 2x** installs the [two-system HDD menu](#two-system-hdd-menu).
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
@@ -1101,6 +1124,26 @@ disk copy. **F8** provides read-only diagnosis.
 After approval **F3** checks both systems read-only. The first approval
 remains intact.
 
+## Check the third target
+
+**Before deploying the HDD menu with F2.** For a three-entry plan,
+**F3** shows the FAT type and inclusive LBA range of the third entry
+after the second approval. The same choice is available on a cold
+return to **F3** on the installer CD.
+
+1. Check the order and partition numbers. In P3 → P1 → P2, Windows 98 SE
+   occupies P3, MS-DOS occupies P1 and Windows 95 OSR2 is planned on P2.
+   P1 stays active.
+2. **N** checks both systems and their approvals, reads the last 32
+   sectors of P2 and then reads the rest from the start of P2.
+   **Esc** cancels the scan.
+3. If all sectors are empty, RetroBoot checks both systems and their
+   history again. The preview shows the four MBR bytes that a switch
+   would change. **Esc** exits the preview.
+
+The check makes no writes and grants no permission to switch or format.
+For a two-entry plan, the approval screen offers only **Esc**.
+
 ## Two-system HDD menu
 
 **Disposable test copy only, after the second approval.** Keep a full
@@ -1251,7 +1294,9 @@ A separate FreeDOS boot verifies the serial and empty root of the new
 `python3 tools/test_installer_follow.py --freedos` checks **F3** through
 restart, verification, approval and cold inspection. The tests cover
 FAT16, FAT32, repeated profiles, a FreeDOS kernel on P2 and recovery
-from interrupted, failed or unflushed writes.
+from interrupted, failed or unflushed writes. The focused command
+`python3 tools/test_installer_follow.py --case third` checks the
+read-only third target preview after a cold return to **F3**.
 
 `python3 tools/test_installer_pair.py --freedos` checks **F2**, both HDD
 selections without a CD, duplicate names, interrupted switches in both

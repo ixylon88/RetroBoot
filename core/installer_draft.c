@@ -518,10 +518,11 @@ void rb_trial_get(rb_trial_info *info)
 
 #endif
 
-#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD) && !defined(RB_SETUP_FOLLOW)
-/* The first entry is the only one that can be READY in this record format.
-   Bind the second entry by saved order, even for repeated OS profiles. */
-static const char *next_plan(rb_setup_plan *plan)
+#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD)
+/* A/B proves the first approval and the order. The caller checks any
+   additional installed volume and its separate receipts on both sides
+   of this scan. A clean span alone cannot authorize a transition. */
+static const char *next_plan(rb_setup_plan *plan, rb_u16 step)
 {
     rb_u16 slot;
     const rb_partition *p;
@@ -531,7 +532,7 @@ static const char *next_plan(rb_setup_plan *plan)
     if (error) { return error; }
     /* Verification just refreshed the partition scan and matched the full
        table set, disk identity, geometry and ordered configuration. */
-    slot = plan->order[1];
+    slot = plan->order[step];
     p = &rb_draft_scan()->entries[slot];
     t = &plan->targets[slot];
     if (p->start != t->start || p->sectors != t->end - t->start + 1
@@ -543,24 +544,29 @@ static const char *next_plan(rb_setup_plan *plan)
     return 0;
 }
 
-const char *rb_trial_check_next(rb_setup_plan *plan, rb_setup_progress progress)
+const char *rb_trial_check_next(rb_setup_plan *plan, rb_u16 step, rb_setup_progress progress)
 {
+    const rb_setup_target *t;
+    rb_u32 start;
     const char *error;
-    if (!plan->single || plan->count < 2 || !shown.staged || !progress) {
+    if (!plan->single || !step || step >= plan->count || !shown.staged || !progress) {
         return RB_RS_WZ_PLAN_BAD;
     }
-    error = next_plan(plan);
-    if (!error) {
-#ifdef RB_SETUP_SECOND
-        const rb_setup_target *t = &plan->targets[plan->order[1]];
-        rb_u32 last = rb_fat_metadata_last(&t->fat);
-        if (last < t->start || last >= t->end) { return RB_RS_IP_LAYOUT; }
-        error = rb_setup_check_span(plan, 1, last + 1, progress);
+    error = next_plan(plan, step);
+    if (error) { return error; }
+    t = &plan->targets[plan->order[step]];
+#if defined(RB_SETUP_SECOND) && !defined(RB_SETUP_FOLLOW)
+    /* Only F4 checks a recoverable metadata prefix separately. Both
+       read-only previews and the switch must cover the entire span. */
+    if (step != 1) { return RB_RS_WZ_PLAN_BAD; }
+    start = rb_fat_metadata_last(&t->fat);
+    if (start < t->start || start >= t->end) { return RB_RS_IP_LAYOUT; }
+    ++start;
 #else
-        error = rb_setup_check_span(plan, 1, plan->targets[plan->order[1]].start, progress);
+    start = t->start;
 #endif
-    }
-    return error ? error : next_plan(plan);
+    error = rb_setup_check_span(plan, step, start, progress);
+    return error ? error : next_plan(plan, step);
 }
 #endif
 

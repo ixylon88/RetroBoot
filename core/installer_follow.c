@@ -102,15 +102,18 @@ static int confirm(const rb_second_prefix *p)
     return trial_input(record(FOLLOW_TRIAL)) ? 'V' : 0;
 }
 
-static rb_u16 approved(void)
+static rb_u16 approved(const rb_installed_reference *first, const rb_installed_reference *second,
+                       const rb_second_prefix *p)
 {
+    const char *error;
     review(RB_RS_WZ_FOLLOW_DONE, FOLLOW_DONE);
     text(16, 4, "VBR CRC32", CYAN);
     number(16, 19, observed.boot_crc, 8, BRIGHT);
-    key_bar(RB_RS_WZ_PREP_EXIT);
-    marker("RB INSTALLER FOLLOW APPROVED");
-    while (rb_console_key() != 27) {}
-    return 0;
+    if (!request_preview("RB INSTALLER FOLLOW APPROVED", RB_RS_WZ_THIRD_SCAN)) { return 0; }
+    error = check(first, second, p);
+    if (!error) { error = rb_trial_check_next(&plan, PREVIEW_STEP, next_progress); }
+    if (!error) { error = check(first, second, p); }
+    return error ? stopped(RB_RS_WZ_THIRD_HOLD, error) : show_preview(RB_RS_WZ_THIRD_DONE, RB_RS_WZ_THIRD_LIMIT);
 }
 
 static rb_u16 run(rb_u16 drive)
@@ -131,7 +134,7 @@ static rb_u16 run(rb_u16 drive)
     if (!error) { error = observe(&p); }
     if (error) { return stopped(RB_RS_WZ_FOLLOW_HOLD, error); }
     second = evidence;
-    if (p.done == FOLLOW_DONE) { return approved(); }
+    if (p.done == FOLLOW_DONE) { return approved(&first, &second, &p); }
     action = confirm(&p);
     if (!action) { return 0; }
     page(CHECK, "");
@@ -150,7 +153,7 @@ static rb_u16 run(rb_u16 drive)
         marker("RB INSTALLER FOLLOW VERIFIED");
         error = check(&first, &second, &p);
         if (error) { return stopped(RB_RS_WZ_FOLLOW_HOLD, error); }
-        if (p.done == FOLLOW_DONE) { return approved(); }
+        if (p.done == FOLLOW_DONE) { return approved(&first, &second, &p); }
     }
     return transfer(drive, SLOT, action);
 }
