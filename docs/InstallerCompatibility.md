@@ -44,7 +44,7 @@ open even when a related edition passed.
 
 | Release | Target filesystem in phase 1 | Wizard selection | Original-media evidence |
 | --- | --- | --- | --- |
-| MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md#hdd-startup) in QEMU with a custom German CD. Setup, confirmed FAT16 serial, repeat F5, trial, approval, F6 and HDD-only DOS boot passed. P2/P3 open |
+| MS-DOS 6.22 | FAT16, below 2 GiB and within BIOS CHS reach | `dos622` | [P1 FAT16 via selector](T12.md#first-installation-using-the-p1-selector). [Wizard on P1](InstallerDos622.md#hdd-startup) in QEMU with a custom German CD. Setup, confirmed FAT16 serial, repeat F5, trial, approval, F6 and HDD-only DOS boot passed. [First of three, with returns from both Windows volumes](InstallerTrio.md#common-hdd-menu). P2/P3 open |
 | Windows 3.0 and 3.0a | DOS volume | Existing DOS entry plus Windows installation step | [Both German directories](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed Setup on P1 FAT16 in QEMU, cold start, 386 enhanced mode and exit to DOS. P2/P3 open |
 | Windows 3.1 on DOS | DOS volume | Existing DOS entry plus Windows installation step | [German Windows 3.1](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed Setup on P1 FAT16 in QEMU, cold start, 386 enhanced mode and exit to DOS. P2/P3 open |
 | Windows for Workgroups 3.1 | DOS volume | Existing DOS entry plus Windows installation step | [German upgrade over Windows 3.1 and English clean installation](WindowsIdentification.md#windows-3x-on-the-dos-cd) passed on P1 FAT16. Both reached Program Manager after the offline network warning and returned to DOS. Networking and P2/P3 open |
@@ -53,10 +53,10 @@ open even when a related edition passed.
 | Windows 95 RTM | CHS FAT16 below 2 GiB | `win95rtm` | [German OEM CD on P1](InstallerWin95RTM.md) in QEMU. Two F5 starts, trial, approval, Windows MBR and both HDD menus passed. Setup needed a CD startup floppy and instruction counting for the first restart. Both CDs installed and repaired the loader. P2/P3 and other media remain open |
 | Windows 95 A (OSR1) | CHS FAT16 below 2 GiB | `win95osr1` | [German CD on P1](InstallerWin95A.md) in QEMU. Two F5 starts, trial, approval, Windows MBR and both HDD menus passed. Setup needed a CD startup floppy and `-icount shift=4,align=off,sleep=on` on restart. System Properties showed `4.00.950a`, VER showed `4.00.950`. Both CDs installed and repaired the loader. P2/P3 and other media remain open |
 | Windows 95 B OSR2.0 | FAT16 or FAT32 | `win95osr2` family | [German CD on P2 FAT32 and OSR2.1 comparison](InstallerWin95B20.md) in QEMU. Two F5 restarts, trial, approval, Windows MBR boot and both HDD menus passed. The first restart needed `-icount shift=3,align=off,sleep=on`. Both CDs installed and repaired the loader. Substituting only the later `IO.SYS` invalidated the trial code. FAT16, P1/P3 and other media remain open |
-| Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 after DOS](T12.md#releasing-p2-after-ms-dos-622). [Wizard on P2 FAT32](InstallerWin95B.md) in QEMU. German Setup, two F5 restarts, trial, approval and Windows MBR boot passed. F6 on both CDs saved the stamped MBR, installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16, P1/P3 and the USB supplement remain open |
+| Windows 95 B OSR2.1 | FAT16 or FAT32 | `win95osr2` family | [P2 after DOS](T12.md#releasing-p2-after-ms-dos-622). [Wizard on P2 FAT32](InstallerWin95B.md) in QEMU. German Setup, two F5 restarts, trial, approval and Windows MBR boot passed. F6 on both CDs saved the stamped MBR, installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. [F3 after DOS and return from 98 SE](InstallerTrio.md#p1-and-p2). FAT16, P1/P3 and the USB supplement remain open |
 | Windows 95 C OSR2.5 | FAT16 or FAT32 | `win95osr2` family | [Earlier P2 run](T12.md). [German CD on P2 FAT32](InstallerWin95C.md) in QEMU. Two F5 restarts with the adjusted clock, integrated IE 4.01, trial, approval, Windows MBR and both HDD menus passed. Both CDs installed and repaired the loader. FAT16, P1/P3, duplicate installs and USB updates remain open |
 | Windows 98 first edition | FAT16 or FAT32 | `win98fe` | [German OEM CD on P3 FAT32](InstallerWin98FE.md) in QEMU. Three F5 restarts, trial, approval, Windows MBR and both HDD menus passed. Both CDs repaired an exact Windows MBR replacement. [NDIS required adjusted QEMU timing](InstallerWin98FE.md#ndis-on-the-third-start) from the third F5 start. FAT16 and P1/P2 remain open |
-| Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. FAT16 and P1/P2 remain open |
+| Windows 98 SE | FAT16 or FAT32 | `win98se` | [P3 after DOS and 95](T12.md). [Wizard on P3 FAT32](InstallerWin98SE.md) in QEMU. German Setup, three F5 restarts, trial, approval and Windows MBR boot passed. Both CDs installed the menu and repaired an exact Windows MBR replacement. Both HDD menus booted to the desktop. [F10 after DOS and 95 B, then all six HDD switches](InstallerTrio.md#p3). FAT16 and P1/P2 remain open |
 | Windows Me | FAT32 reference target | `winme` (key 7) | [German Setup on P3](InstallerWinME.md#built-in-profile) in QEMU. Three F5 restarts, trial, approval, Windows MBR boot and both HDD menus passed. Both CDs installed and repaired the loader. [Device warnings and missing CD-ROM in My Computer](InstallerWinME.md#boot-result-and-limits) also occurred before F6. P2 and other media remain open |
 
 The Windows 95 disk-size restriction applies to the whole medium. NT
@@ -186,11 +186,24 @@ interrupted switches, failed writes and flushes, and disks with changed
 files or missing history. Whole-disk comparisons check the expected
 bytes after each step. The optional FreeDOS case starts P2 from the HDD.
 
+The [F9 and F10 campaigns](../tools/test_installer_final.py) cover
+preparation, handoff, restarts and approval of the third installation.
+The [three-entry HDD test](../tools/test_installer_trio.py) checks
+publication and all six switch directions. It also checks journal and
+MBR interruptions, changed evidence and failed writes and flushes.
+These tests use generated disks and optional FreeDOS boots.
+
+### Consecutive installations
+
+The [German original-media run](InstallerTrio.md)
+([Deutsch](InstallerTrio.de.md)) follows P1 (MS-DOS 6.22), P2 (Windows 95 B
+OSR2.1), then P3 (Windows 98 SE). It includes a separate two-entry
+control after P2 approval, [all six HDD switches](InstallerTrio.md#common-hdd-menu)
+and the [first-boot Windows stamp](InstallationState.md#windows-stamp-on-the-first-guest-boot).
+
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-Preparing and approving the third target and booting all three entries
-remain open, as do consecutive original-media installations.
-The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
-boots and checks of earlier volumes are required after each addition.
+The alternate P3 (98 SE) → P1 (DOS 6.22) → P2 (95 B OSR2.1) order still
+needs original media, cold boots and checks of the earlier volumes.
 
 The host test also covers the six orders with P1 and P2 exchanged on a
 FAT32/FAT16/FAT32 disk. In that layout DOS uses P2. Windows for Workgroups
@@ -233,8 +246,8 @@ XP installation, conversion and startup remain untested.
    [host editor](../tools/profile_editor.py) and the installer build share
    one validator. Profile selection remains a build-time operation.
 4. **Qualification.** Update the matrix with a link to each exact setup
-   report. Open cells, repeated original installations and setup beyond the
-   first target remain tracked by #51 and #54.
+   report. Open cells, repeated original installations and other orders
+   remain tracked by #51 and #54.
 5. **CI responsibilities.** [Workflow ownership](CI.md) separates disk
    layouts and setup from filesystem, boot, recovery and host checks. Keep
    the original-media evidence outside automated fixture results.

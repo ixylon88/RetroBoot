@@ -123,6 +123,39 @@ strings keep their original suffixes.
   Win16 returned `0x5F03`, Win32 returned `0xC0005A04` and the low
   word of the Win32 `GetVersionExA` build field was `0x0BB8` (3000).
 
+### Mixed file versions on one installation
+
+The [three-system run](InstallerTrio.md) provides a cross-check on two
+completed German installations. The table shows the **file version**
+from `VS_FIXEDFILEINFO` in each installed file. Paths are relative to
+`C:\WINDOWS\SYSTEM` on the respective primary. P2 had no USB supplement.
+
+| File | P2 · 95 B OSR2.1 | P3 · 98 SE |
+| --- | --- | --- |
+| `KERNEL32.DLL` | `4.0.0.1111` | `4.10.0.2222` |
+| `KRNL386.EXE` | `4.0.0.1111` | `4.10.0.1998` |
+| `USER.EXE` | `4.0.0.950` | `4.10.0.2222` |
+| `SHELL32.DLL` | `4.0.0.1111` | `4.72.3612.1700` |
+| `IOSUBSYS\RMM.PDR` | `4.0.0.1112` | `4.10.0.1998` |
+
+- On **95 B**, `USER.EXE` still reports 950. Even two fields in one file
+  disagree. The 13294-byte `RMM.PDR` has file version `4.0.0.1112` and
+  product version `4.0.0.1111`. The 950 alone cannot identify RTM.
+- On **98 SE**, `KRNL386.EXE` and the 13242-byte `RMM.PDR` still report
+  1998. `VER`, `KERNEL32.DLL` and `USER.EXE` agree on build 2222.
+  A 1998 component alone cannot identify the first edition.
+
+The other four files on P2 and all five on P3 have matching file and
+product versions within each file. A useful inventory records the path,
+both version fields and the observed OS version separately. Setup can
+also change `MSDOS.SYS` temporarily. The [observed `DoubleBuffer` change](InstallerTrio.md#p3)
+was gone after the next restart on the same release.
+
+On both volumes, `SYSTEM\VMM32.VXD` was a W4 container (710253 bytes on
+P2 and 936653 on P3). Neither volume had a standalone `VMM.VXD` in
+`SYSTEM` or `SYSTEM\VMM32`. No version for an individual VMM module was
+inferred from the container size or the other five files.
+
 ### Which USB version does VMM report?
 
 The German OSR2.1 `OTHER\USB\USBSUPP.EXE` and the one under

@@ -110,10 +110,21 @@ static int profile_matches(const rb_u32 *state, rb_u16 os, rb_u16 bits)
     return 1;
 }
 
-int rb_windows_mbr_known(const rb_u8 *sector, rb_u16 os, rb_u16 bits)
+static int known_code(const rb_u8 *sector, rb_u16 os, rb_u16 bits)
 {
     rb_u32 state[8];
-    if (!stamp(sector)) { return 0; }
     digest(sector, state);
     return profile_matches(state, os, bits);
+}
+
+int rb_windows_mbr_known(const rb_u8 *sector, rb_u16 os, rb_u16 bits)
+{
+    return stamp(sector) && known_code(sector, os, bits);
+}
+
+#define BLANK_STAMP(s) (!((s)[220] | (s)[221] | (s)[222] | (s)[223]))
+
+int rb_windows_mbr_pending(const rb_u8 *sector, rb_u16 os, rb_u16 bits)
+{
+    return BLANK_STAMP(sector) && known_code(sector, os, bits);
 }

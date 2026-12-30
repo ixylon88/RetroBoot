@@ -6,7 +6,7 @@
 
 typedef struct {
     rb_installed_reference first, second;
-    rb_u32 mbr_crc;
+    rb_follow_mbr mbr;
     rb_u8 record[512];
 } switch_review;
 
@@ -14,7 +14,7 @@ static const char *approved_second(const switch_review *review, rb_u8 *scratch)
 {
     rb_second_prefix p;
     const char *error = recheck(RB_INSTALL_READY, &review->first);
-    if (!error) { error = observe_progress(&p, review->mbr_crc, scratch, 1, intent); }
+    if (!error) { error = observe_progress(&p, &review->mbr, scratch, 1, intent); }
     if (error) { return error; }
     return p.done == FOLLOW_DONE ? 0 : RB_RS_WZ_THIRD_NEED;
 }
@@ -61,7 +61,7 @@ static const char *open_review(rb_u16 drive, rb_u8 *journal, int *status, switch
     const char *error = open_switch(drive, journal, status);
     if (error) { return error; }
     review->first = evidence;
-    review->mbr_crc = rb_crc32(next_mbr, 512);
+    follow_bind(&review->mbr, next_mbr, intent + 60);
     /* The F7 intent is pinned separately. Reuse the read buffer until
        the last F3 receipt has been reproduced and matched byte for byte. */
     error = approved_second(review, journal);

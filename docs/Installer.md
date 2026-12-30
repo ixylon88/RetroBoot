@@ -503,6 +503,10 @@ beginnt, wenn das externe Setup die Systemdateien kopiert hat und einen
 Neustart verlangt. Die Sicherungsplatte bleibt getrennt. **F3** meint
 den zweiten Eintrag im Plan. Bei P3 → P1 → P2 startet also P1.
 
+Solange im neuen Windows-MBR noch Laufwerksnummer und Uhrzeit fehlen,
+bietet **F3** nur den normalen Setup-Neustart an. Windows trägt die
+Werte beim Start ein. Erst danach kann **V** erscheinen.
+
 1. Dieselbe Installations-CD starten und **F3** wählen. Reihenfolge,
    Zielpartition, FAT-Typ und Startsektor prüfen. Nur bei MS-DOS auf
    FAT16 kann eine geänderte Seriennummer zur gesonderten Bestätigung
@@ -605,6 +609,9 @@ externe Setup Dateien installiert hat, ist für Neustarts **F10** zuständig.
 sind die Bootdateien auf dem dritten Ziel und die erste Neustartaufforderung
 des externen Setups. Die Sicherungsplatte bleibt getrennt.
 
+Wie bei **F3** bleibt **V** gesperrt, solange Windows Laufwerksnummer
+und Uhrzeit noch nicht in seinen neuen MBR eingetragen hat.
+
 1. Von derselben CD starten und **F10** wählen. Alle drei Einträge und
    den Bootsektor des dritten Ziels prüfen. Eine geänderte Seriennummer
    kann nur bei MS-DOS auf FAT16 gesondert bestätigt werden.
@@ -650,6 +657,13 @@ aktiv, fehlt nur der Journalabschluss. Bei widersprüchlichen Daten bleibt
 der Start gesperrt. Die Platte unverändert lassen und die externe Kopie
 für die Wiederherstellung verwenden. Die CD-Taste **3** setzt ein benutztes
 Wechseljournal nicht zurück.
+
+Auch nach einem Wechsel zurück zum dritten System kann die CD melden,
+dass L2 vom Einbauplan abweicht. Die Installationsprüfung erwartet das
+leere Journal vom Zeitpunkt des Einbaus. Das Festplattenmenü prüft
+dagegen die tatsächliche Wechselfolge. Für den normalen Start nach einem
+Wechsel ist die Festplatte zuständig. Bei unerwarteten Abweichungen die
+Plattenkopie aufbewahren und die Ursache prüfen.
 
 ## Gemeinsames Festplattenmenü
 
@@ -1206,6 +1220,10 @@ external Setup has copied the system files and requests a restart.
 Keep the backup detached. **F3** selects the second entry in the
 saved order. P3 → P1 → P2 therefore boots P1.
 
+Until Windows fills in the drive number and clock in its new MBR,
+**F3** offers only the ordinary Setup restart. Windows writes these
+values at boot. Only then can **V** become available.
+
 1. Boot the same installer CD and select **F3**. Check the order, slot,
    FAT type and boot sector address. Only MS-DOS on FAT16 can offer a
    separate confirmation of a changed serial. **Esc** cancels on any
@@ -1304,6 +1322,9 @@ installed files, use **F10** for restarts.
 installed boot files on the third target and requested its first restart.
 Keep the backup disk detached.
 
+As with **F3**, **V** remains unavailable while the drive number and
+clock in a new Windows MBR are still blank.
+
 1. Boot the same CD and select **F10**. Review all three entries and the
    third volume boot sector. Only MS-DOS on FAT16 can offer separate
    acceptance of a changed serial.
@@ -1346,6 +1367,12 @@ can be confirmed with **Y**. If it is already active, only the journal
 needs completion. Inconsistent records block startup. Preserve the disk
 and use the external copy for recovery. CD key **3** cannot reset a used
 switch journal.
+
+Even after switching back to the third entry, the CD can report that L2
+differs from the planned release. Deployment checks for the original
+empty journal. The HDD menu checks the actual switch history. Normal
+startup after a switch uses the HDD. In case of an unexpected difference,
+preserve the external copy and investigate.
 
 ## Two-system HDD menu
 

@@ -66,11 +66,13 @@ static const char *check_intent(void)
 static const char *check_approvals(int first)
 {
     const rb_setup_target *t = &plan.targets[plan.order[1]];
+    rb_follow_mbr mbr;
     rb_u32 media, crc;
     rb_u16 i;
     const char *error = recheck(RB_INSTALL_READY, &reviewed);
     if (!error) { error = check_intent(); }
     if (error) { return error; }
+    follow_bind(&mbr, saved, live + 60);
     for (i = 0; i < 2; ++i) {
         /* The two F4 receipts retain the identical F7 body. */
         second_record(expected, live, t, i);
@@ -82,9 +84,9 @@ static const char *check_approvals(int first)
     error = inspect_target(RB_INSTALL_READY, 1);
     if (error) { return error; }
     for (i = 0; i < FOLLOW_DONE; ++i) {
-        crc = follow_record(expected, 1, i, media, rb_crc32(saved, 512), t->start, &observed);
         error = read_sector(PAIR_RUN + i);
         if (error) { return error; }
+        crc = follow_expected(expected, live, 1, i, media, &mbr, t->start, &observed);
         if (!equal(expected, live, 512)) { return RB_RS_WZ_PAIR_NEED; }
     }
     if (first) { other = evidence; approval = crc; }

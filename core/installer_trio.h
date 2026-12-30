@@ -28,7 +28,7 @@ static void txn_header(rb_u32 sequence, rb_u16 phase, const rb_u8 *before, const
 
 /* Separate table scratch from FAT inspection. F1 preserves the exact
    post-setup code for position two. RBSTART preserves it for position three. */
-static const char *check_move(rb_u16 step, rb_u32 *history, rb_u32 *mbr_crc)
+static const char *check_move(rb_u16 step, rb_u32 *history, rb_follow_mbr *mbr)
 {
     rb_install_tables tables;
     rb_u8 before[512], after[512];
@@ -53,12 +53,12 @@ static const char *check_move(rb_u16 step, rb_u32 *history, rb_u32 *mbr_crc)
         if (error) { return error; }
         rb_copy_bytes(after, live + 60, 440);
     } else {
-        if (*mbr_crc != rb_crc32(before, 512) || !equal(after + 440, saved + 440, 72)) {
+        if (mbr->current != rb_crc32(before, 512) || !equal(after + 440, saved + 440, 72)) {
             return RB_RS_WZ_HD_BIND;
         }
         rb_copy_bytes(after, saved, 440);
     }
-    *mbr_crc = rb_crc32(after, 512);
+    follow_bind(mbr, after, before);
 #ifdef RB_HDD_STAGE
     rb_copy_bytes(views[step - 1], hdd_code, 440);
     rb_copy_bytes(views[step - 1] + 440, before + 440, 72);
@@ -97,7 +97,8 @@ static const char *check_media(rb_u16 step, const rb_setup_target *t)
 
 static const char *check_approvals(int first)
 {
-    rb_u32 history[2], mbr_crc = 0, media, crc = 0;
+    rb_follow_mbr mbr;
+    rb_u32 history[2], media, crc = 0;
     rb_u16 step, i;
     const char *error = recheck(RB_INSTALL_READY, &reviewed);
 #ifndef RB_HDD_STAGE
@@ -108,16 +109,16 @@ static const char *check_approvals(int first)
     for (step = 1; step <= 2; ++step) {
         const rb_setup_target *t = &plan.targets[plan.order[step]];
         rb_installed_reference *reference = &others[step - 1];
-        if (!error) { error = check_move(step, history, &mbr_crc); }
+        if (!error) { error = check_move(step, history, &mbr); }
         if (!error) { error = check_media(step, t); }
         if (error) { return error; }
         media = rb_crc32(expected, 508);
         error = inspect_target(RB_INSTALL_READY, step);
         if (error) { return error; }
         for (i = 0; i < FOLLOW_DONE; ++i) {
-            crc = follow_record(expected, step, i, media, mbr_crc, t->start, &observed);
             error = read_sector((step == 1 ? PAIR_RUN : TRIO_RUN) + i);
             if (error) { return error; }
+            crc = follow_expected(expected, live, step, i, media, &mbr, t->start, &observed);
             if (!equal(live, expected, 512)) { return RB_RS_WZ_TRIO_NEED; }
         }
         if (first) { *reference = evidence; }

@@ -225,6 +225,16 @@ def campaign(exe, bios, work, shipped, scope):
         compare(final)
         active = target
 
+    # Back at the original position, the MBR looks freshly installed.
+    # The CD must not replace the used journal with empty records.
+    with case('used journal on installer CD', cd=True) as page:
+        page(None, 'BLOCKED', ui['WZ_HD_HOLD'], ui['WZ_HD_USED'])
+    compare(final)
+    with case('still bootable after CD refusal') as page:
+        review(page(None, 'TRIO MENU', ui['WZ_TRIO_MENU'], ui['READ_ONLY']), active)
+        page('esc', 'HDD STOP', ui['WZ_PAIR_STOP'])
+    compare(final)
+
 
 CASES = ('normal', 'duplicates', 'cuts', 'faults', 'guards')
 if __name__ == '__main__':

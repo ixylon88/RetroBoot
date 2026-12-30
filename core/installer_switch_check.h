@@ -123,7 +123,14 @@ static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
     plan.error_lba = 0;
 #endif
     if (!equal(MBR, journal + 60, 440) && !rb_windows_mbr_known(MBR, t->os, t->fat.bits)) {
+#ifdef RB_FOLLOW_RESTART
+        /* F3/F10 only, for the current target. Earlier approvals, F1
+           and all deployment paths still require a stamped replacement. */
+        if (!rb_windows_mbr_pending(MBR, t->os, t->fat.bits)) { return RB_RS_WZ_HD_FOREIGN; }
+        stamp_pending = 1;
+#else
         return RB_RS_WZ_HD_FOREIGN;
+#endif
     }
 #endif
     return unused();

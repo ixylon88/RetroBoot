@@ -1,5 +1,7 @@
 /* F3 and F10 restart one isolated primary. Each transition has its
    own L2 sector, separate from every earlier step and from the MBR. */
+#define RB_FOLLOW_RESTART
+static int stamp_pending;
 #include "installer_switch_check.h"
 #ifdef RB_SETUP_RUN3
 #include "installer_third.h"
@@ -29,6 +31,7 @@ static rb_u32 record(rb_u16 index)
 
 static const char *observe(const prior_review *prior, rb_second_prefix *p)
 {
+    rb_follow_mbr mbr;
 #ifdef RB_SETUP_RUN3
     const rb_u8 *journal = prior->record;
     const char *error = check_review(prior);
@@ -37,7 +40,12 @@ static const char *observe(const prior_review *prior, rb_second_prefix *p)
     const char *error = recheck(RB_INSTALL_READY, prior);
 #endif
     if (error) { return error; }
-    return observe_progress(p, rb_crc32(MBR, 512), next_mbr, STEP, journal);
+    follow_bind(&mbr, MBR, journal + 60);
+    error = observe_progress(p, &mbr, next_mbr, STEP, journal);
+    if (!error && stamp_pending && (p->done > FOLLOW_TRIAL || (p->done == FOLLOW_TRIAL && p->cut))) {
+        return RB_RS_WZ_HD_FOREIGN;
+    }
+    return error;
 }
 
 static const char *check(const prior_review *prior, const rb_installed_reference *current,
@@ -92,7 +100,7 @@ static int confirm(const rb_second_prefix *p)
         if (key == 27) { return 0; }
     } else {
         review(RUN_TEXT(NEXT), FOLLOW_DONE);
-        action = restart_input(0, 0);
+        action = restart_input(stamp_pending, 0);
         if (action != 'V') { return action; }
     }
     review(RB_RS_WZ_TRIAL_START, FOLLOW_TRIAL);
@@ -136,6 +144,7 @@ static rb_u16 run(rb_u16 drive)
     rb_u8 journal[512];
     int status, action;
     const char *error;
+    stamp_pending = 0;
     page(CHECK, "");
     text(9, 4, RB_RS_WZ_SWITCH_SCAN, BRIGHT);
 #ifdef RB_SETUP_RUN3

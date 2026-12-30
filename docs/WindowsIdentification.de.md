@@ -139,6 +139,43 @@ alle vier Zahlenfelder, Anzeigen ihre jeweiligen Zusätze.
   lieferte Win16 den Wert `0x5F03` und Win32 den Wert `0xC0005A04`.
   Das untere Wort des Build-Feldes von `GetVersionExA` war `0x0BB8` (3000).
 
+### Unterschiedliche Dateiversionen innerhalb einer Installation
+
+Der [Versuch mit drei Systemen](InstallerTrio.de.md) erlaubt eine
+Gegenprobe an zwei abgeschlossenen deutschen Installationen. Die Tabelle
+zeigt jeweils die **Dateiversion** aus `VS_FIXEDFILEINFO` der installierten
+Datei. Die Pfade beziehen sich auf `C:\WINDOWS\SYSTEM` der jeweiligen
+Primärpartition. Auf P2 war kein USB-Zusatz installiert.
+
+| Datei | P2 · 95 B OSR2.1 | P3 · 98 SE |
+| --- | --- | --- |
+| `KERNEL32.DLL` | `4.0.0.1111` | `4.10.0.2222` |
+| `KRNL386.EXE` | `4.0.0.1111` | `4.10.0.1998` |
+| `USER.EXE` | `4.0.0.950` | `4.10.0.2222` |
+| `SHELL32.DLL` | `4.0.0.1111` | `4.72.3612.1700` |
+| `IOSUBSYS\RMM.PDR` | `4.0.0.1112` | `4.10.0.1998` |
+
+- Unter **95 B** meldet `USER.EXE` noch 950. Selbst innerhalb einer Datei
+  können zwei Werte voneinander abweichen. Die 13294 Byte große `RMM.PDR`
+  trägt die Dateiversion `4.0.0.1112` und die Produktversion `4.0.0.1111`.
+  Die 950 allein belegt keine RTM-Installation.
+- Unter **98 SE** melden `KRNL386.EXE` und die 13242 Byte große `RMM.PDR`
+  noch 1998. `VER`, `KERNEL32.DLL` und `USER.EXE` stimmen bei Build 2222
+  überein. Eine einzelne Komponente mit 1998 belegt keine Erstausgabe.
+
+Bei den übrigen vier Dateien auf P2 und bei allen fünf auf P3 stimmen
+Datei- und Produktversion innerhalb der jeweiligen Datei überein. Für
+eine Bestandsaufnahme sind Pfad, beide Versionsfelder und die beobachtete
+Systemversion getrennt zu erfassen. Auch `MSDOS.SYS` kann sich während
+des Setups vorübergehend ändern. Die [Änderung von `DoubleBuffer`](InstallerTrio.de.md#p3)
+war nach dem nächsten Neustart derselben Ausgabe wieder verschwunden.
+
+Auf beiden Partitionen war `SYSTEM\VMM32.VXD` ein W4-Container
+(710253 Byte auf P2 und 936653 Byte auf P3). Eine separate `VMM.VXD`
+fehlte jeweils in `SYSTEM` und `SYSTEM\VMM32`. Aus der Containergröße
+oder den fünf anderen Dateien lässt sich die Version des eingebetteten
+VMM-Moduls nicht ablesen.
+
 ### Welche USB-Version meldet VMM?
 
 Die deutsche `OTHER\USB\USBSUPP.EXE` von OSR2.1 stimmt mit der Datei unter
