@@ -40,7 +40,7 @@ def installation(work, build, slot, generation=2, dos=False, serial=None, legacy
     return size, base, pending, staged, ready, deployment(build, ready, proof, 'setup-stage2')
 
 
-def deployment(build, ready, proof, stage_name):
+def deployment(build, ready, proof, stage_name, baseline=None):
     """Expected L2 files in publication order, without the generated writer table."""
     steps = [(SAVED, ready[0]), (SAVED + 1, proof)]
     loader = bytearray((build / 'osr2-bootstrap.bin').read_bytes())
@@ -49,13 +49,19 @@ def deployment(build, ready, proof, stage_name):
     stage = (build / (stage_name + '.bin')).read_bytes()
     fat = bytearray(ready[(L2 + 1) * SECTOR])
     directory = bytearray(ready[ROOT_LBA * SECTOR])
-    for n, (name, first, lba, data) in enumerate((
+    files = [
             (b'RBSTART BIN', 6, SAVED, ready[0] + proof),
-            (b'RBBOOT  SYS', 7, BOOT, loader), (b'RBSTG2  BIN', 11, STAGE, stage)), 4):
+            (b'RBBOOT  SYS', 7, BOOT, loader), (b'RBSTG2  BIN', 11, STAGE, stage)]
+    if baseline:
+        for index, suffix in enumerate((b'A', b'B')):
+            start = SAVED + 168 + index * 4
+            files.append((b'RBTXN   ' + suffix + b'  ', 48 + index, start, baseline))
+            steps.extend((start + n, baseline[n * SECTOR:(n + 1) * SECTOR]) for n in (1, 2, 0))
+    for n, (name, first, lba, data) in enumerate(files, 4):
         directory[32 * n:32 * (n + 1)] = directory_entry(name, first, len(data))
         count = (len(data) + 2047) // 2048
         struct.pack_into(f'<{count}H', fat, first * 2, *range(first + 1, first + count), 0xffff)
-        if lba != SAVED:
+        if lba in (BOOT, STAGE):
             for i in range(0, len(data), SECTOR):
                 sector = data[i:i + SECTOR].ljust(SECTOR, b'\0')
                 if any(sector):

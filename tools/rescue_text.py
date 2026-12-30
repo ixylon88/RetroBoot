@@ -102,6 +102,8 @@ INSTALLER_WIDTHS = {
         'INSTALL', 'NEED', 'MENU', 'START', 'CHANGE', 'RESUME', 'CONFIRM', 'STOP', 'IO', 'DEPLOY_IO',
     )},
     'WZ_PAIR_CURRENT': 11,
+    **{'WZ_TRIO_' + k: 72 for k in (
+        'INSTALL', 'NEED', 'MENU', 'START', 'CHANGE', 'RESUME', 'COMMIT', 'BAD', 'IO', 'DEPLOY_IO')},
     'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 72,
     **{'WZ_HD_' + k: 72 for k in (
         'NEED', 'SCAN', 'FOREIGN', 'SOURCE', 'USED', 'BIND',

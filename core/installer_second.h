@@ -19,7 +19,7 @@ static void second_record(rb_u8 *out, const rb_u8 *intent, const rb_setup_target
     rb_copy_bytes(out + 508, (const rb_u8 *)&crc, 4);
 }
 
-#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_PAIR_VIEWS)
+#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_SETUP_TRIO) || defined(RB_PAIR_VIEWS)
 /* The third receipt identifies all 508 bytes of RBNEXT02, including
    the two history fields which have no counterpart in RBNEXT01. */
 static void third_record(rb_u8 *out, const rb_u8 *journal, const rb_setup_target *t, int media)
@@ -35,7 +35,7 @@ static void third_record(rb_u8 *out, const rb_u8 *journal, const rb_setup_target
 }
 #endif
 
-#ifndef RB_SETUP_PAIR
+#ifndef RB_MULTI_ENTRIES
 /* At most the first unfinished write may have a new prefix and a zero
    suffix. The last nonzero byte pins the exact observation across reviews,
    including cuts inside zero padding. */

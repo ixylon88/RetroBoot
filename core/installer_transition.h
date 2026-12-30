@@ -33,6 +33,7 @@ static void switch_build(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
+#ifndef RB_SETUP_TRIO
 static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
                           const rb_trial_info *info, const rb_setup_volume *volume,
                           const rb_u32 *digest)
@@ -58,6 +59,7 @@ static int pair_view(const rb_u8 *live, const rb_u8 *first, const rb_u8 *second)
     return PAIR_INVALID;
 }
 #endif
+#endif /* !RB_SETUP_TRIO */
 
 #if !defined(RB_SETUP_FOLLOW) || (defined(RB_SETUP_THIRD) && !defined(RB_SETUP_RUN3))
 static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *expected,

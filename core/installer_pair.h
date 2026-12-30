@@ -63,7 +63,7 @@ static const char *check_intent(void)
     return 0;
 }
 
-static const char *pair_check(int first)
+static const char *check_approvals(int first)
 {
     const rb_setup_target *t = &plan.targets[plan.order[1]];
     rb_u32 media, crc;
