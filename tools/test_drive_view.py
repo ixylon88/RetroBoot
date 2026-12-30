@@ -81,6 +81,9 @@ def campaign(work, qemu, bios, shipped, controls):
         handoff = f'RB HDD MENU P{primary} HANDOFF' if override is None else 'RB NATIVE MBR PASS'
         if handoff not in transcript or f'RB VIEW EXIT {code}' not in transcript:
             raise ValueError(f'{name}: unexpected boot path or DOS exit status\n' + '\n'.join(screen))
+        # A completed CR/LF leaves a row below the end marker even after scrolling.
+        if 'RB VIEW TEST END' not in screen[:-1]:
+            raise ValueError(f'{name}: incomplete DOS screen at test end\n' + '\n'.join(screen))
         verdicts = [s for s in screen if s.startswith('RB DRIVE ')]
         if verdicts != ([marker] if marker else []) or any(line not in screen for line in expected):
             raise ValueError(f'{name}: unexpected DOS screen\n' + '\n'.join(screen))
