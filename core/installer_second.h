@@ -19,6 +19,7 @@ static void second_record(rb_u8 *out, const rb_u8 *intent, const rb_setup_target
     rb_copy_bytes(out + 508, (const rb_u8 *)&crc, 4);
 }
 
+#ifndef RB_SETUP_PAIR
 /* At most the first unfinished write may have a new prefix and a zero
    suffix. The last nonzero byte pins the exact observation across reviews,
    including cuts inside zero padding. */
@@ -32,4 +33,5 @@ static int second_accept(rb_second_prefix *p, rb_u16 i, const rb_u8 *live, const
     else { p->cut = cut; }
     return 1;
 }
+#endif
 #endif

@@ -37,11 +37,16 @@ def installation(work, build, slot, generation=2, dos=False, serial=None, legacy
     pending[0] = staged[0] = ready[0] = base[0]
     config, mbr, *rest = boot_fields(base, slot, dos)
     proof = seal(struct.pack('<8s9I', b'RBHDD001', mbr, config, *rest, generation).ljust(SECTOR, b'\0'))
+    return size, base, pending, staged, ready, deployment(build, ready, proof, 'setup-stage2')
+
+
+def deployment(build, ready, proof, stage_name):
+    """Expected L2 files in publication order, without the generated writer table."""
     steps = [(SAVED, ready[0]), (SAVED + 1, proof)]
     loader = bytearray((build / 'osr2-bootstrap.bin').read_bytes())
     struct.pack_into('<H', loader, 6, len(loader))
     loader = seal_sum(loader, 8)
-    stage = (build / 'setup-stage2.bin').read_bytes()
+    stage = (build / (stage_name + '.bin')).read_bytes()
     fat = bytearray(ready[(L2 + 1) * SECTOR])
     directory = bytearray(ready[ROOT_LBA * SECTOR])
     for n, (name, first, lba, data) in enumerate((
@@ -63,7 +68,7 @@ def installation(work, build, slot, generation=2, dos=False, serial=None, legacy
     if (len(dict(steps)) != len(steps) or set(CONFIG + (STATE_A, STATE_B)) & dict(steps).keys()
             or any(not L2 <= lba < L2 + 128457 for lba, _ in steps[:-1])):
         raise ValueError('Invalid or overlapping write list')
-    return size, base, pending, staged, ready, steps
+    return steps
 
 
 def campaign(exe, bios, work, shipped, freedos):

@@ -13,6 +13,7 @@ static rb_setup_plan plan;
 static rb_u16 count, slots[3], systems[3], detached, occupied;
 static unsigned int writes, number;
 #ifdef RB_SETUP_RESTART
+#define RB_PAIR_VIEWS 1
 #include "installer_follow.h"
 #include "installer_second_data.h"
 /* Use the production renderer for cut tests. The synthetic BIOS scan
@@ -344,7 +345,7 @@ static void power_cuts(void)
     rb_trial_info info;
     rb_setup_volume volume;
     rb_u32 digest[2] = {23, 42};
-    sector after, mixed, record, journal, bad;
+    sector after, mixed, reverse, record, journal, bad;
     const rb_u8 *before = tables[0];
     rb_u16 first = 446 + 16 * slots[0], second = 446 + 16 * slots[1], i;
     int status;
@@ -362,6 +363,7 @@ static void power_cuts(void)
     volume.boot_crc = info.vbr_crc;
     switch_record(record, before, after, &info, &volume, digest);
     second_cuts(record);
+    memcpy(reverse, after, 512);
     memcpy(mixed, before, 512);
     memset(journal, 0, 512);
     for (i = 0; i <= 512; ++i) {
@@ -372,7 +374,12 @@ static void power_cuts(void)
         }
         status = switch_status(mixed, record, record, before, after);
         CHECK(status == (!memcmp(mixed, after, 512) ? SWITCH_DONE : SWITCH_INTENT));
+        CHECK(pair_view(mixed, before, after) == (!memcmp(mixed, before, 512) ? PAIR_FIRST :
+              !memcmp(mixed, after, 512) ? PAIR_SECOND : PAIR_TO_SECOND));
+        CHECK(pair_view(reverse, before, after) == (!memcmp(reverse, after, 512) ? PAIR_SECOND :
+              !memcmp(reverse, before, 512) ? PAIR_FIRST : PAIR_TO_FIRST));
         if (i < 512) {
+            reverse[i] = before[i];
             journal[i] = record[i];
             mixed[i] = after[i];
         }
@@ -388,7 +395,12 @@ static void power_cuts(void)
     mixed[second+4] = after[second+4];
     CHECK(!switch_status(mixed, journal, record, before, after));
     memcpy(mixed, before, 512);
+    mixed[first] = after[first];
+    mixed[second+4] = after[second+4];
+    CHECK(pair_view(mixed, before, after) == PAIR_INVALID);
+    memcpy(mixed, before, 512);
     mixed[440] ^= 1;
+    CHECK(pair_view(mixed, before, after) == PAIR_INVALID);
     CHECK(!switch_status(mixed, journal, record, before, after));
     ++volume.sizes[0];
     switch_record(bad, before, after, &info, &volume, digest);

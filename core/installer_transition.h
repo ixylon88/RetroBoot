@@ -6,6 +6,7 @@
 #include "config.h"
 #include "mbr_compare.h"
 
+enum { PAIR_FIRST, PAIR_SECOND, PAIR_TO_FIRST, PAIR_TO_SECOND, PAIR_INVALID };
 enum { SWITCH_INVALID, SWITCH_NEW, SWITCH_PARTIAL, SWITCH_INTENT, SWITCH_DONE };
 
 /* RB NEXT v1. The original 72-byte tail is reproducible from the template
@@ -30,7 +31,7 @@ static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
-#ifndef RB_SETUP_FOLLOW
+#if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE)
 /* A completed prefix of the new sector followed by the old suffix.
    Equal bytes make the cut ambiguous, never the resulting image. */
 static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
@@ -43,6 +44,22 @@ static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
     return 1;
 }
 
+#endif
+
+#if defined(RB_HDD_STAGE) || defined(RB_PAIR_VIEWS)
+/* A mixed table may only finish in its original direction. Both complete
+   images have the same released code and differ only in active flags and types. */
+static int pair_view(const rb_u8 *live, const rb_u8 *first, const rb_u8 *second)
+{
+    if (equal(live, first, 512)) { return PAIR_FIRST; }
+    if (equal(live, second, 512)) { return PAIR_SECOND; }
+    if (switch_prefix(live, first, second)) { return PAIR_TO_FIRST; }
+    if (switch_prefix(live, second, first)) { return PAIR_TO_SECOND; }
+    return PAIR_INVALID;
+}
+#endif
+
+#ifndef RB_SETUP_FOLLOW
 static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *expected,
                          const rb_u8 *before, const rb_u8 *after)
 {

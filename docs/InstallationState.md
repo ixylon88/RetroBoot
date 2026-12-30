@@ -65,7 +65,7 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, F3, F4, F5, F6, F7 and wizard HDD loader understand
+ranges. Only the matching wizard, F2, F3, F4, F5, F6, F7 and wizard HDD loader understand
 the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F3, F4, F5, F6, F7 and the installed HDD stage check the live volume against
+bytes. F2, F3, F4, F5, F6, F7 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -405,8 +405,8 @@ several cut positions yield identical bytes, they lead to the same action.
 | Any other combination | Any | Stop without writing. |
 
 An interrupted change can leave no active primary or two active primaries.
-Only the F7 partition walk tolerates a second active flag in its scratch
-copy. The preserved sector must still pass the entire ordered comparison.
+Only F7 and the installed two-system menu tolerate a second active flag
+in the scratch copy during the partition walk. The preserved sector must still pass the entire ordered comparison.
 No repair runs on boot. All paths that can write require fresh consent and
 the full scan. An I/O error stops the operation even if a failed flush left
 the new sector visible. A fresh CD boot checks the bytes actually present.
@@ -543,13 +543,55 @@ confirmation after a successful boot attests to the result.
 
 The F7 single-writer, flush and external sector backup assumptions apply
 here too. The records occupy cluster slack outside the file length.
-A second approval does not yet publish a joint HDD configuration or
-authorize a switch to position three.
+The second approval permits a separate F2 deployment. Position three
+remains planned.
+
+## Deploying two approved HDD entries
+
+[CD F2](Installer.md#two-system-hdd-menu) uses `RBPAIR.BIN` and
+`RBPAIRL2.BIN`. The two entries follow the original installation order.
+A repeated profile name still has two distinct positions and primaries.
+Deployment requires the first approval, the F7 intent, both F4 receipts
+and all three F3 records. It reconstructs the isolated MBR tails from
+the original layout, checks the saved boot code and verifies both live
+boot volumes. No state transition changes either approval.
+
+F2 follows the [L2 write order](#l2-files-and-write-order) below. The
+six F7, F4 and F3 sectors remain allocated to the history checks. The
+saved sector is the whole pre-deployment MBR with position two active.
+The comparison record uses `RBHDD002` and the same nine fields as
+`RBHDD001` for the first entry. Byte offset 44 holds one additional
+little-endian 32-bit value, the CRC32 over bytes 0 through 507 of the
+F3 approval. Zero padding and the final record CRC retain their layout.
+The initial deployment changes only bytes 0 through 439 of the MBR.
+An incomplete deployment needs the matching CD and fresh consent.
+
+The installed menu rechecks both approvals, their intervening records,
+the saved sector and the stable boot files before selection and again
+before handoff. After deployment, F7's original raw observations remain
+historical. Normal changes to access dates need not match that snapshot.
+The active position starts selected. Enter on that position and Esc
+issue no disk write. Switching requires a separate confirmation.
+
+The installed writer has one destination, LBA 0. The two expected
+512-byte sectors differ only in the active and type bytes of the two
+primaries. After a confirmed write the stage requires a flush, matching
+ATA and BIOS readback, and renewed checks before passing the selected VBR
+and partition entry to the guest. The stage writes neither L2 nor any
+OS volume.
+
+A cold boot with a complete view selects its active entry. An exact
+destination prefix followed by the remaining source bytes identifies
+an interrupted switch. Only the original direction can be completed,
+with fresh confirmation. Esc halts. Other mixed views and I/O errors
+block handoff. This assumes a single writer, ordered flushes and an
+intact boot path. A damaged bootstrap or arbitrary sector loss still
+requires external recovery.
 
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
-program. The CD still checks Rescue before presenting the seven choices.
+program. The CD still checks Rescue before presenting the eight choices.
 The HDD stage is linked with read-only disk services. Neither program
 performs a Setup restart or changes a configuration or state record.
 

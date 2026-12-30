@@ -198,15 +198,26 @@ mscdex:
 .chain:
     jmp far [cs:old2f]
 print:
+    ; The host can stop QEMU as soon as the debug line arrives. Finish the
+    ; DOS newline and any VGA scroll before publishing the line to port E9.
+    push si
+    cld
+.display:
+    lodsb
+    test al, al
+    jz .report
+    mov dl, al
+    mov ah, 02h
+    int 21h
+    jmp short .display
+.report:
+    pop si
     cld
 .next:
     lodsb
     test al, al
     jz .done
     out 0e9h, al
-    mov dl, al
-    mov ah, 02h
-    int 21h
     jmp short .next
 .done:
     ret

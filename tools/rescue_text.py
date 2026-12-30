@@ -65,7 +65,7 @@ KEYS += (
 )
 # Maximum lengths for fields on the 80-column installer pages.
 INSTALLER_WIDTHS = {
-    'WZ_BOOT_MENU': 56,  # 512-byte installer CD boot sector
+    'WZ_BOOT_MENU': 49,  # 512-byte installer CD boot sector
     'WZ_RESTART_HINT': 72, 'WZ_RESTART_NEED': 72, 'WZ_RESTART_SCAN': 72,
     'WZ_RESTART_VOLUME': 72, 'WZ_RESTART_FILES': 72, 'WZ_RESTART_HOLD': 72,
     'WZ_VOLUME_NOTICE': 72, 'WZ_VOLUME_PAIR': 29, 'WZ_VOLUME_ASK': 72,
@@ -91,6 +91,10 @@ INSTALLER_WIDTHS = {
     'WZ_NEXT_KEYS': 74, 'WZ_NEXT_SCAN': 72, 'WZ_NEXT_HOLD': 72,
     'WZ_NEXT_DONE': 72, 'WZ_NEXT_LIMIT': 72,
     'WZ_TRIAL_CRC': 72, 'WZ_TRIAL_MAX': 72,
+    **{'WZ_PAIR_' + k: 72 for k in (
+        'INSTALL', 'NEED', 'MENU', 'START', 'CHANGE', 'RESUME', 'CONFIRM', 'STOP', 'IO', 'DEPLOY_IO',
+    )},
+    'WZ_PAIR_CURRENT': 11,
     'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 72,
     **{'WZ_HD_' + k: 72 for k in (
         'NEED', 'SCAN', 'FOREIGN', 'SOURCE', 'USED', 'BIND',

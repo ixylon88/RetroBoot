@@ -158,9 +158,17 @@ across languages, changes to either volume, torn records and write or
 flush errors. With `--freedos` it also boots a real FreeDOS kernel on P2.
 These tests do not qualify a second installation from Microsoft media.
 
+The [two-system HDD menu](Installer.md#two-system-hdd-menu) adds two
+switch directions to each of the 710 multi-entry plans. The host model
+checks 710 × 2 × 513 = 728,460 interruption positions. The
+[QEMU campaign](../tools/test_installer_pair.py) checks CD deployment,
+cold HDD boots in both directions, repeated Windows 95 B entries,
+interrupted switches, failed writes and flushes, and disks with changed
+files or missing history. Whole-disk comparisons check the expected
+bytes after each step. The optional FreeDOS case starts P2 from the HDD.
+
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-A shared HDD menu, the third target and consecutive original-media
-installations remain open.
+The third target and consecutive original-media installations remain open.
 The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

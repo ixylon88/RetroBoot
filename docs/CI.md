@@ -25,11 +25,14 @@ eigenen Kopie vor. Der Job `installer-profiles` prüft mit Beispieldaten
 eigene Profile, doppelte Installationen, geänderte Anzeigenamen und die
 Zuordnung gespeicherter IDs nach dem Umsortieren. Er veröffentlicht keine
 privaten Testmedien. Hosttests prüfen die übrigen Belegungen rechnerisch.
-Die drei Läufe von `installer-switch` prüfen getrennt den Wechsel
-zum zweiten Ziel (F7), die Vorbereitung mit Medienübergabe (F4) sowie
-Setup-Neustart, Prüfstart und Freigabe (F3). Eine separate FreeDOS-CD
+Die vier Läufe von `installer-switch` prüfen getrennt den Wechsel
+zum zweiten Ziel (F7), die Vorbereitung mit Medienübergabe (F4),
+Setup-Neustart, Prüfstart und Freigabe (F3) sowie das gemeinsame
+Festplattenmenü (F2). Eine separate FreeDOS-CD
 prüft nach F4 die Zuordnung von `C:` auf FAT16 und FAT32. Der F3-Lauf
-prüft zusätzlich den Start eines FreeDOS-Kernels auf P2. Der Job `primary-isolation` führt weiterhin die
+prüft zusätzlich den Start eines FreeDOS-Kernels auf P2. Der F2-Lauf
+prüft beide Startrichtungen ohne CD, den Schreibumfang, unterbrochene
+Wechsel und einen FreeDOS-Start. Der Job `primary-isolation` führt weiterhin die
 historische P3-Probe aus.
 Die Bezeichnung von Testmedien wie `retroboot-win98-p3` beschreibt dieses
 Szenario. Die [Kompatibilitätsmatrix](InstallerCompatibility.md) führt
