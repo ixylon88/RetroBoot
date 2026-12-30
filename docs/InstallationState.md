@@ -649,6 +649,43 @@ block handoff. This assumes a single writer, ordered flushes and an
 intact boot path. A damaged bootstrap or arbitrary sector loss still
 requires external recovery.
 
+## Cold observation of three HDD entries
+
+This is a read-only model for the planned three-entry menu. It does not
+change F2 or install a new loader. The caller supplies three distinct
+complete MBR images reconstructed from the approved installation order,
+released bootstrap and validated layout. Position 3 starts active after
+deployment. Its physical slot depends on the plan.
+
+A partial MBR alone cannot identify the intended destination. For example,
+after P1 has become hidden, but before the next primary is made active,
+the same sector can occur during P1 → P2 and P1 → P3. Of the 3,078 byte
+boundaries across six directed switches, 152 produce incomplete sectors.
+These form 14 distinct images. At 60 boundaries more than one destination
+would be possible.
+
+The model uses the existing two-slot RBTXN reader. Both slots must be
+readable and valid for the same medium, disk layout and geometry. Two
+identical empty records must match the initial view. A new prepare retains
+the previous end in the opposite slot. A commit must retain its matching
+prepare. Both snapshots in both slots must match approved images exactly.
+The first switch must start at position 3 whenever its record is present.
+
+| Evidence | Observation |
+| --- | --- |
+| Empty pair with initial MBR, or committed pair with exact new MBR | Stable current view |
+| Prepare with exact old MBR | Switch pending |
+| Prepare with exact new prefix and old suffix, differing from both complete views | Interrupted switch with known direction |
+| Prepare with exact new MBR | Completion still pending |
+| Any other combination | Blocked, with no selected position |
+
+These observations grant no permission to boot or write. The installed
+stage still needs independent validation of all three approvals and boot
+files, reserved journal storage, renewed confirmation for recovery and
+verified writes before handoff. The host tests use synthetic tables and
+records on both FAT16/FAT32/FAT32 and FAT32/FAT16/FAT32 layouts. They
+cover both slot assignments, non-prefix tears and damaged records.
+
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
