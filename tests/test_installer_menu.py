@@ -37,6 +37,17 @@ def images(layout):
     return header + b''.join(tables), identity, views
 
 
+def torn_records(old, new):
+    """Enumerate distinct partial sectors in snapshot, snapshot, header order."""
+    current = bytearray(old)
+    for start in (512, 1024, 0):
+        for i in range(start, start + 512):
+            if current[i] != new[i]:
+                current[i] = new[i]
+                if current != new:
+                    yield bytes(current)
+
+
 def examples(views, identity):
     def record(old, new, n, phase):
         return encode(before=old, after=new, sequence=n, phase=phase, **identity)
@@ -81,6 +92,16 @@ def examples(views, identity):
             a, b = (done, pending) if slot else (pending, done)
             yield case(a, b, after, STABLE, src, dst, 1 - slot, seq)
             yield case(a, b, before)
+        # Before the MBR write, prepare replaces the previous prepare.
+        # After the MBR write, commit replaces the previous end. Neither
+        # operation may let a surviving record authorize a partial pair.
+        previous = empty if seq == 2 else record(last, before, seq - 1, PREPARED)
+        for partial in torn_records(previous, pending):
+            yield case(old, partial, before)
+            yield case(partial, old, before)
+        for partial in torn_records(old, done):
+            yield case(pending, partial, after)
+            yield case(partial, pending, after)
         yield case(old, pending, views[3 - src - dst])
         yield case(pending, pending, before)
         yield case(done, done, after)

@@ -685,6 +685,10 @@ files, reserved journal storage, renewed confirmation for recovery and
 verified writes before handoff. The host tests use synthetic tables and
 records on both FAT16/FAT32/FAT32 and FAT32/FAT16/FAT32 layouts. They
 cover both slot assignments, non-prefix tears and damaged records.
+For each journal update they also check every distinct partial image
+produced when the old MBR snapshot, the new snapshot and finally the
+header reach the inactive slot in that order. A surviving complete
+record alone cannot establish a stable view or a recovery direction.
 
 ## Deploying the first approved HDD entry
 
