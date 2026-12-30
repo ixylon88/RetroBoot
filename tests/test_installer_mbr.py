@@ -49,10 +49,12 @@ int main(int argc, char **argv)
         if (count != sizeof(sector)) { return 1; }
         digest(sector, state);
         for (i = 0; i < 8; ++i) { printf("%08x", state[i]); }
-        printf(" %d\n", stamp(sector));
+        printf(" %d %d\n", stamp(sector), BLANK_STAMP(sector));
         for (i = 0; i <= RB_INSTALL_UNASSIGNED; ++i) {
             if (rb_windows_mbr_known(sector, i, 16) ||
-                rb_windows_mbr_known(sector, i, 32)) { return 1; }
+                rb_windows_mbr_known(sector, i, 32) ||
+                rb_windows_mbr_pending(sector, i, 16) ||
+                rb_windows_mbr_pending(sector, i, 32)) { return 1; }
         }
     }
     return ferror(input) || fclose(input);
@@ -116,7 +118,19 @@ class WindowsMbr(unittest.TestCase):
         for (sector, valid), line in zip(cases, output, strict=True):
             normalized = sector[:220] + bytes(4) + sector[224:440]
             self.assertEqual(line.split(), [sha256(normalized).hexdigest().encode(),
-                                            b'1' if valid else b'0'], sector[218:224].hex())
+                                            b'1' if valid else b'0',
+                                            b'0' if any(sector[220:224]) else b'1'], sector[218:224].hex())
+
+    def test_only_a_completely_blank_stamp_allows_pending_classification(self):
+        sector = bytearray(b'X' * 512)
+        sector[220:224] = bytes(4)
+        cases = [(sector, False)]
+        for offset in range(220, 224):
+            for value in range(1, 256):
+                changed = sector.copy()
+                changed[offset] = value
+                cases.append((changed, offset == 220 and value == 0x80))
+        self.verify(cases)
 
     def test_only_drive_and_clock_are_normalized(self):
         sector = bytearray(bytes(range(256)) * 2)

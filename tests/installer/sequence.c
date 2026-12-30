@@ -291,6 +291,56 @@ static void append_cuts(rb_u16 i, const rb_u8 *data)
     CHECK(!second_accept(&p, i, live, data));
 }
 
+/* Replace a synthetic bootstrap and stamp it only after the RUN write.
+   This checks F3 and F10 receipts without embedding any Windows code. */
+static void clock_checks(rb_u16 step, rb_u32 media, rb_u32 start, const rb_setup_volume *v)
+{
+    static int checked[3];
+    sector before, guest, live, expected;
+    rb_u32 blank, stamped;
+    rb_follow_mbr binding;
+    rb_u16 i;
+    if (checked[step]) { return; }
+    checked[step] = 1;
+    memset(before, 0, sizeof(before));
+    memcpy(guest, before, sizeof(guest));
+    guest[0] = 1;
+    blank = rb_crc32(guest, 512);
+    guest[220] = 0x80;
+    guest[223] = 0x12;
+    stamped = rb_crc32(guest, 512);
+    follow_bind(&binding, guest, before);
+    CHECK(binding.initial == blank && binding.current == stamped && stamped != blank);
+    for (i = 0; i < FOLLOW_DONE; ++i) {
+        follow_record(live, step, i, media, blank, start, v);
+        follow_expected(expected, live, step, i, media, &binding, start, v);
+        CHECK(equal(expected, live, 512) == (i == FOLLOW_RUN));
+        memset(live + 508, 0, 4);
+        follow_expected(expected, live, step, i, media, &binding, start, v);
+        CHECK(equal(expected + 12, (const rb_u8 *)&stamped, 4));
+        follow_record(live, step, i, media, stamped, start, v);
+        follow_expected(expected, live, step, i, media, &binding, start, v);
+        CHECK(equal(expected, live, 512));
+        guest[221] ^= 1;
+        follow_bind(&binding, guest, before);
+        follow_expected(expected, live, step, i, media, &binding, start, v);
+        CHECK(!equal(expected, live, 512));
+        guest[221] ^= 1;
+        follow_bind(&binding, guest, before);
+    }
+    follow_bind(&binding, guest, guest);
+    CHECK(binding.initial == stamped && binding.current == stamped);
+    follow_record(live, step, FOLLOW_RUN, media, blank, start, v);
+    for (i = 0; i < 512; ++i) {
+        if (i >= 220 && i < 224) { continue; }
+        guest[i] ^= 1;
+        follow_bind(&binding, guest, before);
+        follow_expected(expected, live, step, FOLLOW_RUN, media, &binding, start, v);
+        CHECK(!equal(expected, live, 512));
+        guest[i] ^= 1;
+    }
+}
+
 static void target_cuts(rb_u16 step, const rb_u8 *intent)
 {
     rb_u16 slot = slots[step], end = formats[slot].count + 1, i;
@@ -327,6 +377,7 @@ static void target_cuts(rb_u16 step, const rb_u8 *intent)
         v.boot_crc = 12345;
         v.trial[0] = 67890;
         v.sizes[0] = 243;
+        clock_checks(step, media_crc, t->start, &v);
         for (i = 0; i < FOLLOW_DONE; ++i) {
             rb_u32 crc = follow_record(data, step, i, media_crc, 42, t->start, &v);
             CHECK(data[5] == (step == 2 ? '3' : '2'));

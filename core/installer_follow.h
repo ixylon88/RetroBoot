@@ -7,6 +7,24 @@
 
 enum { FOLLOW_RUN, FOLLOW_TRIAL, FOLLOW_APPROVAL, FOLLOW_DONE };
 
+/* Only the first ordinary restart may have recorded the exact sector
+   before Windows supplied its drive number and clock. A later trial and
+   approval always pin the complete, stamped sector. */
+typedef struct {
+    rb_u32 current, initial;
+} rb_follow_mbr;
+
+static void follow_bind(rb_follow_mbr *binding, const rb_u8 *sector, const rb_u8 *prior)
+{
+    rb_u8 initial[512];
+    binding->initial = binding->current = rb_crc32(sector, 512);
+    if (sector[220] == 0x80 && !equal(sector, prior, 440)) {
+        rb_copy_bytes(initial, sector, 512);
+        clear(initial + 220, 4);
+        binding->initial = rb_crc32(initial, 512);
+    }
+}
+
 static rb_u32 follow_record(rb_u8 *out, rb_u16 step, rb_u16 index, rb_u32 media_crc,
                             rb_u32 mbr_crc, rb_u32 start, const rb_setup_volume *volume)
 {
@@ -25,5 +43,18 @@ static rb_u32 follow_record(rb_u8 *out, rb_u16 step, rb_u16 index, rb_u32 media_
     crc = rb_crc32(out, 508);
     rb_copy_bytes(out + 508, (const rb_u8 *)&crc, 4);
     return crc;
+}
+
+/* Derive both possibilities from verified sectors. A torn record must
+   still match the current sector since the guest has not run yet. */
+static rb_u32 follow_expected(rb_u8 *out, const rb_u8 *live, rb_u16 step, rb_u16 index,
+                              rb_u32 media, const rb_follow_mbr *mbr, rb_u32 start,
+                              const rb_setup_volume *volume)
+{
+    if (index == FOLLOW_RUN && mbr->initial != mbr->current) {
+        rb_u32 crc = follow_record(out, step, index, media, mbr->initial, start, volume);
+        if (equal(out, live, 512)) { return crc; }
+    }
+    return follow_record(out, step, index, media, mbr->current, start, volume);
 }
 #endif

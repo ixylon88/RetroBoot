@@ -87,6 +87,10 @@ On a fresh CD boot the code checks the target against the earlier observation.
 Only explicit confirmation of a successful DOS prompt or Windows desktop
 can release the first profile. Other planned systems stay untouched.
 
+The [three-installation report](docs/InstallerTrio.md)
+([Deutsch](docs/InstallerTrio.de.md)) tracks MS-DOS 6.22, Windows 95 B
+OSR2.1 and Windows 98 SE on one reference disk.
+
 On a separate test copy **before F6**, **F7** records the switch on L2
 and changes the active and hidden flags of the first two selected primaries.
 After interruption the [journal](docs/InstallationState.md#switching-to-the-second-target)

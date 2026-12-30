@@ -6,7 +6,7 @@
 
 static rb_u32 media_crc;
 
-static const char *observe_progress(rb_second_prefix *p, rb_u32 mbr_crc, rb_u8 *scratch,
+static const char *observe_progress(rb_second_prefix *p, const rb_follow_mbr *mbr, rb_u8 *scratch,
                                     rb_u16 step, const rb_u8 *journal)
 {
     const rb_setup_target *t = &plan.targets[plan.order[step]];
@@ -41,7 +41,7 @@ static const char *observe_progress(rb_second_prefix *p, rb_u32 mbr_crc, rb_u8 *
     for (i = 0; i < FOLLOW_DONE; ++i) {
         error = read_both(run + i, live);
         if (error) { return error; }
-        follow_record(scratch, step, i, media_crc, mbr_crc, t->start, &observed);
+        follow_expected(scratch, live, step, i, media_crc, mbr, t->start, &observed);
         if (!second_accept(p, i, live, scratch)) { return bad; }
     }
     plan.error_lba = RB_INSTALL_NO_LBA;

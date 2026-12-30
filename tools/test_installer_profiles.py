@@ -66,14 +66,16 @@ def campaign(options, work):
 
     # Rebuild from CP437 with renamed labels, a different menu order and
     # four further copies. The stored profile keys must remain usable.
-    doc['profiles'][0]['title'] = 'DOS + WfW'
-    doc['profiles'][1].update(title='Win95 C', aliases={'P3': 'Win95 Büro', 'P2': 'Win95 Werkstatt'})
-    # Exercise the 16-bit memory guard with distinct full-width names
-    # and slot aliases on every profile outside the saved selection.
+    # Exercise the 16-bit memory guard with distinct labels for all
+    # 27 slots. DOS on P1 still falls back to the renamed title.
     def names(i):
         return dict(title=f'Long System Name {i}',
                     aliases={f'P{s}': f'Partition {s} Test {i}' for s in (1, 2, 3)})
 
+    dos, win = names(4)['aliases'], names(5)['aliases']
+    del dos['P1']
+    doc['profiles'][0].update(title='DOS + WfW', aliases=dos)
+    doc['profiles'][1].update(title='Win95 C', aliases={**win, 'P3': 'Win95 Büro', 'P2': 'Win95 Werkstatt'})
     for i, key in enumerate(builtin_ids(doc), 1):
         doc['overrides'].setdefault(key, {}).update(names(i))
     for i in range(6, 10):

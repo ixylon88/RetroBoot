@@ -491,8 +491,8 @@ The journal must match the first approval and current observations of
 the hidden first system. The saved code must satisfy the first profile's
 bootstrap policy. All 72 switched tail bytes and the EBRs must still match.
 Setup can leave the code unchanged or install a recognized Windows
-bootstrap for the second profile and FAT width. The first F3 record pins
-the full resulting MBR, including the stamp. F3 never runs or repairs it.
+bootstrap for the second profile and FAT width. F3 never runs or repairs
+the MBR. Each restart record binds all 512 bytes as observed at that step.
 
 The CD requires the exact `RBFMT201` and `RBMED201` sectors and checks the
 active volume using the same installed FAT readers as F5. It compares
@@ -502,6 +502,29 @@ written sector back through BIOS and ATA. A failed check blocks transfer.
 Only a restart or trial passes the checked second VBR and partition entry
 to the handoff routine. The Windows 98/Me CD emulation rule follows the
 second profile.
+
+### Windows stamp on the first guest boot
+
+A new Windows bootstrap can still have four zero bytes at offsets
+220–223 when Setup requests its first restart. Only F3 and F10 allow
+this intermediate state on the current target. The remaining code must
+match a measured fingerprint for the selected profile and FAT width.
+The disk ID, table and signature still have to match the planned view.
+A partial stamp or an invalid BCD clock blocks the restart.
+
+While the stamp is pending, only ordinary Setup restarts are available.
+A trial, even a partial trial record, cannot coexist with a pending stamp.
+After the guest sets drive `0x80` and a valid clock, a complete first
+restart record can still refer to the earlier sector. For a replacement
+bootstrap, replay reconstructs that sector in memory by clearing exactly
+the four stamp bytes. The entire reconstructed record must match, including
+its checksum. Otherwise only the current sector qualifies.
+
+This exception applies to `RBRUN201` and `RBRUN301` alone. Repair of
+a partial restart record uses the current MBR. The trial and approval
+always bind the full sector including the observed stamp. Later CD and
+HDD checks replay this same history from the recorded MBR views. Neither
+the saved MBR nor any receipt is rewritten to accommodate the clock.
 
 ### Ordered records
 
