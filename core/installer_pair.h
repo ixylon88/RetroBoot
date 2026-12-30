@@ -82,7 +82,7 @@ static const char *pair_check(int first)
     error = inspect_target(RB_INSTALL_READY, 1);
     if (error) { return error; }
     for (i = 0; i < FOLLOW_DONE; ++i) {
-        crc = follow_record(expected, i, media, rb_crc32(saved, 512), t->start, &observed);
+        crc = follow_record(expected, 1, i, media, rb_crc32(saved, 512), t->start, &observed);
         error = read_sector(PAIR_RUN + i);
         if (error) { return error; }
         if (!equal(expected, live, 512)) { return RB_RS_WZ_PAIR_NEED; }

@@ -266,7 +266,7 @@ static void check_next(rb_u16 step)
     CHECK(seen == length && !writes);
 }
 
-/* Every byte boundary in every F4 and F3 step. Even a complete later sector
+/* Every byte boundary in F4/F3 and F9/F10. Even a complete later sector
    cannot advance a gap. A foreign last byte is never a torn write. */
 static void append_cuts(rb_u16 i, const rb_u8 *data)
 {
@@ -291,15 +291,23 @@ static void append_cuts(rb_u16 i, const rb_u8 *data)
     CHECK(!second_accept(&p, i, live, data));
 }
 
-static void second_cuts(const rb_u8 *intent)
+static void target_cuts(rb_u16 step, const rb_u8 *intent)
 {
-    rb_u16 slot = slots[1], end = formats[slot].count + 1, i;
+    rb_u16 slot = slots[step], end = formats[slot].count + 1, i;
     const rb_setup_target *t = &plan.targets[slot];
     sector data;
     CHECK(write_lbas[0] == file_lbas[STATE_B] + 2 && write_lbas[MEDIA_INDEX] == file_lbas[STATE_B] + 3);
     CHECK(write_lbas[formats[slot].index + end - 2] == t->start);
     for (i = 0; i <= end; ++i) {
-        if (!i || i == end) {
+        if (step == 2 && (!i || i == end)) {
+            rb_u32 crc = rb_crc32(intent, 508), length = t->end - t->start + 1;
+            third_record(data, intent, t, i == end);
+            CHECK(!memcmp(data, i ? "RBMED301" : "RBFMT301", 8));
+            CHECK(!memcmp(data + 8, &crc, 4) && !memcmp(data + 12, &t->start, 4));
+            CHECK(!memcmp(data + 16, &length, 4));
+            crc = rb_crc32(data, 508);
+            CHECK(!memcmp(data + 508, &crc, 4));
+        } else if (!i || i == end) {
             second_record(data, intent, t, i == end);
             CHECK(!memcmp(data, i ? "RBMED201" : "RBFMT201", 8));
             CHECK(!memcmp(data + 8, intent + 8, 492));
@@ -320,7 +328,8 @@ static void second_cuts(const rb_u8 *intent)
         v.trial[0] = 67890;
         v.sizes[0] = 243;
         for (i = 0; i < FOLLOW_DONE; ++i) {
-            rb_u32 crc = follow_record(data, i, media_crc, 42, t->start, &v);
+            rb_u32 crc = follow_record(data, step, i, media_crc, 42, t->start, &v);
+            CHECK(data[5] == (step == 2 ? '3' : '2'));
             CHECK(crc == rb_crc32(data, 508));
             CHECK(!memcmp(data + 508, &crc, 4));
             CHECK(!memcmp(data + 20, &v, i == FOLLOW_RUN ? 4 : sizeof(v)));
@@ -328,11 +337,11 @@ static void second_cuts(const rb_u8 *intent)
             /* A change of payload must affect both proof records.
                Ordinary Setup restarts may still update their files. */
             v.trial[0] ^= 1;
-            CHECK((follow_record(data, i, media_crc, 42, t->start, &v) == crc) == (i == FOLLOW_RUN));
+            CHECK((follow_record(data, step, i, media_crc, 42, t->start, &v) == crc) == (i == FOLLOW_RUN));
             v.trial[0] ^= 1;
         }
         v.serial ^= 1;
-        follow_record(data, FOLLOW_RUN, media_crc, 42, t->start, &v);
+        follow_record(data, step, FOLLOW_RUN, media_crc, 42, t->start, &v);
         CHECK(!memcmp(data + 20, &v, sizeof(v)));
         append_cuts(FOLLOW_RUN, data);
     }
@@ -364,7 +373,6 @@ static void power_cuts(rb_u16 step)
     volume.boot_crc = info.vbr_crc;
     if (step == 1) {
         switch_record(record, before, after, &info, &volume, digest);
-        second_cuts(record);
     } else {
         switch_build(record, before, after, &info, &volume, digest, history);
         CHECK(!memcmp(record, "RBNEXT02", 8) && !memcmp(record + 500, history, 8));
@@ -375,6 +383,7 @@ static void power_cuts(rb_u16 step)
             history[i] ^= 1;
         }
     }
+    target_cuts(step, record);
     memcpy(reverse, after, 512);
     memcpy(mixed, before, 512);
     memset(journal, 0, 512);

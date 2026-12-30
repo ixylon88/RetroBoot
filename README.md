@@ -44,6 +44,8 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | **F6** | [Install single-system HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
 | **F7** | [Switch to the empty second target](docs/Installer.md#switch-to-the-second-target) or review an interrupted switch before HDD deployment |
 | **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
+| **F9** | [Prepare the third target](docs/Installer.md#prepare-and-hand-off-the-third-target) after F1 and confirm the handoff with **H** |
+| **F10** | [Restart, verify and approve the third system](docs/Installer.md#restart-and-approve-the-third-system) after the F9 handoff |
 
 The CD verifies Rescue before presenting these choices. In Rescue,
 **Enter** checks the first disk's partition tables.
@@ -99,7 +101,11 @@ powered-off disk here. Two separate tests start from this point.
 
 - **F1** switches to the empty third primary after fresh confirmation.
   In P3 → P1 → P2 this makes P2 active. A cold return to F1 can complete
-  an interrupted switch. Stop here. There is no third format or boot yet.
+  an interrupted switch. **F9** prepares FAT on that primary. **H**
+  records a separate handoff. Once external Setup has installed the
+  boot files, **F10** handles its restarts, a one-time **V** trial and
+  approval on a cold return. All three approvals can then be checked
+  from the CD. The three-entry HDD menu is still pending.
 - **F2** installs the joint menu for the two approved systems on a copy
   with the second primary still active and no F1 journal.
 
@@ -109,7 +115,7 @@ requires a further **Y** (German **J**). Only the two active flags and
 two visibility bytes in LBA 0 change. After an interrupted switch, the
 [HDD menu](docs/InstallationState.md#deploying-two-approved-hdd-entries)
 can finish a recognized partial change after fresh confirmation.
-The third entry remains planned and cannot boot.
+On the F2 copy the third entry remains planned and cannot boot.
 
 Each test kit includes `RetroBoot-Original.mbr`, a separate copy of the
 pristine guest disk's first sector. Before any F7 switch, **F6** saves the full

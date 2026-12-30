@@ -1,4 +1,4 @@
-/* Shared CD controls for both Setup positions. Each caller supplies its
+/* Shared CD controls for all Setup positions. Each caller supplies its
    own verified destination, record addresses and cold-boot proof. */
 #ifndef RB_INSTALLER_RESTART_UI_H
 #define RB_INSTALLER_RESTART_UI_H
@@ -49,6 +49,7 @@ static int approval_input(rb_u32 code, const char *keys)
     return key != 27;
 }
 
+#ifndef RB_SETUP_RUN3
 #ifdef RB_SETUP_FOLLOW
 enum { PREVIEW_STEP = 2 };
 #else
@@ -106,6 +107,8 @@ static rb_u16 show_preview(const char *done, const char *limit)
     while (rb_console_key() != 27) {}
     return 0;
 }
+
+#endif
 
 static rb_u16 transfer(rb_u16 drive, rb_u16 slot, int action)
 {

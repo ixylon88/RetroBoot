@@ -19,7 +19,10 @@ Danach bereitet **F4** das zweite Ziel vor. **H** bestätigt die Übergabe
 nach erneuter Prüfung und separater Freigabe. Nach Prüfstart und
 Freigabe des zweiten Systems mit **F3** kann **F2** das gemeinsame
 Festplattenmenü einrichten. Auf einer separaten Kopie vor **F2** schaltet
-**F1** zum leeren dritten Ziel um. Dort endet der Test ohne Festplattenstart.
+**F1** zum leeren dritten Ziel um. **F9** bereitet es vor und **H**
+bestätigt die Übergabe. Nach der externen Installation übernimmt **F10**
+die Neustarts, den Prüfstart und die dritte Freigabe. Ein gemeinsames
+Menü für alle drei Systeme steht noch aus.
 **F8** startet die unabhängige Rettungsdiagnose. Das neue Startmenü geht den Aufnahmen voraus.
 Der Assistent liest die
 Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
@@ -31,7 +34,9 @@ a separate test copy before F6 deployment. **F4** then prepares the second
 target. **H** opens a separate handoff review. After verification and
 approval of the second system with **F3**, **F2** can install the joint
 HDD menu. On a separate copy before **F2**, **F1** switches to the empty
-third target. That test ends without an HDD boot. **F8** starts
+third target. **F9** prepares it and **H** confirms the handoff. Once
+Setup has installed the boot files, **F10** handles restarts, the trial
+boot and third approval. The three-entry HDD menu is pending. **F8** starts
 the independent rescue diagnostic. The new menu precedes these screenshots.
 The wizard reads the partition tables and checks the sectors reserved for
 FAT metadata.*

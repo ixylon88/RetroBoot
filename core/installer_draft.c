@@ -47,6 +47,11 @@ static void seal(rb_u8 *record)
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
+/* F9 and F10 are only reachable after both approvals. Never rebuild a
+   successor for an editable draft in these fixed-purpose programs. */
+#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3)
+#define RB_APPROVED_ONLY
+#endif
 #include "installer_identity.h"
 
 /* A committed plan always refers to the original draft, including after
@@ -130,7 +135,10 @@ static const char *select_draft(draft *d)
     const rb_partition_scan *scan = rb_draft_scan();
     rb_u8 expected[512];
     const rb_u8 *current, *prior;
-    rb_u16 other, items[RB_SETUP_SLOTS];
+    rb_u16 other;
+#ifndef RB_APPROVED_ONLY
+    rb_u16 items[RB_SETUP_SLOTS];
+#endif
     int a, b;
     rb_u32 layout;
     if (scan->status || scan->count != 7 || scan->entries[5].start != DRAFT_START
@@ -161,6 +169,9 @@ static const char *select_draft(draft *d)
         approved_config(expected, d);
         return equal(expected, prior, 512) ? 0 : RB_RS_WZ_DRAFT_BAD;
     }
+#ifdef RB_APPROVED_ONLY
+    return RB_RS_WZ_THIRD_NEED;
+#else
     if (d->degraded) { return 0; } /* Only load for display. No save or plan. */
     if (!canonical(prior, other, items) || d->generation - generation(prior) > 1) {
         return RB_RS_WZ_DRAFT_BAD;
@@ -172,6 +183,7 @@ static const char *select_draft(draft *d)
         return RB_RS_WZ_DRAFT_BAD;
     }
     return 0;
+#endif
 }
 
 /* Reconstruct the unmodified four-file volume from the CD template.
@@ -285,9 +297,13 @@ static const char *restore_order(rb_setup_plan *plan)
     for (i = 0; i < live.count; ++i) {
         item = live.choice[i];
 #ifdef RB_SETUP_SECOND
-        /* F4 checks ordered metadata and F3 checks installed files separately. Keep every
-           profile and layout check in rb_setup_assign for the second slot. */
+        /* Only the formatter and restart programs for a position can
+           validate its nonempty FAT. F1 still requires a blank third target. */
+#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3)
+        if ((i == 1 || i == 2) && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
+#else
         if (i == 1 && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
+#endif
             plan->targets[choices[item].slot].occupied = RB_INSTALL_NO_LBA;
         }
 #endif
@@ -518,7 +534,7 @@ void rb_trial_get(rb_trial_info *info)
 
 #endif
 
-#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD)
+#if defined(RB_SETUP_RESTART) && !defined(RB_SETUP_HDD) && !defined(RB_SETUP_RUN3)
 /* A/B proves the first approval and the order. The caller checks any
    additional installed volume and its separate receipts on both sides
    of this scan. A clean span alone cannot authorize a transition. */
@@ -555,10 +571,9 @@ const char *rb_trial_check_next(rb_setup_plan *plan, rb_u16 step, rb_setup_progr
     error = next_plan(plan, step);
     if (error) { return error; }
     t = &plan->targets[plan->order[step]];
-#if defined(RB_SETUP_SECOND) && !defined(RB_SETUP_FOLLOW)
-    /* Only F4 checks a recoverable metadata prefix separately. Both
-       read-only previews and the switch must cover the entire span. */
-    if (step != 1) { return RB_RS_WZ_PLAN_BAD; }
+#if (defined(RB_SETUP_SECOND) && !defined(RB_SETUP_FOLLOW)) || defined(RB_SETUP_FAT3)
+    /* Only F4 and F9 check a recoverable metadata prefix separately. */
+    if (step != RB_FORMAT_STEP) { return RB_RS_WZ_PLAN_BAD; }
     start = rb_fat_metadata_last(&t->fat);
     if (start < t->start || start >= t->end) { return RB_RS_IP_LAYOUT; }
     ++start;

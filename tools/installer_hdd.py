@@ -4,17 +4,19 @@ from zlib import crc32
 
 try:
     from .build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from .installer_draft import fixture, follow_lbas
+    from .installer_draft import fixture, follow_lbas, third_lbas
     from .installer_layout import DEFAULT_LAYOUT
 except ImportError:
     from build_hdd import SECTOR, directory_entry, seal_stage2, seal_sum
-    from installer_draft import fixture, follow_lbas
+    from installer_draft import fixture, follow_lbas, third_lbas
     from installer_layout import DEFAULT_LAYOUT
 
 # Fixed starts on the same emulated FAT12 floppy. The CD builder checks both extents.
 SOURCE = 768
 PAIR_SOURCE = 896
 THIRD_SOURCE = 1024
+FAT3_SOURCE = 1152
+RUN3_SOURCE = 1280
 MODEL = 'VBOX HARDDISK'
 
 
@@ -90,10 +92,9 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # F3 can only append the three second-system restart records in
     # RBSTATE.A cluster slack. No FAT, MBR or state file destination.
     follow = follow_lbas(files)
-    # F1 has exactly one private sector, in the slack of RBCFG.B.
-    third = files[1] + 1
-    if not files[1] < third < files[2] or third in reserved + follow:
-        raise ValueError('Third switch journal overlaps installer history')
+    # Each program admits only its own records and the proofs it verifies.
+    position3 = third_lbas(files)
+    third = position3[0]
 
     def deployment(pair):
         name = 'setup-pair' if pair else 'setup'
@@ -159,15 +160,19 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         return [bundle, dest / (name + '-stage2.bin'), dest / (program + '.bin')]
 
     for program, allowed in (('switch', [journal]), ('target', reserved), ('follow', reserved + follow),
-                             ('third', reserved + follow + [third])):
+                             ('third', reserved + follow + [third]),
+                             ('fat3', reserved + follow + position3[:3]),
+                             ('run3', reserved + follow + position3)):
         ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused(allowed))
         header = (native_header +
                   f'#define SWITCH_LBA {journal}UL\n'
                   'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
-        if program in ('follow', 'third'):
+        if program in ('follow', 'third', 'fat3', 'run3'):
             header += f'#define FOLLOW_LBA {follow[0]}UL\n'
-        if program == 'third':
+        if program in ('third', 'fat3', 'run3'):
             header += f'#define THIRD_LBA {third}UL\n'
+        if program == 'run3':
+            header += f'#define RUN3_LBA {position3[3]}UL\n'
         (dest / f'setup_{program}.h').write_text(header, encoding='ascii')
     (dest / 'setup_switch_lbas.inc').write_text(f'dd {journal},0\n', encoding='ascii')
     assemble('switch-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SWITCH=1',
@@ -214,9 +219,28 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     symbols = (dest / 'setup-third.map').read_text()
     if '_rb_trial_check_next' not in symbols or '_rb_fat_empty_sector' in symbols:
         raise ValueError('Invalid F1 approval checks or FAT writer')
+    for tag, source in [('fat3', 'second'), ('run3', 'follow')]:
+        spec = f'RB_SETUP_{tag.upper()}=1'
+        assemble(tag + '-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-D' + spec,
+                 '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+        options = [*flags, '-dRB_SETUP_THIRD=1', '-d' + spec]
+        compile_c(tag + '-ui', f'core/installer_{source}.c', *options)
+        compile_c(tag + '-draft', 'core/installer_draft.c', *options)
+        run = tag == 'run3'
+        common = checks('setup-hdd-layout', 'setup-hdd-check' if run else 'restart-preview',
+                        tag + '-draft', 'target', fat='follow-bounds' if run else 'fat-image')
+        handoff = ['end-cd', 'vbr-handoff'] if run else []
+        link('setup-' + tag, ['setup-restart', 'runtime', tag + '-ui', 'setup-mbr', *common,
+                             'installer-ide', 'floppy', tag + '-writer', *handoff], seal_payload)
+        symbols = (dest / f'setup-{tag}.map').read_text()
+        if (('_rb_handoff' in symbols) != run or ('_rb_fat_empty_sector' in symbols) == run
+                or ('_rb_trial_check_next' in symbols) == run
+                or any(s in symbols for s in ('_rb_trial_stage', '_rb_trial_advance'))):
+            raise ValueError(f'Invalid {tag} transfer or writer set')
     for program in ('setup-switch', 'setup-target', 'setup-third'):
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
     return [*deployment(False), dest / 'setup-switch.bin', dest / 'setup-target.bin',
-            dest / 'setup-follow.bin', *deployment(True), dest / 'setup-third.bin']
+            dest / 'setup-follow.bin', *deployment(True), dest / 'setup-third.bin',
+            dest / 'setup-fat3.bin', dest / 'setup-run3.bin']

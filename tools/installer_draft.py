@@ -86,6 +86,13 @@ def follow_lbas(files):
     return list(range(files[2] + 1, files[3]))
 
 
+def third_lbas(files):
+    """Three receipts in RBCFG.B slack and three more in RBCFG.A slack."""
+    if files[2] - files[1] != 4 or files[1] - files[0] != 4:
+        raise ValueError('Unexpected configuration cluster size')
+    return [files[i] + offset for i in (1, 0) for offset in range(1, 4)]
+
+
 def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     _, extents, binding, files = fixture(disk)
     start = binding['admin_start']
@@ -188,4 +195,10 @@ def write_reference(destination, profiles, disk=DEFAULT_LAYOUT):
     if set(second) & protected:
         raise ValueError('Second target overlaps a protected sector')
     emit('installer_second_data.h', 'setup_target_lbas.inc', second, 3, f'#define MEDIA_INDEX {len(second) - 1}')
+    third = third_lbas(files)
+    if set(third) & (protected | set(second) | set(follow)):
+        raise ValueError('Third target overlaps an earlier step')
+    fat3 = [third[1], *lbas[4:], third[2]]
+    emit('installer_fat3_data.h', 'setup_fat3_lbas.inc', fat3, 3, f'#define MEDIA_INDEX {len(fat3) - 1}')
+    (destination / 'setup_run3_lbas.inc').write_text('dd ' + ', '.join(map(str, third[3:])) + '\n', encoding='ascii')
     emit('installer_prepare_data.h', 'installer_draft_lbas.inc', lbas + view, 0, f'#define VIEW_INDEX {len(lbas)}')

@@ -15,18 +15,24 @@ from setup_toolchain import sha256
 from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, boot, check_changes, package, reverse
-from test_installer_restart import PASS, REFS, change, check_cd_release, target, with_freedos
+from test_installer_restart import PASS, REFS, RELEASE_CD, change, check_cd_release, target, with_freedos
 from test_installer_second import HOLD, MEDIA, fixture
 from test_installer_switch import JOURNAL
-from test_installer_verify import boot_fields, enter, next_range
+from test_installer_verify import CONFIG, boot_fields, enter, next_range
 
 LBAS = (STATE_A + 1, STATE_A + 2, STATE_A + 3)
 
 
-def history(work, slot, profile, serial=None, dos=False, *, pair_only=False):
+def history(work, slot, profile, serial=None, dos=False, *, pair_only=False, order=None):
     """Overlay only a test volume on the confirmed F4 disk. Derive F3 sectors independently."""
-    size, switched, steps, _ = fixture(work, slot, profile, pair_only=pair_only)
+    size, switched, steps, _ = fixture(work, slot, profile, pair_only=pair_only, order=order)
     base = {**switched, HOLD * SECTOR: steps[0][1], MEDIA * SECTOR: steps[-1][1]}
+    overlay(work, base, slot, profile, serial, dos)
+    return size, base
+
+
+def overlay(work, base, slot, profile, serial, dos):
+    """Only add files and boot code to the new primary."""
     _, volume, _ = target(work, slot, [(slot, profile)])
     if dos:
         volume = with_freedos(work, volume)
@@ -36,17 +42,17 @@ def history(work, slot, profile, serial=None, dos=False, *, pair_only=False):
         vbr = bytearray(base[start * SECTOR])
         struct.pack_into('<I', vbr, 39, serial)
         base[start * SECTOR] = bytes(vbr)
-    return size, base
 
 
-def progress(base, slot, serial, dos):
+def progress(base, slot, serial, dos, *, final=False):
     start = START[slot]
     _, mbr, *proof = boot_fields(base, slot, dos)
-    media = crc32(base[MEDIA * SECTOR][:508])
+    media = crc32(base[(CONFIG[1] + 3 if final else MEDIA) * SECTOR][:508])
     header = struct.pack('<4I', media, mbr, start, serial or DISK_ID ^ start)
     files = struct.pack('<6I', *proof)
+    tags = (b'RBRUN301', b'RBTRY301', b'RBAPP301') if final else (b'RBRUN201', b'RBTRY201', b'RBAPP201')
     return [seal((tag + header + (files if i or serial else b'')).ljust(SECTOR, b'\0'))
-            for i, tag in enumerate((b'RBRUN201', b'RBTRY201', b'RBAPP201'))]
+            for i, tag in enumerate(tags)]
 
 
 def third_target(exe, bios, work, shipped, programs):
@@ -108,24 +114,36 @@ def third_target(exe, bios, work, shipped, programs):
             check_changes(rows, ui, changes)
 
 
-def campaign(exe, bios, work, shipped, scope):
-    programs = builds('setup-follow', embedded=True)
+def campaign(exe, bios, work, shipped, scope, *, final=None, raw=None):
+    programs = builds('setup-run3' if final else 'setup-follow', embedded=True)
     if scope == 'third':
         return third_target(exe, bios, work, shipped, programs)
-    raw, oracle = work / 'follow.raw', work / 'expected.raw'
-    slot, profile = {'fat16': (1, 1), 'adopt': (1, 1), 'win98': (2, 3),
-                     'freedos': (2, 2)}.get(scope, (3, 2))
+    installed_disk = raw is not None
+    raw, oracle = raw or work / 'follow.raw', work / 'expected.raw'
     serial = 0x93456781 if scope == 'adopt' else None
-    size, base = history(work, slot, profile, serial, scope == 'freedos')
-    records = progress(base, slot, serial, scope == 'freedos')
+    if final:
+        size, base, order = final
+        slot, profile = order[-1]
+        lbas = tuple(CONFIG[0] + i for i in (1, 2, 3))
+        journal, hold, media = (CONFIG[1] + i for i in (1, 2, 3))
+        key_name, select, event, label = 'F10', dict(run3=True), 'RUN3 ', 'WZ_RUN3_'
+    else:
+        slot, profile = {'fat16': (1, 1), 'adopt': (1, 1), 'win98': (2, 3),
+                         'freedos': (2, 2)}.get(scope, (3, 2))
+        size, base = history(work, slot, profile, serial, scope == 'freedos')
+        order = [(2, 2) if slot == 3 else (3, 3), (slot, profile)]
+        lbas = LBAS
+        journal, hold, media = JOURNAL, HOLD, MEDIA
+        key_name, select, event, label = 'F3', dict(follow=True), 'FOLLOW ', 'WZ_FOLLOW_'
+    records = progress(base, slot, serial, scope == 'freedos', final=bool(final))
     code = f'{crc32(records[1][:508]):08X}'
-    first = 2 if slot == 3 else 3
+    first = order[0][0]
     guest = 'RB P2 DOS PASS' if scope == 'freedos' else PASS
 
     def image(n=0, cut=0, path=raw):
-        data = {**base, **{lba * SECTOR: value for lba, value in zip(LBAS, records[:n])}}
+        data = {**base, **{lba * SECTOR: value for lba, value in zip(lbas, records[:n])}}
         if cut:
-            data[LBAS[n] * SECTOR] = records[n][:cut]
+            data[lbas[n] * SECTOR] = records[n][:cut]
         write_fixture(path, size, data)
 
     def compare(n, cut=0):
@@ -135,30 +153,30 @@ def campaign(exe, bios, work, shipped, scope):
     @contextmanager
     def case(name, lang='en', **options):
         with boot(exe, bios, work, shipped / LANGUAGES[lang] / CD, raw, programs[lang][1],
-                  f'{lang} F3 {scope} {name}', None, follow=True, **options) as page:
+                  f'{lang} {key_name} {scope} {name}', None, **select, **options) as page:
             yield page, load_catalog(lang)
 
     def review(rows, n):
-        if (rows[10].split() != ['1', f'P{first}', *SYSTEMS[first - 1].split()]
-                or rows[12].split() != ['2', f'P{slot}', *SYSTEMS[profile - 1].split(),
-                                        f'FAT{REFS[slot].bits}', 'VBR', f'0x{START[slot]:08X}']):
-            raise ValueError('Incorrect second target or installation order')
-        if rows[16].split() != ([] if n is None else ['L2', 'LBA', f'0x{LBAS[n]:08X}']):
-            raise ValueError('Incorrect F3 write review')
+        for i, (part, os) in enumerate(order):
+            suffix = [] if i < len(order) - 1 else [f'FAT{REFS[part].bits}', 'VBR', f'0x{START[part]:08X}']
+            if rows[10 + 2 * i].split() != [str(i + 1), f'P{part}', *SYSTEMS[os - 1].split(), *suffix]:
+                raise ValueError(f'Incorrect {key_name} target or installation order for {order}')
+        if rows[16].split() != ([] if n is None else ['L2', 'LBA', f'0x{lbas[n]:08X}']):
+            raise ValueError('Incorrect L2 write review')
 
     def confirm(page, ui, n, partial=False):
         if n == 2:
-            rows = page(None, 'TRIAL RETURN', ui['WZ_TRIAL_PENDING'], ui['WZ_FOLLOW_LIMIT'],
+            rows = page(None, 'TRIAL RETURN', ui['WZ_TRIAL_PENDING'], ui[label + 'LIMIT'],
                         ui['WZ_TRIAL_INPUT'], timeout=120)
             review(rows, n)
             if any(code in row for row in rows):
                 raise ValueError('Return code disclosed')
             enter(page, code)
             page(None, 'TRIAL MATCH', ui['WZ_TRIAL_REVIEW'])
-            page('ret', 'APPROVE CONFIRM', ui['WZ_FOLLOW_KEYS'], ui['WZ_TRIAL_ASK'])
+            page('ret', 'APPROVE CONFIRM', ui[label + 'KEYS'], ui['WZ_TRIAL_ASK'])
             return ui['WZ_TRIAL_KEY'].lower()
         if n == 1 and partial:
-            page(None, 'FOLLOW RESUME', ui['WZ_FOLLOW_RESUME'], timeout=120)
+            page(None, event + 'RESUME', ui['WZ_FOLLOW_RESUME'], timeout=120)
             page('ret', None)
         else:
             key = None
@@ -167,58 +185,61 @@ def campaign(exe, bios, work, shipped, scope):
                             f'0x{serial:08X}', f'0x{DISK_ID ^ START[slot]:08X}', timeout=120)
                 review(rows, n)
                 key = ui['WZ_TRIAL_KEY'].lower()
-            rows = page(key, 'RESTART CONFIRM', ui['WZ_FOLLOW_FIRST' if n == 0 else 'WZ_FOLLOW_NEXT'],
+            rows = page(key, 'RESTART CONFIRM', ui[label + 'FIRST' if n == 0 else label + 'NEXT'],
                         ui['WZ_RESTART_CONFIRM'], ui['WZ_RESTART_DIRECT'], timeout=120)
             review(rows, 0 if n == 0 else None)
             if (ui['WZ_TRIAL_OFFER'] in rows[19]) != (n != 0):
                 raise ValueError('Wrong trial availability')
         if n == 1:
-            rows = page('v', 'TRIAL CONFIRM', ui['WZ_TRIAL_NOTE'], ui['WZ_FOLLOW_RETURN'], '0x' + code)
+            rows = page('v', 'TRIAL CONFIRM', ui['WZ_TRIAL_NOTE'], ui[label + 'RETURN'], '0x' + code)
             review(rows, n)
         enter(page, f'{DISK_ID:08X}')
         page(None, 'TRIAL READY' if n == 1 else 'RESTART READY', ui['WZ_TRIAL_BOOT' if n == 1 else 'WZ_RESTART_READY'])
         return 'ret'
 
     def advance(n, lang, partial=False):
-        with case(f'advance {n}', lang, writes=(LBAS[n],), guest=guest if n < 2 else None,
+        with case(f'advance {n}', lang, writes=(lbas[n],), guest=guest if n < 2 else None,
                   trial=n == 1) as (page, ui):
             key = confirm(page, ui, n, partial)
             if n == 2:
-                page(key, 'FOLLOW APPROVED', ui['WZ_NEXT_KEYS'], ui['READ_ONLY'], timeout=120)
+                page(key, event + 'APPROVED', ui['WZ_PREP_EXIT' if final else 'WZ_NEXT_KEYS'], ui['READ_ONLY'], timeout=120)
             else:
                 page(key, ('RESTART BOOT', 'TRIAL BOOT')[n], timeout=120)
-        check_cd_release(work, n < 2 and profile == 3)
+        check_cd_release(work, n < 2 and profile in RELEASE_CD)
         compare(n + 1)
 
     if scope == 'guards':
-        for name, n, lba, offset, data, reason in (
+        extra = [('previous approval', 0, LBAS[2], 0, bytes(SECTOR), 'WZ_THIRD_NEED'),
+                 ('second file', 1, REFS[1].first_unowned + 192, 0, b'!', 'WZ_FOLLOW_BAD'),
+                 ('wrong active entry', 2, 0, 446, b'!', 'IP_LAYOUT')] if final else []
+        for name, n, lba, offset, data, reason in (*extra,
                 ('wrong bootstrap', 0, 0, 5, b'!', 'WZ_HD_FOREIGN'),
-                ('missing switch', 0, JOURNAL, 0, bytes(SECTOR), 'WZ_SWITCH_BAD'),
-                ('missing preparation', 0, HOLD, 0, bytes(SECTOR), 'WZ_FOLLOW_NEED'),
-                ('missing receipt', 0, MEDIA, 0, bytes(SECTOR), 'WZ_FOLLOW_NEED'),
+                ('missing switch', 0, journal, 0, bytes(SECTOR), 'WZ_HD_FOREIGN' if final else 'WZ_SWITCH_BAD'),
+                ('missing preparation', 0, hold, 0, bytes(SECTOR), label + 'NEED'),
+                ('missing receipt', 0, media, 0, bytes(SECTOR), label + 'NEED'),
                 ('first file', 0, REFS[first].root + 24, 0, b'!', 'WZ_SWITCH_BAD'),
                 ('FAT copy', 0, REFS[slot].order[4], 20, b'!', 'WZ_RESTART_FILES'),
                 ('missing file', 0, REFS[slot].root, 32, b'\0', 'WZ_RESTART_FILES'),
-                ('hole before trial', 0, LBAS[1], 0, records[1], 'WZ_FOLLOW_BAD'),
-                ('swapped records', 1, LBAS[1], 0, records[2], 'WZ_FOLLOW_BAD'),
-                ('foreign suffix', 2, LBAS[2], 500, b'!', 'WZ_FOLLOW_BAD'),
-                ('trial file', 2, REFS[slot].root + 24, 0, b'!', 'WZ_FOLLOW_BAD'),
-                ('approved file', 3, REFS[slot].root + 24, 0, b'!', 'WZ_FOLLOW_BAD'),
+                ('hole before trial', 0, lbas[1], 0, records[1], label + 'BAD'),
+                ('swapped records', 1, lbas[1], 0, records[2], label + 'BAD'),
+                ('foreign suffix', 2, lbas[2], 500, b'!', label + 'BAD'),
+                ('trial file', 2, REFS[slot].root + 24, 0, b'!', label + 'BAD'),
+                ('approved file', 3, REFS[slot].root + 24, 0, b'!', label + 'BAD'),
                 ('HDD deployment', 2, MEDIA + 1, 0, b'!', 'WZ_HD_USED')):
             image(n)
             change(raw, lba, offset, data)
             with case(name) as (page, ui):
-                page(None, 'BLOCKED', ui['WZ_FOLLOW_HOLD'], ui[reason], timeout=120)
+                page(None, 'BLOCKED', ui[label + 'HOLD'], ui[reason], timeout=120)
         image()
         with case('backup attached', backup=shipped / BACKUP) as (page, ui):
             page(None, 'BLOCKED', ui['WZ_MEDIA_DISKS'])
-        for n, lba, offset in ((0, 0, 5), (0, MEDIA, 15), (1, REFS[first].root + 24, 0),
-                               (1, LBAS[1], 0), (2, REFS[slot].root + 24, 0), (2, STATE_A, 31)):
+        for n, lba, offset in ((0, 0, 5), (0, media, 15), (1, REFS[first].root + 24, 0),
+                               (1, lbas[1], 0), (2, REFS[slot].root + 24, 0), (2, STATE_A, 31)):
             image(n)
             with case(f'changed after review {lba}') as (page, ui):
                 key = confirm(page, ui, n)
                 change(raw, lba, offset, b'!')
-                page(key, 'BLOCKED', ui['WZ_FOLLOW_HOLD'], timeout=120)
+                page(key, 'BLOCKED', ui[label + 'HOLD'], timeout=120)
         image(2)
         with case('wrong code') as (page, ui):
             page(None, 'TRIAL RETURN', timeout=120)
@@ -229,14 +250,14 @@ def campaign(exe, bios, work, shipped, scope):
         for n in range(3):
             for fault in ('write', 'flush'):
                 image(n)
-                with case(f'{fault} {n}', writes=(LBAS[n],), fault=fault) as (page, ui):
+                with case(f'{fault} {n}', writes=(lbas[n],), fault=fault) as (page, ui):
                     key = confirm(page, ui, n)
                     page(key, 'BLOCKED', ui['WZ_SWITCH_IO'], timeout=120)
                 done = n + int(fault == 'flush')
                 compare(done)
                 with case(f'cold after {fault} {n}') as (page, ui):
                     if done == 3:
-                        page(None, 'FOLLOW APPROVED', ui['WZ_FOLLOW_DONE'], timeout=120)
+                        page(None, event + 'APPROVED', ui[label + 'DONE'], timeout=120)
                     else:
                         confirm(page, ui, done)
                 compare(done)
@@ -248,7 +269,10 @@ def campaign(exe, bios, work, shipped, scope):
             compare(n, 35)
             advance(n, 'de', True)
     else:
-        image()
+        if installed_disk:
+            compare(0)
+        else:
+            image()
         advance(0, 'de')
         if scope == 'duplicates':
             # Setup may replace files after the first restart. A later
@@ -256,16 +280,16 @@ def campaign(exe, bios, work, shipped, scope):
             lba = REFS[slot].root + 24
             base[lba * SECTOR] = b'!' + base[lba * SECTOR][1:]
             change(raw, lba, 0, b'!')
-            records = progress(base, slot, serial, False)
+            records = progress(base, slot, serial, False, final=bool(final))
             code = f'{crc32(records[1][:508]):08X}'
         if scope in ('fat16', 'duplicates'):
             with case('repeat', guest=guest) as (page, ui):
                 page(confirm(page, ui, None), 'RESTART BOOT', timeout=120)
             compare(1)
-        if serial:
+        if serial and not installed_disk:
             change(raw, REFS[slot].first_unowned + 3 * 64, 0, b'!')
             with case('changed DOS files') as (page, ui):
-                page(None, 'BLOCKED', ui['WZ_FOLLOW_BAD'], timeout=120)
+                page(None, 'BLOCKED', ui[label + 'BAD'], timeout=120)
             image(1)
         advance(1, 'en')
         with case('cancel approval', 'de') as (page, ui):
@@ -274,7 +298,7 @@ def campaign(exe, bios, work, shipped, scope):
         compare(2)
         advance(2, 'de')
         with case('cold approval') as (page, ui):
-            page(None, 'FOLLOW APPROVED', ui['WZ_FOLLOW_DONE'], ui['READ_ONLY'], timeout=120)
+            page(None, event + 'APPROVED', ui[label + 'DONE'], ui['READ_ONLY'], timeout=120)
         compare(3)
 
 

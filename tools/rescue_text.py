@@ -65,7 +65,11 @@ KEYS += (
 )
 # Maximum lengths for fields on the 80-column installer pages.
 INSTALLER_WIDTHS = {
-    'WZ_BOOT_MENU': 49,  # 512-byte installer CD boot sector
+    **{'WZ_BOOT_' + k: 76 for k in ('MENU', 'FIRST', 'SECOND', 'THIRD', 'HDD', 'RESCUE')},
+    **{'WZ_FAT3_' + k: 72 for k in ('NEED', 'HOLD', 'TITLE', 'DONE', 'MEDIA', 'HINT')},
+    **{'WZ_RUN3_' + k: 72 for k in (
+        'NEED', 'HOLD', 'FIRST', 'NEXT', 'RETURN', 'LIMIT', 'KEYS', 'DONE', 'BAD', 'WRITE',
+    )},
     'WZ_RESTART_HINT': 72, 'WZ_RESTART_NEED': 72, 'WZ_RESTART_SCAN': 72,
     'WZ_RESTART_VOLUME': 72, 'WZ_RESTART_FILES': 72, 'WZ_RESTART_HOLD': 72,
     'WZ_VOLUME_NOTICE': 72, 'WZ_VOLUME_PAIR': 29, 'WZ_VOLUME_ASK': 72,
