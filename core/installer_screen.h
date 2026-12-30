@@ -140,14 +140,16 @@ static void sequence(void)
     }
 }
 
-#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SECOND)
+#if !defined(RB_SETUP_HDD) && (!defined(RB_SETUP_SECOND) || defined(RB_SETUP_FOLLOW))
 static void changes(rb_u16 step)
 {
-    rb_install_tables before, after;
+    rb_install_tables after;
     rb_u16 t, b, row = 13;
 #ifdef RB_SETUP_SWITCH
-    rb_setup_view(&plan, 0, before); /* Only the remaining bytes on recovery. */
+    /* Compare with the pinned live tables, including on F7 recovery. */
+    const rb_u8 (*before)[512] = plan.base.tables;
 #else
+    rb_install_tables before;
     rb_setup_view(&plan, step - 1, before);
 #endif
     rb_setup_view(&plan, step, after);
@@ -172,7 +174,7 @@ static void changes(rb_u16 step)
 }
 #endif
 
-#if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_FOLLOW)
+#ifndef RB_SETUP_HDD
 static void progress_bar(rb_u16 row, rb_u32 done, rb_u32 total)
 {
     rb_u16 percent = (rb_u16)(done * 100 / total);

@@ -22,7 +22,7 @@ static unsigned int writes, number;
 #include "fat_image.c"
 #undef rb_fat_metadata_last
 enum { CLEAN, BUSY, CANCEL, CHANGED, IO_ERROR };
-static rb_u16 scan;
+static rb_u16 scan, expected_step;
 static rb_u32 start, length, seen;
 #endif
 
@@ -59,9 +59,9 @@ const char *rb_ide_check_installer(rb_u32 lo, rb_u32 hi, int single)
 rb_u16 rb_pair_zero_span(rb_u32 first, rb_u16 n, rb_u16 drive)
 {
 #ifdef RB_SETUP_RESTART
-    /* Compare each request with the input vector's second MBR entry.
+    /* Compare each request with the input vector's next primary.
        The first request covers the tail. All others advance from the start. */
-    CHECK(detached && count > 1 && drive == 0x80);
+    CHECK(detached && count > expected_step && drive == 0x80);
     CHECK(n && n <= 32 && seen + n <= length);
     CHECK(first == start + (seen ? seen - 32 : length - 32));
     if (scan == BUSY) { CHECK(!seen && n == 32); return n; }
@@ -218,50 +218,51 @@ static void wizard(void)
 #else
 static int next_progress(rb_u16 step, rb_u32 done, rb_u32 total)
 {
-    CHECK(step == 1 && done == seen && total == length);
+    CHECK(step == expected_step && done == seen && total == length);
     if (scan == CHANGED && done == total) { disk[STATE_B][0] ^= 1; }
     return scan != CANCEL;
 }
 
-static void check_next(void)
+static void check_next(rb_u16 step)
 {
     const char *error;
     rb_setup_target *t;
     seen = 0;
-    if (count < 2) {
-        CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    expected_step = step;
+    if (!step || count <= step) {
+        CHECK(rb_trial_check_next(&plan, step, next_progress) && !seen && !writes);
         return;
     }
-    memcpy(&start, original[0] + 454 + 16 * slots[1], 4);
-    memcpy(&length, original[0] + 458 + 16 * slots[1], 4);
-    t = &plan.targets[slots[1]];
-    plan.order[1] = slots[0];
-    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
-    plan.order[1] = slots[1];
+    memcpy(&start, original[0] + 454 + 16 * slots[step], 4);
+    memcpy(&length, original[0] + 458 + 16 * slots[step], 4);
+    t = &plan.targets[slots[step]];
+    plan.order[step] = slots[0];
+    CHECK(rb_trial_check_next(&plan, step, next_progress) && !seen && !writes);
+    plan.order[step] = slots[step];
     --t->end;
-    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    CHECK(rb_trial_check_next(&plan, step, next_progress) && !seen && !writes);
     ++t->end;
     t->fat.bits ^= 1;
-    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    CHECK(rb_trial_check_next(&plan, step, next_progress) && !seen && !writes);
     t->fat.bits ^= 1;
     scan = CANCEL;
-    error = rb_trial_check_next(&plan, next_progress);
+    error = rb_trial_check_next(&plan, step, next_progress);
     CHECK(error && !strcmp(error, RB_RS_FR_CANCEL) && !seen && !writes);
     scan = BUSY;
-    error = rb_trial_check_next(&plan, next_progress);
+    error = rb_trial_check_next(&plan, step, next_progress);
     CHECK(error && !strcmp(error, RB_RS_WZ_USED) && !seen && !writes);
     CHECK(plan.error_lba == start + length - 1);
     scan = IO_ERROR;
-    error = rb_trial_check_next(&plan, next_progress);
+    error = rb_trial_check_next(&plan, step, next_progress);
     CHECK(error && !strcmp(error, RB_RS_FP_IO) && seen == 32 && !writes);
     CHECK(plan.error_lba == start);
     seen = 0;
     scan = CHANGED;
-    CHECK(rb_trial_check_next(&plan, next_progress) && seen == length && !writes);
+    CHECK(rb_trial_check_next(&plan, step, next_progress) && seen == length && !writes);
     disk[STATE_B][0] ^= 1;
     seen = 0;
     scan = CLEAN;
-    OK(rb_trial_check_next(&plan, next_progress));
+    OK(rb_trial_check_next(&plan, step, next_progress));
     CHECK(seen == length && !writes);
 }
 
@@ -428,15 +429,25 @@ static void restart(void)
     written(older, approved);
     resume(RB_INSTALL_VERIFY);
     seen = 0;
-    CHECK(rb_trial_check_next(&plan, next_progress) && !seen && !writes);
+    CHECK(rb_trial_check_next(&plan, 1, next_progress) && !seen && !writes);
     OK(rb_trial_advance(&plan, RB_INSTALL_READY, 0x1234abcdUL, 0));
     written(STATE_B, states[8]);
     resume(RB_INSTALL_READY);
     CHECK(!memcmp(disk[1-older], ordered, 512));
     CHECK(rb_trial_stage(&plan) && !writes);
-    check_next();
+    check_next(0);
+    check_next(1);
+    check_next(3);
     if (count > 1) {
         power_cuts();
+        /* Reproduce the second isolated view. QEMU separately checks
+           actual F4/F3 receipts and both installed volumes. */
+        rb_install_render(tables, original, slots[1] + 1);
+        memcpy(plan.base.tables, tables, sizeof(tables));
+        occupied |= 1U << slots[1];
+        check_next(2);
+        occupied = 1U << slots[0];
+        rb_install_render(tables, original, slots[0] + 1);
         /* A later entry cannot grant itself approval, even with a valid CRC. */
         disk[STATE_B][64 + 64*(count-1) + 19] = RB_INSTALL_READY;
         seal(disk[STATE_B]);

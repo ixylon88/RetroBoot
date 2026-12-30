@@ -546,6 +546,22 @@ here too. The records occupy cluster slack outside the file length.
 The second approval permits a separate F2 deployment. Position three
 remains planned.
 
+### Third target preview
+
+Before F2 deployment, [F3 and N](Installer.md#check-the-third-target)
+use the third position in the saved order. The initial check and the
+check after the scan bind the same disk, partition tables, A/B records,
+F7 intent, F4 receipts, F3 history and installed-file observations for
+both systems. Unallocated L2 ranges must still be empty.
+
+The span check derives the FAT plan again and reads the entire third
+primary, including the metadata area. It checks the tail first. A read
+error, occupied byte, cancellation or changed evidence stops the preview.
+The comparison uses the current second-system MBR and the projected
+third-system view. Only two active flags and two visibility bits differ.
+The result has no on-disk representation. Any future switch needs fresh
+checks and separate consent.
+
 ## Deploying two approved HDD entries
 
 [CD F2](Installer.md#two-system-hdd-menu) uses `RBPAIR.BIN` and

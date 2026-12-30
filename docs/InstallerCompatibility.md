@@ -104,7 +104,9 @@ ready with a recomputed checksum.
 
 The 14 single-entry plans have no next target. For all 704 multi-entry
 plans the probe checks each F5 span request against the second selection's
-original MBR boundaries. It covers duplicate profiles, altered bounds,
+original MBR boundaries. For all 576 three-entry plans it repeats the
+checks on the third selection with the second primary active. Both scans
+cover duplicate profiles, altered bounds,
 cancellation, an occupied last sector and a changed state record at the
 end of the scan. No case permits a write during the preview.
 
@@ -158,6 +160,14 @@ across languages, changes to either volume, torn records and write or
 flush errors. With `--freedos` it also boots a real FreeDOS kernel on P2.
 These tests do not qualify a second installation from Microsoft media.
 
+The [third target preview](InstallationState.md#third-target-preview)
+runs on the same F3 CD. The QEMU cases check P3 → P1 → P2 (FAT32 target)
+and P2 → P3 → P1 (repeated Windows 95 B profile, FAT16 target). They
+compare all four proposed MBR changes and the complete disk image,
+including on cancellation and changes to a file or approval. A two-entry
+control has no third choice. The focused command after both builds is
+`python3 tools/test_installer_follow.py --case third`.
+
 The [two-system HDD menu](Installer.md#two-system-hdd-menu) adds two
 switch directions to each of the 710 multi-entry plans. The host model
 checks 710 × 2 × 513 = 728,460 interruption positions. The
@@ -168,7 +178,8 @@ files or missing history. Whole-disk comparisons check the expected
 bytes after each step. The optional FreeDOS case starts P2 from the HDD.
 
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-The third target and consecutive original-media installations remain open.
+Switching to the third target, preparing it, approving it and booting
+all three entries remain open, as do consecutive original-media installations.
 The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

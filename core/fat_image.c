@@ -6,6 +6,7 @@ rb_u32 rb_fat_metadata_last(const rb_fat_plan *plan)
     return plan->bits == 16 ? plan->data - 1 : plan->root + (plan->spc - 1);
 }
 
+#ifndef RB_FAT_METADATA_ONLY
 static void put16(rb_u8 *out, rb_u16 v)
 {
     out[0] = (rb_u8)v; out[1] = (rb_u8)(v >> 8);
@@ -76,3 +77,4 @@ void rb_fat_empty_sector(rb_u8 *desired, const rb_fat_plan *plan, rb_u32 start,
         put16(desired + 510, 0xaa55); /* third sector of each FAT32 boot record */
     }
 }
+#endif

@@ -58,66 +58,19 @@ static int confirm_approval(const rb_trial_info *info)
     return approval_input(trial_code(info), RB_RS_WZ_TRIAL_KEYS);
 }
 
-static void next_target(rb_u16 row)
-{
-    const rb_setup_target *t = &plan.targets[plan.order[1]];
-    text(row, 40, t->fat.bits == 16 ? "FAT16" : "FAT32", CYAN);
-    text(row, 48, "LBA", CYAN);
-    number(row, 52, t->start, 8, BRIGHT);
-    text(row, 63, "-", CYAN);
-    number(row, 65, t->end, 8, BRIGHT);
-}
-
-static int next_progress(rb_u16 step, rb_u32 done, rb_u32 total)
-{
-    progress_bar(10 + step * 2, done, total);
-    if (!done) { marker("RB INSTALLER NEXT CHECK"); }
-    return (rb_key_poll() & 255) != 27;
-}
-
-/* Bracket the empty-sector check with the same installed-file evidence
-   displayed at approval. The projected table is never applied here. */
-static rb_u16 preview_next(const rb_installed_reference *review)
-{
-    rb_u16 i = plan.order[1];
-    const char *error;
-    page(CHECK, RB_RS_WZ_CANCEL);
-    identity();
-    text(7, 4, RB_RS_WZ_NEXT_SCAN, BRIGHT);
-    sequence();
-    error = recheck(RB_INSTALL_READY, review);
-    if (!error) { error = rb_trial_check_next(&plan, next_progress); }
-    if (!error) { error = recheck(RB_INSTALL_READY, review); }
-    if (error) { return stopped(RB_RS_WZ_NEXT_HOLD, error); }
-    page(REVIEW, RB_RS_WZ_PREP_EXIT);
-    identity();
-    text(6, 4, RB_RS_WZ_NEXT_DONE, GREEN);
-    slot(8, 11, i, BRIGHT);
-    text(8, 17, RB_INSTALL_NAME(i, plan.targets[i].os), BRIGHT);
-    next_target(8);
-    changes(2);
-    text(21, 4, RB_RS_WZ_NEXT_LIMIT, GOLD);
-    marker("RB INSTALLER NEXT CLEAR");
-    while (rb_console_key() != 27) {}
-    return 0;
-}
-
 static rb_u16 approved(const rb_installed_reference *review)
 {
+    const char *error;
     review_target(RB_RS_WZ_TRIAL_DONE);
     mode(RB_RS_READ_ONLY);
     text(16, 4, "VBR CRC32", CYAN);
     number(16, 19, rb_crc32(boot.sector, 512), 8, BRIGHT);
     text(18, 4, RB_RS_WZ_TRIAL_STOP, NORMAL);
-    if (plan.count > 1) { next_target(12); }
-    key_bar(plan.count > 1 ? RB_RS_WZ_NEXT_KEYS : RB_RS_WZ_PREP_EXIT);
-    marker("RB INSTALLER APPROVED");
-    for (;;) {
-        rb_u16 key = rb_console_key();
-        if (key == 27) { break; }
-        if (key == 'N' && plan.count > 1) { return preview_next(review); }
-    }
-    return 0;
+    if (!request_preview("RB INSTALLER APPROVED", RB_RS_WZ_NEXT_SCAN)) { return 0; }
+    error = recheck(RB_INSTALL_READY, review);
+    if (!error) { error = rb_trial_check_next(&plan, PREVIEW_STEP, next_progress); }
+    if (!error) { error = recheck(RB_INSTALL_READY, review); }
+    return error ? stopped(RB_RS_WZ_NEXT_HOLD, error) : show_preview(RB_RS_WZ_NEXT_DONE, RB_RS_WZ_NEXT_LIMIT);
 }
 
 static rb_u16 approve(const rb_trial_info *info, const rb_installed_reference *review)

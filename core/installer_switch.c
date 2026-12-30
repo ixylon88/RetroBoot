@@ -19,7 +19,7 @@ static const char *apply(int status, const rb_u8 *journal, const rb_installed_re
     sequence();
     text(7, 4, RB_RS_WZ_NEXT_SCAN, BRIGHT);
     error = recheck(RB_INSTALL_READY, review);
-    if (!error) { error = rb_trial_check_next(&plan, progress); }
+    if (!error) { error = rb_trial_check_next(&plan, 1, progress); }
     if (!error) { error = unused(); }
     if (!error) { error = recheck(RB_INSTALL_READY, review); }
     if (!error) { error = verify(SWITCH_LBA, journal); }
