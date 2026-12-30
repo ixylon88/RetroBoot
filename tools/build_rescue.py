@@ -12,7 +12,7 @@ try:
     from .installer_layout import DEFAULT_LAYOUT
     from .installer_profiles import catalog_id, load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
-    from .installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE
+    from .installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -40,7 +40,7 @@ except ImportError:
     from installer_layout import DEFAULT_LAYOUT
     from installer_profiles import catalog_id, load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
-    from installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE
+    from installer_hdd import PAIR_SOURCE, SOURCE as HDD_SOURCE, THIRD_SOURCE
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -145,12 +145,12 @@ def build_programs(destination, language, nasm, run, *, installer):
         extras = [('installer', b'RBSETUP BIN', 'SECOND'), ('setup-restart', b'RBRESUMEBIN', 'RESTART'),
                   ('setup-hdd', b'RBHDD   BIN', 'HDD'), ('setup-switch', b'RBNEXT  BIN', 'SWITCH'),
                   ('setup-target', b'RBFAT2  BIN', 'TARGET'), ('setup-follow', b'RBFOLLOWBIN', 'FOLLOW'),
-                  ('setup-pair', b'RBPAIR  BIN', 'PAIR')]
+                  ('setup-pair', b'RBPAIR  BIN', 'PAIR'), ('setup-third', b'RBTHIRD BIN', 'THIRD')]
     else:
         name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
         extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
     program = (destination / (primary + '.bin')).read_bytes()
-    flags = ['-DRB_INSTALLER_CD=1'] if installer else []
+    flags = ['-DRB_INSTALLER_CD=1', f'-DRB_THIRD_LBA={THIRD_SOURCE}'] if installer else []
     programs = []
     for stem, filename, tag in extras:
         extra = (destination / (stem + '.bin')).read_bytes()
@@ -168,11 +168,13 @@ def build_programs(destination, language, nasm, run, *, installer):
     if installer:
         programs.append((b'RBL2    BIN', (destination / 'setup-release.bin').read_bytes()))
         programs.append((b'RBPAIRL2BIN', (destination / 'setup-pair-release.bin').read_bytes()))
-    sources = {b'RBL2    BIN': HDD_SOURCE, b'RBPAIRL2BIN': PAIR_SOURCE}
+    sources = {b'RBL2    BIN': HDD_SOURCE, b'RBPAIRL2BIN': PAIR_SOURCE, b'RBTHIRD BIN': THIRD_SOURCE}
+    # Keep the existing release offsets and place F1 after both HDD bundles.
+    programs.sort(key=lambda entry: sources.get(entry[0], 0))
     for index, (filename, extra) in enumerate(programs, 4):
         if filename in sources:
             if PAYLOAD_LBA + first - 2 > sources[filename]:
-                raise ValueError('Installer programs overlap the HDD release')
+                raise ValueError('Overlapping installer CD payloads')
             first = sources[filename] - PAYLOAD_LBA + 2
         end = first + (len(extra) + 511) // 512
         if end > WITNESS_CLUSTER:
@@ -523,7 +525,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language, installer_disk):
         remember(path)
-    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
+    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'setup-third', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))

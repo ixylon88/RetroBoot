@@ -5,7 +5,9 @@
 #include "installer_first.h"
 #include "installer_mbr.h"
 #include "installer_transition.h"
-#ifdef RB_SETUP_FOLLOW
+#ifdef RB_SETUP_THIRD
+#include "setup_third.h"
+#elif defined(RB_SETUP_FOLLOW)
 #include "setup_follow.h"
 #elif defined(RB_SETUP_SECOND)
 #include "setup_target.h"
@@ -52,8 +54,15 @@ static int classify(const rb_u8 *journal, const rb_trial_info *info)
 #ifdef RB_SETUP_FOLLOW
     /* Only a completed switch qualifies. Setup may have replaced the
        bootstrap. Never let it redefine the two original F7 views. */
-    return equal(journal, intent, 512) && equal(MBR + 440, next_mbr + 440, 72)
-        ? SWITCH_DONE : SWITCH_INVALID;
+    if (!equal(journal, intent, 512)) { return SWITCH_INVALID; }
+#ifdef RB_SETUP_THIRD
+    /* F1 validates the complete live sector against its own journal
+       after proving the second approval against this reconstructed MBR. */
+    rb_copy_bytes(next_mbr, MBR, 440);
+#else
+    if (!equal(MBR + 440, next_mbr + 440, 72)) { return SWITCH_INVALID; }
+#endif
+    return SWITCH_DONE;
 #else
     return switch_status(MBR, journal, intent, before, next_mbr);
 #endif
@@ -71,7 +80,11 @@ static const char *open_switch(rb_u16 drive, rb_u8 *journal, int *status)
     error = rb_setup_scan(&plan, 0);
     if (!error) { error = rb_draft_resume(&plan, &phase); }
     if (error) { return error; }
+#ifdef RB_SETUP_THIRD
+    if (!plan.single || plan.count != 3 || phase != RB_INSTALL_READY) { return RB_RS_WZ_THIRD_NEED; }
+#else
     if (!plan.single || plan.count < 2 || phase != RB_INSTALL_READY) { return RB_RS_WZ_SWITCH_NEED; }
+#endif
     error = inspect(RB_INSTALL_READY);
     if (error) { return error; }
     rb_trial_get(&info);

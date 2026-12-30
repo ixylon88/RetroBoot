@@ -1,5 +1,5 @@
-/* F7 has exactly two destinations. Build both expected sectors from the
-   checked plan and first volume. A disk record never supplies an address. */
+/* Each switch has exactly two destinations. Build both sectors from the
+   checked plan and approved volume. A disk record never supplies an address. */
 #ifndef RB_INSTALLER_TRANSITION_H
 #define RB_INSTALLER_TRANSITION_H
 #include "installer_draft.h"
@@ -9,29 +9,38 @@
 enum { PAIR_FIRST, PAIR_SECOND, PAIR_TO_FIRST, PAIR_TO_SECOND, PAIR_INVALID };
 enum { SWITCH_INVALID, SWITCH_NEW, SWITCH_PARTIAL, SWITCH_INTENT, SWITCH_DONE };
 
-/* RB NEXT v1. The original 72-byte tail is reproducible from the template
-   and the ordered draft. Store the exact remaining 440 bytes, including
-   the Windows stamp. The two chains pin every visited first-volume sector. */
-static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
+/* The template and ordered draft reproduce the 72-byte MBR tail.
+   Store the other 440 bytes verbatim, including the Windows stamp.
+   The two digests cover every visited sector of the source volume. */
+static void switch_build(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
                           const rb_trial_info *info, const rb_setup_volume *volume,
-                          const rb_u32 *digest)
+                          const rb_u32 *digest, const rb_u32 *history)
 {
     rb_u32 fields[4], crc;
     fields[0] = info->generation;
     fields[1] = info->config_crc;
     fields[2] = rb_crc32(before, 512);
     fields[3] = rb_crc32(after, 512);
-    rb_copy_bytes(record, (const rb_u8 *)"RBNEXT01", 8);
+    rb_copy_bytes(record, (const rb_u8 *)(history ? "RBNEXT02" : "RBNEXT01"), 8);
     rb_copy_bytes(record + 8, (const rb_u8 *)fields, 16);
     rb_copy_bytes(record + 24, (const rb_u8 *)volume, 28);
     rb_copy_bytes(record + 52, (const rb_u8 *)digest, 8);
     rb_copy_bytes(record + 60, before, 440);
-    clear(record + 500, 8);
+    /* Version two binds both the original intent and second approval. */
+    if (history) { rb_copy_bytes(record + 500, (const rb_u8 *)history, 8); }
+    else { clear(record + 500, 8); }
     crc = rb_crc32(record, 508);
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
-#if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE)
+static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after,
+                          const rb_trial_info *info, const rb_setup_volume *volume,
+                          const rb_u32 *digest)
+{
+    switch_build(record, before, after, info, volume, digest, 0);
+}
+
+#if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE) || defined(RB_SETUP_THIRD)
 /* A completed prefix of the new sector followed by the old suffix.
    Equal bytes make the cut ambiguous, never the resulting image. */
 static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
@@ -59,7 +68,7 @@ static int pair_view(const rb_u8 *live, const rb_u8 *first, const rb_u8 *second)
 }
 #endif
 
-#ifndef RB_SETUP_FOLLOW
+#if !defined(RB_SETUP_FOLLOW) || defined(RB_SETUP_THIRD)
 static int switch_status(const rb_u8 *live, const rb_u8 *journal, const rb_u8 *expected,
                          const rb_u8 *before, const rb_u8 *after)
 {

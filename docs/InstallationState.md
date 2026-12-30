@@ -65,8 +65,8 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, F2, F3, F4, F5, F6, F7 and wizard HDD loader understand
-the new records. The separate reference menu and generic recovery codecs
+ranges. Only the matching wizard, installer CD programs F1 through F7
+and wizard HDD loader understand the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
 ### Committing a draft
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F2, F3, F4, F5, F6, F7 and the installed HDD stage check the live volume against
+bytes. F1 through F7 and the installed HDD stage check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -405,7 +405,7 @@ several cut positions yield identical bytes, they lead to the same action.
 | Any other combination | Any | Stop without writing. |
 
 An interrupted change can leave no active primary or two active primaries.
-Only F7 and the installed two-system menu tolerate a second active flag
+Only F1, F7 and the installed two-system menu tolerate a second active flag
 in the scratch copy during the partition walk. The preserved sector must still pass the entire ordered comparison.
 No repair runs on boot. All paths that can write require fresh consent and
 the full scan. An I/O error stops the operation even if a failed flush left
@@ -559,8 +559,53 @@ primary, including the metadata area. It checks the tail first. A read
 error, occupied byte, cancellation or changed evidence stops the preview.
 The comparison uses the current second-system MBR and the projected
 third-system view. Only two active flags and two visibility bits differ.
-The result has no on-disk representation. Any future switch needs fresh
-checks and separate consent.
+The result has no on-disk representation. F1 repeats the checks and
+requires separate consent.
+
+## Switching to the third target
+
+[CD F1](Installer.md#switch-to-the-third-target) loads the separately
+sealed `RBTHIRD.BIN`. It requires three saved positions, one enrolled
+disk, a staged first approval, the complete F7 intent, both F4 receipts
+and all three F3 records through `RBAPP201`. The two installed volumes
+must still match their approvals. All other L2 gaps must be empty.
+F2 deployment and F1 switching use separate copies of the same state.
+
+F1 reconstructs the first switch from the template, order, first system
+and original boot code in `RBNEXT01`. The second system may have replaced
+that code under the [F3 policy](#second-system-restarts-and-approval).
+For the second approval F1 joins the accepted live code with the
+**reconstructed second tail**. This gives the same pre-switch MBR CRC32
+even when the live partition table is halfway through a switch. The
+third MBR uses that same code and the third isolated view. The complete
+live MBR must match the [prefix rules](#cold-recovery-from-the-same-cd)
+for this pair of views.
+
+The F1 ATA table contains only the first slack sector after `RBCFG.B`
+(L2 LBA `0x00AFC3EE` on the reference disk) and LBA zero, in that order.
+The new journal follows the [F7 layout](#switch-journal) with these fields.
+
+| Offset | Bytes | F1 contents |
+| ---: | ---: | --- |
+| 0 | 8 | ASCII `RBNEXT02` |
+| 8 | 8 | Original draft generation and CRC32, as in F7 |
+| 16 | 8 | Complete second and third MBR CRC32 values |
+| 24 | 36 | Approved second volume and both live read fingerprints |
+| 60 | 440 | Exact bootstrap at the second approval |
+| 500 | 8 | CRC32 of bytes 0–507 of `RBNEXT01` and `RBAPP201`, respectively |
+| 508 | 4 | CRC32 of bytes 0–507 of this journal |
+
+Every write path requires the disk ID, Enter, explicit confirmation
+and a fresh zero scan of the full third partition. Both installed
+volumes and the history are checked before and after the scan, before
+the MBR write and after readback. A complete journal is never rewritten.
+The final sector changes only the two active flags and the two hidden
+type bits. The F7/F4/F3 history and the four A/B files remain untouched.
+F2 and F3 require this journal area to be zero. A completed F1 switch
+ends at a blank active target, without a format writer or boot transfer.
+On a cold return after completion, F1 checks the journal, MBR and two
+approved systems without writing. This verifies the completed switch.
+It does not certify the current contents of the third volume.
 
 ## Deploying two approved HDD entries
 

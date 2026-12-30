@@ -1,15 +1,11 @@
 /* F3 on the installer CD. Restart only the second isolated primary.
    Each transition has its own L2 sector, separate from F4, F5 and F7. */
 #include "installer_switch_check.h"
-#include "installer_follow.h"
+#include "installer_follow_check.h"
 #include "installer_restart_ui.h"
-
-#define SLOT (plan.order[1])
-#define TARGET (plan.targets[SLOT])
 
 /* After open_switch the rendered MBR is no longer needed. Reuse its
    workspace for the F4 receipts and the three expected progress records. */
-static rb_u32 media_crc;
 static rb_u32 record(rb_u16 index)
 {
     return follow_record(next_mbr, index, media_crc, rb_crc32(MBR, 512), TARGET.start, &observed);
@@ -17,28 +13,7 @@ static rb_u32 record(rb_u16 index)
 
 static const char *observe(rb_second_prefix *p)
 {
-    rb_u16 i;
-    rb_u8 live[512];
-    const char *error = verify(SWITCH_LBA, intent);
-    if (error) { return error; }
-    for (i = 0; i < 2; ++i) {
-        second_record(next_mbr, intent, &TARGET, i);
-        error = read_both(SWITCH_LBA + 1 + i, live);
-        if (error) { return error; }
-        if (!equal(live, next_mbr, 512)) { return RB_RS_WZ_FOLLOW_NEED; }
-    }
-    media_crc = rb_crc32(next_mbr, 508);
-    error = inspect_target(RB_INSTALL_READY, 1);
-    if (error) { return error; }
-    p->done = p->cut = 0;
-    for (i = 0; i < FOLLOW_DONE; ++i) {
-        error = read_both(FOLLOW_LBA + i, live);
-        if (error) { return error; }
-        record(i);
-        if (!second_accept(p, i, live, next_mbr)) { return RB_RS_WZ_FOLLOW_BAD; }
-    }
-    plan.error_lba = RB_INSTALL_NO_LBA;
-    return 0;
+    return observe_second(p, rb_crc32(MBR, 512), next_mbr);
 }
 
 static const char *check(const rb_installed_reference *first, const rb_installed_reference *second,

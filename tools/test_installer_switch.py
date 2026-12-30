@@ -16,14 +16,14 @@ from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, START, SYSTEMS
 from test_installer import CD, STATE_B, boot, check_changes, package, reverse
 from test_installer_restart import REFS, change
-from test_installer_verify import boot_fields, enter, records
+from test_installer_verify import CONFIG, boot_fields, enter, records
 
 JOURNAL = STATE_B + 1
 CHANGES = reverse(HIDE_P1) + reverse(SHOW_P3)
 
 
-def expected_sectors(base, first=3, changes=CHANGES):
-    """Independent FAT32 fixture oracle, including both chains of first-volume evidence."""
+def expected_sectors(base, first=3, changes=CHANGES, *, history=None):
+    """Independent switch oracle for the two FAT fixtures, including both evidence chains."""
     before = base[0]
     after = bytearray(before)
     for _, _, offset, old, new in changes:
@@ -40,19 +40,26 @@ def expected_sectors(base, first=3, changes=CHANGES):
         for n, part in enumerate((data[:508], data[508:])):
             digest[n] = crc32(struct.pack('<III', digest[n], lba, crc32(part)))
 
-    for lba in (ref.start, *ref.order[4:6], ref.start):
+    fats = ref.order[4:6] if ref.bits == 32 else (64, 257)
+    for lba in (ref.start, *fats, ref.start):
         add(lba)
-    for delta in (1, 2, 6, 7, 8):
-        add(ref.start + delta)
-        add(ref.start + delta, delta in (1, 7))
+    if ref.bits == 32:
+        for delta in (1, 2, 6, 7, 8):
+            add(ref.start + delta)
+            add(ref.start + delta, delta in (1, 7))
     add(ref.root)
-    for delta in (24, 32, 40):
-        add(ref.root + delta)
-        add(ref.root + delta)  # all bytes after the 11-byte test file are zero
+    for cluster in range(3, 6):
+        lba = ref.root + 8 * cluster if ref.bits == 32 else ref.first_unowned + 64 * cluster
+        add(lba)
+        add(lba)  # all bytes after the 11-byte test file are zero
     config, old_crc, vbr, *trial = boot_fields(base, first)
-    head = struct.pack('<8s13I', b'RBNEXT01', 2, config, old_crc, crc32(after),
-                       DISK_ID ^ ref.start, vbr, *trial, *digest)
-    return bytes(after), seal(head + before[:440] + bytes(12))
+    serial = struct.unpack_from('<I', base[ref.start * SECTOR], 39 if ref.bits == 16 else 67)[0]
+    if history:  # Approval advanced A. Both switches bind the original draft in B.
+        config = crc32(base[CONFIG[1] * SECTOR][:508])
+    tag = b'RBNEXT02' if history else b'RBNEXT01'
+    parent = struct.pack('<2I', *(crc32(r[:508]) for r in history)) if history else bytes(8)
+    head = struct.pack('<8s13I', tag, 2, config, old_crc, crc32(after), serial, vbr, *trial, *digest)
+    return bytes(after), seal(head + before[:440] + parent + bytes(4))
 
 
 def campaign(exe, bios, work, shipped, scope, *, raw=None):

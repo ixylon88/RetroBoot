@@ -17,10 +17,11 @@ an das Originalmedium vor. Die CD startet kein Betriebssystem-Setup.
 [das zweite Ziel](#zweites-ziel-prüfen) nur lesend. **F6** prüft
 [Festplattenstart und MBR-Reparatur](#festplattenstart-und-mbr-reparatur).
 **F7** [schaltet auf das zweite Ziel um](#auf-das-zweite-ziel-umschalten).
-Danach bereitet **F4 FAT** [das zweite Ziel vor](#zweites-ziel-vorbereiten-und-übergeben).
-**F3 #2** übernimmt [Neustarts und Freigabe des zweiten Systems](#zweites-system-neu-starten-und-freigeben).
+Danach bereitet **F4** [das zweite Ziel vor](#zweites-ziel-vorbereiten-und-übergeben).
+**F3** übernimmt [Neustarts und Freigabe des zweiten Systems](#zweites-system-neu-starten-und-freigeben).
 Danach prüft **N** [das dritte Ziel](#drittes-ziel-prüfen) nur lesend.
-**F2 2x** installiert das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
+**F1** [schaltet auf das dritte Ziel um](#auf-das-dritte-ziel-umschalten).
+Auf einer separaten Kopie installiert **F2** das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
@@ -49,7 +50,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F1** / **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -221,7 +222,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F2**, **F3**, **F4**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F1**, **F2**, **F3**, **F4**, **F5**, **F6** oder **F7**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -496,7 +497,7 @@ enthalten das [Protokoll](InstallationState.md#preparing-the-second-target) nich
 
 **Nur auf einer entbehrlichen Testkopie nach F7 und F4 → H.** Der Test
 beginnt, wenn das externe Setup die Systemdateien kopiert hat und einen
-Neustart verlangt. Die Sicherungsplatte bleibt getrennt. **F3 #2** meint
+Neustart verlangt. Die Sicherungsplatte bleibt getrennt. **F3** meint
 den zweiten Eintrag im Plan. Bei P3 → P1 → P2 startet also P1.
 
 1. Dieselbe Installations-CD starten und **F3** wählen. Reihenfolge,
@@ -547,14 +548,39 @@ Die Prüfung schreibt nichts. Sie erteilt keine Freigabe für einen
 Partitionswechsel oder eine Formatierung. Bei nur zwei Einträgen
 endet die Prüfung beider Systeme mit der Anzeige der Freigabe.
 
+## Auf das dritte Ziel umschalten
+
+**Nur auf einer entbehrlichen Testkopie nach der zweiten Freigabe und vor
+F2.** Bei ausgeschalteter VM die vollständige Platte extern sichern.
+Für den Test des Zweiermenüs mit F2 eine eigene Kopie dieses Stands
+behalten. Nur die Zielplatte am ersten IDE-Master anschließen.
+
+1. Von der passenden Installations-CD starten und **F1** wählen.
+   Bei P3 → P1 → P2 zeigt die Prüfung den Wechsel von P1 nach P2.
+   Die Ziffer 3 bei F1 bezeichnet die dritte Position im Plan.
+2. Beide Partitionen und die ausstehenden Änderungen prüfen. Die acht
+   Hexadezimalstellen der Platten-ID ohne Präfix eingeben, **Enter** drücken und
+   mit **J** bestätigen. **Esc** bricht vor dem Schreiben ab.
+3. Die CD prüft beide Freigaben, beide Systeme und das gesamte dritte
+   Ziel erneut. Zuerst schreibt sie das Protokoll auf L2. Erst nach
+   erfolgreichem Nachlesen wechselt der MBR auf das dritte Ziel.
+4. Bei einer Unterbrechung erneut von derselben CD starten und **F1**
+   wählen. Ein erkannter Teilstand erfordert eine neue Bestätigung.
+   Ein vollständiger Wechsel wird nur geprüft. Bei einer Sperre die
+   Platte unverändert lassen und mit **F8** untersuchen.
+
+**Hier endet der Test.** Die dritte Partition ist aktiv und noch leer.
+Kein Festplattenstart. **F4** gehört ausschließlich zum zweiten Ziel.
+Für **F2** bleibt die separate Kopie vor dem ersten F1-Schreibzugriff.
+
 ## Gemeinsames Festplattenmenü
 
 **Nur für eine entbehrliche Testkopie nach der zweiten Freigabe.**
 Vor dem Einbau eine vollständige externe Kopie anlegen. Nur die
 Zielplatte am ersten IDE-Master und die passende Installations-CD
-anschließen. **F6 1x** bleibt der separate Weg für eine Kopie vor F7.
+anschließen. **F6** bleibt der separate Weg für eine Kopie vor F7.
 
-1. Im CD-Menü **F2 2x** wählen. Beide Positionen, Partitionen,
+1. Im CD-Menü **F2** wählen. Beide Positionen, Partitionen,
    Systemnamen, FAT-Typen und Startsektoren prüfen. Bei zwei gleichen
    Namen unterscheiden die Position und die Partitionsnummer die Ziele.
 2. Platten-ID eingeben, mit **Enter** prüfen und mit **J** bestätigen.
@@ -670,10 +696,11 @@ separate confirmation. At the CD menu **Enter** opens the wizard,
 [checks the second target](#check-the-second-target). **F6** checks
 [HDD startup and MBR repair](#hdd-startup-and-mbr-repair).
 **F7** [switches to the second target](#switch-to-the-second-target).
-Then **F4 FAT** [prepares the second target](#prepare-and-hand-off-the-second-target).
-**F3 #2** handles [restarts and approval of the second system](#restart-and-approve-the-second-system).
+Then **F4** [prepares the second target](#prepare-and-hand-off-the-second-target).
+**F3** handles [restarts and approval of the second system](#restart-and-approve-the-second-system).
 After approval **N** [checks the third target](#check-the-third-target) read-only.
-**F2 2x** installs the [two-system HDD menu](#two-system-hdd-menu).
+**F1** [switches to the third target](#switch-to-the-third-target).
+On a separate copy **F2** installs the [two-system HDD menu](#two-system-hdd-menu).
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
@@ -693,7 +720,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F1** / **F2** / **F3** / **F4** / **F5** / **F6** / **F7** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -850,7 +877,7 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F2**, **F3**, **F4**, **F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
+**F1**, **F2**, **F3**, **F4**, **F5**, **F6** or **F7**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -1095,7 +1122,7 @@ the [journal](InstallationState.md#preparing-the-second-target).
 
 **Disposable copy only, after F7 and F4 → H.** The test starts when
 external Setup has copied the system files and requests a restart.
-Keep the backup detached. **F3 #2** selects the second entry in the
+Keep the backup detached. **F3** selects the second entry in the
 saved order. P3 → P1 → P2 therefore boots P1.
 
 1. Boot the same installer CD and select **F3**. Check the order, slot,
@@ -1144,14 +1171,38 @@ return to **F3** on the installer CD.
 The check makes no writes and grants no permission to switch or format.
 For a two-entry plan, the approval screen offers only **Esc**.
 
+## Switch to the third target
+
+**Disposable copy only, after the second approval and before F2.**
+Save the entire disk externally with the VM off. Keep a separate copy
+of this state for the F2 test. Attach only the target at the primary
+IDE master.
+
+1. Boot the matching installer CD and select **F1**. For P3 → P1 → P2
+   the review shows P1 → P2. The 3 next to F1 means third in plan order.
+2. Check both partitions and the remaining MBR changes. Enter the eight
+   disk ID digits without the prefix, press **Enter** and confirm with
+   **Y**. **Esc** cancels before writing.
+3. The CD rechecks both approvals, both systems and the entire third
+   target. It writes the L2 journal first and switches the MBR only
+   after successful readback.
+4. After an interruption, cold-boot the same CD and select **F1**.
+   A recognized partial change requires fresh confirmation. A completed
+   switch is verified without writing. If blocked, leave the disk
+   unchanged and use **F8** for diagnosis.
+
+**Stop here.** The third primary is active and empty. Do not boot from
+disk. **F4** prepares only the second target. The **F2** test needs the
+separate copy saved before the first F1 write.
+
 ## Two-system HDD menu
 
 **Disposable test copy only, after the second approval.** Keep a full
 external disk copy. Attach only the target at the primary IDE master
-and the matching installer CD. **F6 1x** remains a separate path on a
+and the matching installer CD. **F6** remains a separate path on a
 copy saved before F7.
 
-1. Choose **F2 2x** at the CD menu. Check both positions, partitions,
+1. Choose **F2** at the CD menu. Check both positions, partitions,
    names, FAT types and boot sector addresses. Position and partition
    distinguish two entries with the same name.
 2. Enter the disk ID, press **Enter** for review and confirm with **Y**.
@@ -1297,6 +1348,12 @@ FAT16, FAT32, repeated profiles, a FreeDOS kernel on P2 and recovery
 from interrupted, failed or unflushed writes. The focused command
 `python3 tools/test_installer_follow.py --case third` checks the
 read-only third target preview after a cold return to **F3**.
+
+`python3 tools/test_installer_third.py` checks the **F1** journal and
+MBR switch in both partition orders. It checks refusal after changes to
+either approved system, write and flush failures, interrupted sectors
+and cold verification of the completed switch. Each successful switch
+is compared with an independent whole-disk image.
 
 `python3 tools/test_installer_pair.py --freedos` checks **F2**, both HDD
 selections without a CD, duplicate names, interrupted switches in both
