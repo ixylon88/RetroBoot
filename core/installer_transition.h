@@ -43,16 +43,7 @@ static void switch_record(rb_u8 *record, const rb_u8 *before, const rb_u8 *after
 #if !defined(RB_SETUP_FOLLOW) || defined(RB_HDD_STAGE) || (defined(RB_SETUP_THIRD) && !defined(RB_SETUP_RUN3))
 /* A completed prefix of the new sector followed by the old suffix.
    Equal bytes make the cut ambiguous, never the resulting image. */
-static int switch_prefix(const rb_u8 *live, const rb_u8 *next, const rb_u8 *old)
-{
-    rb_u16 i = 0;
-    while (i < 512 && live[i] == next[i]) { ++i; }
-    for (; i < 512; ++i) {
-        if (live[i] != (old ? old[i] : 0)) { return 0; }
-    }
-    return 1;
-}
-
+#include "installer_prefix.h"
 #endif
 
 #if defined(RB_HDD_STAGE) || defined(RB_PAIR_VIEWS)
