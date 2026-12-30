@@ -47,9 +47,9 @@ static void seal(rb_u8 *record)
     rb_copy_bytes(record + 508, (const rb_u8 *)&crc, 4);
 }
 
-/* F9 and F10 are only reachable after both approvals. Never rebuild a
+/* F9, F10 and three-entry deployment require both prior approvals. Never rebuild a
    successor for an editable draft in these fixed-purpose programs. */
-#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3)
+#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_SETUP_TRIO)
 #define RB_APPROVED_ONLY
 #endif
 #include "installer_identity.h"
@@ -297,9 +297,9 @@ static const char *restore_order(rb_setup_plan *plan)
     for (i = 0; i < live.count; ++i) {
         item = live.choice[i];
 #ifdef RB_SETUP_SECOND
-        /* Only the formatter and restart programs for a position can
-           validate its nonempty FAT. F1 still requires a blank third target. */
-#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3)
+        /* Only programs checking the approved position may accept
+           its nonempty FAT. F1 still requires a blank third target. */
+#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_SETUP_TRIO)
         if ((i == 1 || i == 2) && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
 #else
         if (i == 1 && live.phase == RB_INSTALL_READY && live.staged && plan->single) {

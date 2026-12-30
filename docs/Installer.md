@@ -23,6 +23,7 @@ Danach prüft **N** [das dritte Ziel](#drittes-ziel-prüfen) nur lesend.
 **F1** [schaltet auf das dritte Ziel um](#auf-das-dritte-ziel-umschalten).
 **F9** [bereitet das dritte Ziel vor](#drittes-ziel-vorbereiten-und-übergeben).
 **F10** übernimmt [Neustarts und Freigabe des dritten Systems](#drittes-system-neu-starten-und-freigeben).
+Die Ziffer **3** installiert das [Festplattenmenü für drei Systeme](#festplattenmenü-für-drei-systeme).
 Auf einer separaten Kopie installiert **F2** das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
@@ -52,7 +53,7 @@ Anfang. Die Zuordnung der Systeme zu den Partitionen ist in beiden Fällen gleic
    **L**, **P**, **F** und die Fortsetzung von **F** sind beide VDIs nötig. Das optische
    Laufwerk in der Startreihenfolge vor die Festplatte setzen und die VM starten.
 
-   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F1–F7**, **F9**, **F10** | Bis einschließlich **F** |
+   | IDE-Anschluss | Vorschau mit **R**, Übergabe mit **H** oder **F1–F7**, **F9**, **F10**, **3** | Bis einschließlich **F** |
    | --- | --- | --- |
    | Primärer Master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Sekundärer Master (1, 0) | `Deutsch/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -224,7 +225,7 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F1–F7**, **F9** oder **F10**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F1–F7**, **F9**, **F10** oder **3**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
 
 ## Übergabe an das Originalmedium
@@ -622,7 +623,33 @@ des externen Setups. Die Sicherungsplatte bleibt getrennt.
 Bei einem unvollständigen Prüfeintrag erlaubt **F10** nur **V** oder
 **Esc**. Bei unklarem Start oder fehlendem Code die externe Plattenkopie
 verwenden. Nach der dritten Freigabe prüft **F10** alle drei Systeme nur
-lesend. **Hier endet der CD-Test.** Ein Dreiermenü ist noch nicht installiert.
+lesend. Der Einbau des Festplattenmenüs ist ein eigener Schritt.
+
+## Festplattenmenü für drei Systeme
+
+1. Nach der dritten Freigabe die VM ausschalten und eine vollständige
+   externe Sektorkopie sichern. Nur die entbehrliche Zielplatte am ersten
+   IDE-Master und die passende Installations-CD anschließen.
+2. Von der CD starten und die **Ziffer 3** wählen. Die Reihenfolge,
+   Partitionsnummern und Startsektoren aller drei Systeme prüfen.
+   Platten-ID eingeben, **Enter** drücken und mit **J** bestätigen.
+   RetroBoot sichert den MBR, richtet Startdateien und Journal auf L2 ein
+   und schreibt zuletzt den Startcode in LBA 0. Bei unterbrochenem Einbau
+   dieselbe CD in derselben Sprache erneut mit **3** starten.
+3. CD entfernen und von der Festplatte kalt starten. Die dritte
+   Installation ist zunächst aktiv. **1**, **2** und **3** wählen nach
+   Installationsreihenfolge. Bei P3 → P1 → P2 steht **2** also für P1.
+   Auch bei gleichen Namen unterscheiden Partitionsnummer und Startsektor
+   die Einträge.
+4. **Enter** startet das aktive System ohne Schreibzugriff durch RetroBoot.
+   Bei einem Wechsel verlangt das Menü zusätzlich **J**. **Esc** hält an.
+
+Nach einem unterbrochenen Wechsel erneut von Festplatte starten. Nur das
+im Journal bestätigte Ziel kann mit **J** übernommen werden. Ist es bereits
+aktiv, fehlt nur der Journalabschluss. Bei widersprüchlichen Daten bleibt
+der Start gesperrt. Die Platte unverändert lassen und die externe Kopie
+für die Wiederherstellung verwenden. Die CD-Taste **3** setzt ein benutztes
+Wechseljournal nicht zurück.
 
 ## Gemeinsames Festplattenmenü
 
@@ -753,6 +780,7 @@ After approval **N** [checks the third target](#check-the-third-target) read-onl
 **F1** [switches to the third target](#switch-to-the-third-target).
 **F9** [prepares the third target](#prepare-and-hand-off-the-third-target).
 **F10** handles [restarts and approval of the third system](#restart-and-approve-the-third-system).
+The **3** key installs the [three-system HDD menu](#three-system-hdd-menu).
 On a separate copy **F2** installs the [two-system HDD menu](#two-system-hdd-menu).
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
@@ -773,7 +801,7 @@ same partitions for each system.
    listed below. Boot the optical drive first. The wizard needs no floppy
    drive or installed OS. Leave both VDIs attached through preparation.
 
-   | IDE position | Preview with **R**, handoff with **H** or **F1–F7**, **F9**, **F10** | Through **F** |
+   | IDE position | Preview with **R**, handoff with **H** or **F1–F7**, **F9**, **F10**, **3** | Through **F** |
    | --- | --- | --- |
    | Primary master (0, 0) | `RetroBoot-Setup.vdi` | `RetroBoot-Setup.vdi` |
    | Secondary master (1, 0) | `English/RetroBoot.iso` | `RetroBoot-Backup.vdi` |
@@ -930,7 +958,7 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F1–F7**, **F9** or **F10**, **F8** remains available on the next CD boot. The diagnostic
+**F1–F7**, **F9**, **F10** or **3**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
 
 ## Handoff to original media
@@ -1293,7 +1321,31 @@ Keep the backup disk detached.
 A partial trial record permits only **V** or **Esc** on return to **F10**.
 If the boot result or code is unknown, use the external disk copy. After
 the third approval, **F10** verifies all three systems without writing.
-**The CD test ends here.** No three-entry HDD menu is installed.
+Deployment is a separate step.
+
+## Three-system HDD menu
+
+1. After the third approval, power the VM off and save an external
+   sector copy of the entire disk. Attach only the disposable target as
+   primary IDE master and the matching installer CD.
+2. Boot the CD and press the **digit 3**. Check the order, partition
+   numbers and starting sectors of all three systems. Enter the disk
+   ID, press **Enter** and confirm with **Y**. RetroBoot saves the MBR,
+   installs boot files and a journal on L2 and writes the LBA 0 boot code
+   last. For interrupted deployment, boot the same CD in the same language
+   and press **3** again.
+3. Remove the CD and cold-boot the HDD. The third installation starts
+   active. **1**, **2** and **3** select by installation order. For
+   P3 → P1 → P2, **2** selects P1. The partition number and starting
+   sector distinguish entries even when their names match.
+4. **Enter** boots the active system without any RetroBoot writes.
+   Switching also requires **Y**. **Esc** halts.
+
+After an interrupted switch, cold-boot the HDD. Only the recorded target
+can be confirmed with **Y**. If it is already active, only the journal
+needs completion. Inconsistent records block startup. Preserve the disk
+and use the external copy for recovery. CD key **3** cannot reset a used
+switch journal.
 
 ## Two-system HDD menu
 
@@ -1475,8 +1527,18 @@ disk throughout and compares it against independent whole-disk images.
   **F7 → F4 → F3 → F1 → F9 → F10**. Each approval and both switches
   remain on disk for the next step.
 
-Test volumes stand in for external Setup. Neither run installs Microsoft
-software or deploys a three-entry HDD menu.
+The three-entry HDD tests extend this path.
+
+- `python3 tools/test_installer_trio.py --freedos` checks deployment,
+  six directed switches, repeated names, cold recovery, damaged records
+  and failed writes and flushes. QEMU traces and full-disk comparisons
+  check the exact write set.
+- `python3 tools/test_installer_trio.py --case chain` continues the
+  long **F5** run on the same disk through **F10**, CD key **3** and
+  HDD-only boots, including FreeDOS on P2.
+
+These tests use fixture volumes in place of external Setup. They do
+not install Microsoft software.
 
 `python3 tools/test_installer_pair.py --freedos` checks **F2**, both HDD
 selections without a CD, duplicate names, interrupted switches in both

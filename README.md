@@ -46,6 +46,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
 | **F9** | [Prepare the third target](docs/Installer.md#prepare-and-hand-off-the-third-target) after F1 and confirm the handoff with **H** |
 | **F10** | [Restart, verify and approve the third system](docs/Installer.md#restart-and-approve-the-third-system) after the F9 handoff |
+| **3** | [Install the three-system HDD menu](docs/Installer.md#three-system-hdd-menu) after all three approvals |
 
 The CD verifies Rescue before presenting these choices. In Rescue,
 **Enter** checks the first disk's partition tables.
@@ -104,8 +105,12 @@ powered-off disk here. Two separate tests start from this point.
   an interrupted switch. **F9** prepares FAT on that primary. **H**
   records a separate handoff. Once external Setup has installed the
   boot files, **F10** handles its restarts, a one-time **V** trial and
-  approval on a cold return. All three approvals can then be checked
-  from the CD. The three-entry HDD menu is still pending.
+  approval on a cold return. With all three systems approved, **3** on
+  the CD installs the three-entry HDD menu. After removing the CD, **1**,
+  **2** and **3** follow installation order. In this example **1** boots
+  P3, **2** boots P1 and **3** boots P2. A switch needs **Enter** and
+  **Y** (German **J**). The [two journal files](docs/InstallationState.md#deploying-three-approved-hdd-entries)
+  preserve the confirmed direction across an interrupted MBR write.
 - **F2** installs the joint menu for the two approved systems on a copy
   with the second primary still active and no F1 journal.
 

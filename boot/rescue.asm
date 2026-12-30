@@ -29,6 +29,9 @@ org 0x7C00
     %if RB_THIRD_BYTES < 33 || RB_THIRD_BYTES > RB_HDD_FILE_MAX
         %error Invalid third target switch payload size
     %endif
+    %if RB_TRIO_BYTES < 33 || RB_TRIO_BYTES > RB_HDD_FILE_MAX
+        %error Invalid three-system deployment payload size
+    %endif
     %if RB_PAIR_BYTES < 33 || RB_PAIR_BYTES > RB_HDD_FILE_MAX
         %error Invalid two-system deployment payload size
     %endif
@@ -313,6 +316,9 @@ entry:
     cld
     cmp ax, 0x4200               ; F8 starts the already verified rescue image
     je .launch
+    mov bp, trio_program
+    cmp al, '3'
+    je .load
     mov bp, second_program
     cmp al, 13
     je .load
@@ -389,6 +395,8 @@ fat3_program dw RB_FAT3_LBA, RB_FAT3_BYTES
     dd RB_FAT3_CRC
 run3_program dw RB_RUN3_LBA, RB_RUN3_BYTES
     dd RB_RUN3_CRC
+trio_program dw RB_TRIO_LBA, RB_TRIO_BYTES
+    dd RB_TRIO_CRC
 ready db 'RB CD READY', 10
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.

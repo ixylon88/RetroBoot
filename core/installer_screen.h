@@ -99,7 +99,7 @@ static void identity(void)
     text(4, 69, "/", NORMAL); number(4, 70, s->geometry[2], 0, BRIGHT);
 }
 
-#ifdef RB_SETUP_PAIR
+#ifdef RB_MULTI_ENTRIES
 static rb_u16 selected, active;
 #endif
 
@@ -108,8 +108,8 @@ static void sequence(void)
     rb_u16 step;
     for (step = 0; step < plan.count; ++step) {
         rb_u16 i = plan.order[step], row = 10 + step * 2;
-#ifdef RB_SETUP_PAIR
-        if (step < 2) {
+#ifdef RB_MULTI_ENTRIES
+        if (step < RB_MULTI_ENTRIES) {
             const rb_setup_target *t = &plan.targets[i];
             rb_u16 color = step == selected ? HOT : BRIGHT;
             if (step == selected) { bar(row, 4, 72, TAB); }

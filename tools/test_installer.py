@@ -14,7 +14,7 @@ from build_inputs import check_build_inputs
 from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
 from installer_draft import SERIALS, fixture
-from installer_hdd import FAT3_SOURCE, RUN3_SOURCE, THIRD_SOURCE
+from installer_hdd import FAT3_SOURCE, RUN3_SOURCE, THIRD_SOURCE, TRIO_SOURCE
 from installer_layout import DEFAULT_LAYOUT
 from installer_identity import Inventory, draft_record, plan_record
 from installer_profiles import catalog_id, preview
@@ -128,7 +128,7 @@ def inventory(occupied=None):
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
          backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
          slave=None, restart=False, guest=None, trial=False, deploy=False, switch=False, second=False,
-         follow=False, pair=False, third=False, fat3=False, run3=False):
+         follow=False, pair=False, third=False, fat3=False, run3=False, trio=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -177,7 +177,8 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                     if drive.get('device') in ('target', 'backup'):
                         if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
                             raise ValueError(name + ': disk accessed before CD selection')
-                selection = ('f9' if fat3 else 'f10' if run3 else 'f1' if third else 'f2' if pair else 'f3' if follow else 'f4' if second else 'f7' if switch else
+                selection = ('3' if trio else 'f9' if fat3 else 'f10' if run3 else 'f1' if third else
+                             'f2' if pair else 'f3' if follow else 'f4' if second else 'f7' if switch else
                              'f6' if deploy else 'f5' if restart else 'ret')
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': selection}], 'hold-time': 20})
 
@@ -187,7 +188,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                 if state is None:
                     return
                 visits[state] += 1
-                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=max(120, timeout) if deploy or pair or third or fat3 or run3 else timeout,
+                wait_marker(proc, log, 'RB INSTALLER ' + state + '\n', timeout=max(120, timeout) if deploy or pair or third or fat3 or run3 or trio else timeout,
                             occurrence=visits[state], encoding='cp437')
                 q.call('pmemsave', {'val': 0xb8000, 'size': 4000, 'filename': str(vga)})
                 rows = screen_rows(vga.read_bytes())
@@ -207,7 +208,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             elif not cut and not hdd:
                 page('esc', 'END')
             q.call('stop')
-            if restart or hdd or deploy or switch or second or follow or pair or third or fat3 or run3:
+            if restart or hdd or deploy or switch or second or follow or pair or third or fat3 or run3 or trio:
                 transfers = [s for s in log.read_text(encoding='cp437').splitlines()
                              if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT', 'RB INSTALLER HDD BOOT')]
                 if transfers != ([transfer] if guest else []):
@@ -266,7 +267,7 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
                 raise ValueError('Missing CD boot menu')
             selection = {'installer': 'ret', 'restart': 'f5', 'hdd': 'f6', 'switch': 'f7',
                          'target': 'f4', 'follow': 'f3', 'pair': 'f2', 'third': 'f1',
-                         'fat3': 'f9', 'run3': 'f10', None: 'f8'}
+                         'fat3': 'f9', 'run3': 'f10', 'trio': '3', None: 'f8'}
             for key in ('0', '1', 'h', 'esc', 'x', selection[failure]):
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
         if failure:
@@ -288,7 +289,8 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
     print(f'{lang} CD {name} | {"load stopped" if failure else "F8, F4, Esc, Enter"} | zero writes', flush=True)
 
 
-def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart, deploy, switch, target_program, follow, pair, third_program, fat3, run3):
+def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, restart, deploy, switch,
+                    target_program, follow, pair, third_program, fat3, run3, trio):
     medium = shipped / LANGUAGES[lang] / CD
     with raw.open('rb') as f:
         mbr = f.read(SECTOR)
@@ -347,6 +349,7 @@ def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, rest
                                     ('third', start + THIRD_SOURCE * SECTOR, third_program['binary']),
                                     ('fat3', start + FAT3_SOURCE * SECTOR, fat3['binary']),
                                     ('run3', start + RUN3_SOURCE * SECTOR, run3['binary']),
+                                    ('trio', start + TRIO_SOURCE * SECTOR, trio['binary']),
                                     ('rescue', menu, original[menu:menu + 12]),
                                     ('rescue', first, rescue['binary'])):
         if original[offset:offset + len(binary)] != binary:
@@ -979,6 +982,7 @@ def run(exe, bios, full=(), plan_faults=False):
     third = builds('setup-third', embedded=True)
     fat3 = builds('setup-fat3', embedded=True)
     run3 = builds('setup-run3', embedded=True)
+    trio = builds('setup-trio', embedded=True)
     out = ROOT / 'build/installer'
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -988,7 +992,7 @@ def run(exe, bios, full=(), plan_faults=False):
         for lang in LANGUAGES:
             rescue_campaign(exe, bios, work, shipped, raw, lang, builds_by_lang[lang],
                             rescue[lang][1], restart[lang][1], deploy[lang][1], switch[lang][1], target[lang][1],
-                            follow[lang][1], pair[lang][1], third[lang][1], fat3[lang][1], run3[lang][1])
+                            follow[lang][1], pair[lang][1], third[lang][1], fat3[lang][1], run3[lang][1], trio[lang][1])
             campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1])
             pair_campaign(exe, bios, work, shipped, raw, extents, lang, builds_by_lang[lang][1], full)
         draft_campaign(exe, bios, work, shipped, builds_by_lang, plan_faults)

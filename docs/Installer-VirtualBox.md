@@ -21,8 +21,8 @@ Freigabe des zweiten Systems mit **F3** kann **F2** das gemeinsame
 Festplattenmenü einrichten. Auf einer separaten Kopie vor **F2** schaltet
 **F1** zum leeren dritten Ziel um. **F9** bereitet es vor und **H**
 bestätigt die Übergabe. Nach der externen Installation übernimmt **F10**
-die Neustarts, den Prüfstart und die dritte Freigabe. Ein gemeinsames
-Menü für alle drei Systeme steht noch aus.
+die Neustarts, den Prüfstart und die dritte Freigabe. Die Ziffer **3** auf der
+CD installiert anschließend das Festplattenmenü für alle drei Systeme.
 **F8** startet die unabhängige Rettungsdiagnose. Das neue Startmenü geht den Aufnahmen voraus.
 Der Assistent liest die
 Partitionstabellen und prüft die für FAT-Metadaten vorgesehenen Bereiche.
@@ -36,7 +36,8 @@ approval of the second system with **F3**, **F2** can install the joint
 HDD menu. On a separate copy before **F2**, **F1** switches to the empty
 third target. **F9** prepares it and **H** confirms the handoff. Once
 Setup has installed the boot files, **F10** handles restarts, the trial
-boot and third approval. The three-entry HDD menu is pending. **F8** starts
+boot and third approval. CD key **3** then installs the three-system
+HDD menu. **F8** starts
 the independent rescue diagnostic. The new menu precedes these screenshots.
 The wizard reads the partition tables and checks the sectors reserved for
 FAT metadata.*

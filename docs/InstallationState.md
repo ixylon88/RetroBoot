@@ -65,8 +65,8 @@ that exact encoding. Loading, saving an unchanged draft and resuming a
 committed v2/v1 plan preserve its format. The first changed draft retains
 each surviving legacy ID in full, starts from implicit revision 1 and
 allocates above the largest previous ID. Old generations occupy lower
-ranges. Only the matching wizard, installer CD programs F1–F7, F9, F10
-and wizard HDD loader understand the new records. The separate reference menu and generic recovery codecs
+ranges. Only the matching wizard, installer CD programs F1–F7, F9, F10,
+CD key 3 and the wizard HDD loaders understand the new records. The separate reference menu and generic recovery codecs
 retain their original formats. An older CD cannot continue a new draft.
 
 ### Committing a draft
@@ -250,7 +250,7 @@ The observed boot CRC grants no boot approval. Only B8 carries the separate
 approval CRC at offset 20 and both values must then agree. The original
 A5 stays unchanged. A7 must repeat B6's observation, and B8 must repeat
 A7's. Replacing A5 during the trial still requires its original v1 or v2
-bytes. F1–F7, F9, F10 and the installed HDD stage check the live volume against
+bytes. F1–F7, F9, F10, CD key 3 and the installed HDD stages check the live volume against
 the confirmed observation. File access dates and unrelated FAT entries
 remain outside that fingerprint. A second change blocks the operation
 without another adoption prompt. A torn sector blocks continuation.
@@ -703,10 +703,42 @@ block handoff. This assumes a single writer, ordered flushes and an
 intact boot path. A damaged bootstrap or arbitrary sector loss still
 requires external recovery.
 
+## Deploying three approved HDD entries
+
+[CD key 3](Installer.md#three-system-hdd-menu) loads `RBTRIO.BIN` and uses
+`RBTRIOL2.BIN` for the static sectors. The only supported starting point
+is the enrolled single EDD disk with all three positions approved and
+the third active. F2 and F6 installations use separate disk copies.
+
+The loader rebuilds both switch records from the plan in installation
+order. F7 preserves the code before the second installation. F1 preserves
+the second system's MBR code and binds the F7 intent and the second
+approval. The MBR saved at deployment supplies the third system's code.
+The check covers both pairs of format and media receipts, all three F3
+and all three F10 records, the original approval and the live boot files.
+After publication, the two pre-switch raw FAT digests remain historical.
+Each cold boot verifies the stable boot evidence again.
+
+The second sector of `RBSTART.BIN` uses the F2 field layout with tag
+`RBHDD003` and the final F10 approval CRC at byte 44. Deployment writes
+the saved MBR and proof first, then two identical sequence-1 baselines,
+the loader and the management metadata. Publication replaces bytes
+0–439 of LBA 0 last. A cold CD retry requires an exact completed prefix
+and the same release. It cannot reset a later HDD transaction.
+
+| File on L2 | FAT16 cluster | Sectors in the cluster |
+| --- | ---: | --- |
+| `RBTXN.A` | 48 | 0 header, 1 old MBR, 2 new MBR |
+| `RBTXN.B` | 49 | 0 header, 1 old MBR, 2 new MBR |
+
+Each file occupies 1,536 bytes. Sector 3 of each cluster is outside
+the write set. The HDD writer contains only the six fixed journal
+addresses and LBA 0. No on-disk pointer selects a write destination.
+
 ## Cold observation of three HDD entries
 
-This is a read-only model for the planned three-entry menu. It does not
-change F2 or install a new loader. The caller supplies three distinct
+The read-only observer runs inside the installed three-entry menu.
+The caller supplies three distinct
 complete MBR images reconstructed from the approved installation order,
 released bootstrap and validated layout. Position 3 starts active after
 deployment. Its physical slot depends on the plan.
@@ -733,10 +765,30 @@ The first switch must start at position 3 whenever its record is present.
 | Prepare with exact new MBR | Completion still pending |
 | Any other combination | Blocked, with no selected position |
 
-These observations grant no permission to boot or write. The installed
-stage still needs independent validation of all three approvals and boot
-files, reserved journal storage, renewed confirmation for recovery and
-verified writes before handoff. The host tests use synthetic tables and
+The initial review and the check after keyboard input must agree on
+both records, all approvals, the boot files and the current MBR. Enter
+on the current position boots without a write. Esc halts. A switch
+requires separate confirmation. At the maximum sequence number, a new
+switch is blocked.
+
+1. Publish the next prepare in the opposite slot, writing both snapshots
+   before the header. Check both records and the unchanged source MBR.
+2. Write the selected view to LBA 0. Only two active flags and two
+   visibility bytes differ. Verify that the same prepare now names the
+   live new MBR.
+3. Publish the matching commit in the other slot with the same sequence.
+   Check the committed pair, boot files and live partition entry before
+   handing control to the selected VBR.
+
+Each sector write requires a flush and matching ATA and BIOS readback.
+A cold start with a valid prepare offers only the recorded target and
+requires fresh confirmation. An old or interrupted MBR resumes at step 2.
+An exact new MBR resumes at step 3. A damaged record, an unmatched
+direction or a failed write blocks handoff. Recovery assumes a single
+writer, ordered flushes and an intact loader. Preserve an external sector
+copy for failures such as a torn journal update.
+
+The host tests use synthetic tables and
 records on both FAT16/FAT32/FAT32 and FAT32/FAT16/FAT32 layouts. They
 cover both slot assignments, non-prefix tears and damaged records.
 For each journal update they also check every distinct partial image
@@ -747,7 +799,7 @@ record alone cannot establish a stable view or a recovery direction.
 ## Deploying the first approved HDD entry
 
 [CD F6](Installer.md#hdd-startup-and-mbr-repair) is a separate, sealed
-program. The CD still checks Rescue before presenting the eight choices.
+program. The CD checks Rescue before presenting the menu.
 The HDD stage is linked with read-only disk services. Neither program
 performs a Setup restart or changes a configuration or state record.
 

@@ -1,4 +1,4 @@
-"""Build the separate single-system and two-system HDD releases and CD installers."""
+"""Build the separate one-, two- and three-system HDD releases and CD installers."""
 import struct
 from zlib import crc32
 
@@ -11,16 +11,19 @@ except ImportError:
     from installer_draft import fixture, follow_lbas, third_lbas
     from installer_layout import DEFAULT_LAYOUT
 
-# Fixed starts on the same emulated FAT12 floppy. The CD builder checks both extents.
+# The CD builder checks all fixed extents on the emulated FAT12 floppy.
 SOURCE = 768
 PAIR_SOURCE = 896
 THIRD_SOURCE = 1024
 FAT3_SOURCE = 1152
 RUN3_SOURCE = 1280
+TRIO_SOURCE = 1408
+TRIO_RELEASE = 1536
+TX_CLUSTER = 48
 MODEL = 'VBOX HARDDISK'
 
 
-def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
+def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT, *, trio=False):
     """Grow the existing four-file management FAT16, retaining clusters 2..5."""
     _, original, binding, records = fixture(disk)
     start, count = admin['start_lba'], admin['sectors']
@@ -37,6 +40,9 @@ def release(admin, template, bootstrap, stage, disk=DEFAULT_LAYOUT):
     sectors = {}
     files = [(b'RBSTART BIN', 6, bytes(2 * SECTOR)),
              (b'RBBOOT  SYS', 7, bootstrap), (b'RBSTG2  BIN', 11, stage)]
+    if trio:
+        files += [(b'RBTXN   A  ', TX_CLUSTER, bytes(3 * SECTOR)),
+                  (b'RBTXN   B  ', TX_CLUSTER + 1, bytes(3 * SECTOR))]
     for index, (name, first, payload) in enumerate(files, 4):
         clusters = (len(payload) + spc * SECTOR - 1) // (spc * SECTOR)
         for cluster in range(first, first + clusters):
@@ -70,8 +76,7 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     compile_c('setup-hdd-check', 'core/installer_check.c', *hdd_flags)
     compile_c('setup-mbr', 'core/installer_mbr.c', *hdd_flags)
     end = admin['start_lba'] + admin['sectors']
-    # The only nonzero slack permitted by F2 is the six validated receipts.
-    files = fixture(disk)[3]
+    size, _, binding, files = fixture(disk)
 
     def unused(excluded):
         first = files[0]
@@ -96,64 +101,97 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     position3 = third_lbas(files)
     third = position3[0]
 
-    def deployment(pair):
-        name = 'setup-pair' if pair else 'setup'
-        source = PAIR_SOURCE if pair else SOURCE
-        program = name if pair else 'setup-hdd'
+    def deployment(entries):
+        multi, trio = entries >= 2, entries == 3
+        stem, source = {1: ('setup', SOURCE), 2: ('pair', PAIR_SOURCE), 3: ('trio', TRIO_RELEASE)}[entries]
+        name = 'setup-' + stem if multi else 'setup'
+        dynamic = []
+        receipts = reserved + follow if multi else []
+        writer = ['pair-mbr' if multi else 'fat-copy-io']
+        if trio:
+            template = struct.pack('<8sHHIIIIIIHHII16s', b'RBTXN', 1, SECTOR, 3 * SECTOR, 1,
+                                   binding['disk_id'], binding['layout'], binding['admin_start'],
+                                   binding['admin_sectors'],
+                                   0, 1, size // SECTOR, 0, binding['media_id'])
+            # One file per cluster. Leave the fourth sector outside the HDD write set.
+            tx = [files[0] + (TX_CLUSTER + slot - 2) * 4 + i for slot in range(2) for i in range(3)]
+            # The CD and the installed menu both publish each header last.
+            dynamic = [tx[i] for i in (1, 2, 0, 4, 5, 3)]
+            receipts += list(position3)
+            (dest / 'trio_menu_lbas.inc').write_text('dd ' + ','.join(map(str, [*tx, 0])) + '\n', encoding='ascii')
+            compile_c('trio-journal', 'core/journal.c', '-os', '-oe=0')
+            compile_c('trio-observe', 'core/installer_menu.c', '-os', '-oe=0')
+            assemble('trio-menu-writer', 'bios/ata.asm', '-I', str(dest) + '/',
+                     '-DRB_TRIO_MENU=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+            writer = ['trio-menu-writer', 'trio-journal', 'trio-observe']
+        program = name if multi else 'setup-hdd'
         flags = hdd_flags.copy()
-        if pair:
-            flags.extend(['-dRB_SETUP_SWITCH=1', '-dRB_SETUP_SECOND=1', '-dRB_SETUP_FOLLOW=1', '-dRB_SETUP_PAIR=1'])
-            compile_c('pair-draft', 'core/installer_draft.c', *flags)
-            common = checks('switch-layout', 'setup-hdd-check', 'pair-draft', 'target')
-            assemble('pair-mbr', 'bios/ata.asm', '-DRB_MENU_MBR_ONLY=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+        if multi:
+            flags.extend(['-dRB_SETUP_SWITCH=1', '-dRB_SETUP_SECOND=1', '-dRB_SETUP_FOLLOW=1',
+                          f'-dRB_MULTI_ENTRIES={entries}'])
+            if trio:
+                flags.append('-dRB_SETUP_TRIO=1')
+            else:
+                assemble('pair-mbr', 'bios/ata.asm', '-DRB_MENU_MBR_ONLY=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+            compile_c(stem + '-draft', 'core/installer_draft.c', *flags)
+            common = checks('switch-layout', 'setup-hdd-check', stem + '-draft', 'target',
+                            fat='follow-bounds' if trio else 'fat-image')
         else:
             common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
         # The directory contains the linked file length. Relink once with its
         # actual metadata checksums and fail the build if the length changes.
         stage = bytes(1)
         for _ in range(2):
-            saved, _, meta = release(admin, vbr, bootstrap, stage, disk)
+            saved, _, meta = release(admin, vbr, bootstrap, stage, disk, trio=trio)
             header = (f'#define SETUP_SAVED {saved}UL\n'
                       f'#define SETUP_MODEL "{MODEL:<40}"\n#define SETUP_SERIAL "{disk.serials[0]:<20}"\n')
-            if pair:
+            if multi:
                 header += f'#define PAIR_INTENT {journal}UL\n#define PAIR_RUN {follow[0]}UL\n'
+            if trio:
+                header += (f'#define TRIO_INTENT {third}UL\n#define TRIO_RUN {position3[3]}UL\n'
+                           f'#define TRIO_TX {tx[0]}UL\nstatic const rb_u8 txn_template[64] = {{'
+                           + ','.join(map(str, template)) + '};\n')
             header += 'static const struct { rb_u32 lba, crc; } deployed[] = {\n'
             header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
-            (dest / ('pair_hdd.h' if pair else 'setup_hdd.h')).write_text(header, encoding='ascii')
+            (dest / f'{stem}_hdd.h').write_text(header, encoding='ascii')
             compile_c(name + '-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
             stage = link(name + '-stage2', ['osr2-start', 'osr2-stage', name + '-stage-ui', *common,
-                                         'vbr-handoff', 'pair-mbr' if pair else 'fat-copy-io'],
+                                         'vbr-handoff', *writer],
                          seal_stage2)
-        saved, chunks, final = release(admin, vbr, bootstrap, stage, disk)
+        saved, chunks, final = release(admin, vbr, bootstrap, stage, disk, trio=trio)
         stage_map = (dest / (name + '-stage2.map')).read_text()
-        if final != meta or ('rb_ata_install_write' in stage_map) != pair or 'rb_dos_write_' in stage_map:
+        if ('_rb_installer_menu_observe' in stage_map) != trio or ('_rb_journal_inspect' in stage_map) != trio:
+            raise ValueError('Unexpected HDD switch observer')
+        if final != meta or ('rb_ata_install_write' in stage_map) != multi or 'rb_dos_write_' in stage_map:
             raise ValueError('HDD stage size or permitted writer set changed')
 
         steps = [*chunks, *meta]
-        lbas = [saved, saved + 1, *(lba for lba, data in steps)]
+        dynamic = [saved, saved + 1, *dynamic]
+        lbas = [*dynamic, *(lba for lba, data in steps)]
         if (len(set(lbas)) != len(lbas) or max(lbas) >= end
                 or any(lba <= saved + 1 for lba, data in chunks)):
             raise ValueError('Invalid setup HDD write set')
         if (admin['fat']['sectors_per_cluster'] != 4 or reserved[-1] >= saved
-                or set(reserved + follow).intersection([*files, *lbas])):
+                or set(reserved + follow + list(position3)).intersection([*files, *lbas])):
             raise ValueError('Installer journals overlap HDD deployment')
-        gaps = unused(lbas[:-len(meta)] + (reserved + follow if pair else []))
+        gaps = unused(lbas[:-len(meta)] + receipts)
         header = (native_header +
-                  f'#define HDD_SOURCE {source}\n#define HDD_COUNT {len(lbas)}\n#define HDD_META {2 + len(chunks)}\n')
-        for table, members, rows in (('steps', 'lba, crc', [(saved, 0), (saved + 1, 0),
-                                                          *((lba, crc32(data)) for lba, data in steps)]),
+                  f'#define HDD_SOURCE {source}\n#define HDD_COUNT {len(lbas)}\n'
+                  f'#define HDD_DYNAMIC {len(dynamic)}\n#define HDD_META {len(dynamic) + len(chunks)}\n')
+        for table, members, rows in (('steps', 'lba, crc', [(lba, 0) for lba in dynamic] +
+                                         [(lba, crc32(data)) for lba, data in steps]),
                                     ('gaps', 'first, count', gaps)):
             header += 'static const struct { rb_u32 ' + members + '; } ' + table + '[] = {\n'
             header += ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in rows) + '};\n'
-        (dest / ('pair_release.h' if pair else 'setup_release.h')).write_text(header, encoding='ascii')
-        table = dest / ('setup_pair_lbas.inc' if pair else 'setup_hdd_lbas.inc')
+        (dest / f'{stem}_release.h').write_text(header, encoding='ascii')
+        table = dest / (program.replace('-', '_') + '_lbas.inc')
         table.write_text('dd ' + ','.join(map(str, [*lbas, 0])) + '\n', encoding='ascii')
         bundle = dest / (name + '-release.bin')
         bundle.write_bytes(b''.join(data for _, data in steps))
         assemble(name + '-writer', 'bios/ata.asm', '-I', str(dest) + '/',
-                 '-DRB_SETUP_PAIR=1' if pair else '-DRB_SETUP_HDD=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+                 f'-DRB_SETUP_{stem.upper()}=1' if multi else '-DRB_SETUP_HDD=1', '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
         compile_c(program + '-ui', 'core/installer_hdd.c', *flags)
-        if not pair:
+        if not multi:
             common = checks('setup-hdd-layout', 'setup-hdd-check', 'setup-hdd-draft')
         link(program, ['setup-restart', 'runtime', program + '-ui', 'setup-mbr', *common,
                        'vbr-handoff', 'installer-ide', 'floppy', name + '-writer'], seal_payload)
@@ -241,6 +279,6 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
-    return [*deployment(False), dest / 'setup-switch.bin', dest / 'setup-target.bin',
-            dest / 'setup-follow.bin', *deployment(True), dest / 'setup-third.bin',
-            dest / 'setup-fat3.bin', dest / 'setup-run3.bin']
+    return [*deployment(1), dest / 'setup-switch.bin', dest / 'setup-target.bin',
+            dest / 'setup-follow.bin', *deployment(2), dest / 'setup-third.bin',
+            dest / 'setup-fat3.bin', dest / 'setup-run3.bin', *deployment(3)]
