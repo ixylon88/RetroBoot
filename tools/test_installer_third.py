@@ -11,35 +11,40 @@ from install_reference import DISK_ID
 from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_fat_format_plan import LANGUAGES, builds
-from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, START, SYSTEMS
-from test_installer import CD, STATE_B, boot, check_changes, package, reverse
+from test_install_plan import END, START, SYSTEMS
+from test_installer import CD, STATE_B, boot, check_changes, package
 from test_installer_follow import LBAS, history, progress
 from test_installer_restart import REFS, change
-from test_installer_second import MEDIA, fixture
+from test_installer_second import MEDIA, changes, fixture
 from test_installer_switch import JOURNAL, expected_sectors
 from test_installer_verify import CONFIG, enter
 
 THIRD = CONFIG[1] + 1
 
 
-def approved(work, high, last=2):
-    # P3 -> P1 -> P2 with an adopted DOS serial. The opposite direction
-    # starts with two copies of Windows 95 B on P2 and P3, ending on P1.
-    second, profile, third = (3, 2, 1) if high else (1, 1, 2)
-    serial = None if high else 0x93456781
-    changes = reverse(HIDE_P1) + reverse(SHOW_P3) if high else HIDE_P1 + SHOW_P2
-    size, base = history(work, second, profile, serial, last=last)
+def three_systems(third, last):
+    # The first order repeats Windows 95 B. The second adopts a DOS serial.
+    # The last is the conventional DOS, Windows 95 B, Windows 98 SE layout.
+    return {1: [(2, 2), (3, 2)], 2: [(3, 3), (1, 1)], 3: [(1, 1), (2, 2)]}[third] + [(third, last)]
+
+
+def approved(work, order):
+    (second, profile), (third, _) = order[1:]
+    serial = 0x93456781 if second == 1 else None
+    size, base = history(work, second, profile, serial, order=order)
     records = progress(base, second, serial, False)
     base.update({lba * SECTOR: data for lba, data in zip(LBAS, records)})
-    before = base[0]
-    after, intent = expected_sectors(base, second, changes, history=(base[JOURNAL * SECTOR], records[2]))
-    return size, base, after, intent, second, profile, third, changes
+    after, intent = expected_sectors(base, second, changes(second, third),
+                                     history=(base[JOURNAL * SECTOR], records[2]))
+    return size, base, after, intent
 
 
-def campaign(exe, bios, work, shipped, scope, *, raw=None):
+def campaign(exe, bios, work, shipped, scope, *, raw=None, order=None, continued=False):
     programs = builds('setup-third', embedded=True)
     raw, oracle = raw or work / 'third.raw', work / 'expected.raw'
-    size, base, after, intent, second, profile, third, changes = approved(work, scope == 'recovery')
+    order = order or (three_systems(1, 1) if scope == 'recovery' else three_systems(2, 2))
+    (second, profile), (third, last) = order[1:]
+    size, base, after, intent = approved(work, order)
     before = base[0]
     span = END[third] - START[third] + 1
 
@@ -60,9 +65,9 @@ def campaign(exe, bios, work, shipped, scope, *, raw=None):
         rows = page(None, 'SWITCH REVIEW', ui['WZ_SWITCH_RESUME' if resume else 'WZ_THIRD_NEW'],
                     ui['WZ_THIRD_STOP'], ui['WZ_HD_CONFIRM'], f'0x{THIRD:08X}')
         if (rows[8][:40].split() != [f'P{second}', *SYSTEMS[profile - 1].split()]
-                or rows[9].split() != ['->', f'P{third}', *SYSTEMS[third - 1].split()]):
+                or rows[9].split() != ['->', f'P{third}', *SYSTEMS[last - 1].split()]):
             raise ValueError('Wrong source or target in F1')
-        check_changes(rows[:17], ui, [item for item in changes if item[2] >= cut])
+        check_changes(rows[:17], ui, [item for item in changes(second, third) if item[2] >= cut])
 
     def confirm(page, ui, **options):
         review(page, ui, **options)
@@ -166,7 +171,10 @@ def campaign(exe, bios, work, shipped, scope, *, raw=None):
             image(after[:451] + before[451:], intent)
             with case('no active primary') as (page, ui):
                 review(page, ui, resume=True, cut=451)
-        image(after[:cut] + before[cut:], prior)
+        if continued:
+            compare(before, bytes(SECTOR))
+        else:
+            image(after[:cut] + before[cut:], prior)
         writes = (0,) if cut else (THIRD, 0)
         with case(scope, 'en' if cut else 'de', writes=writes, minimum_reads=span) as (page, ui):
             confirm(page, ui, resume=any(prior), cut=cut)

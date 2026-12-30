@@ -22,6 +22,8 @@ from test_installer import BACKUP, CD, DISK, STATE_A, STATE_B, boot, package
 from test_installer_prepare import ORDERS, REFS, history, sample
 
 PASS = 'RB HANDOFF PASS'
+# Independent expectation for Windows 98 SE, Windows 98 FE and Windows Me.
+RELEASE_CD = (3, 4, 7)
 PLANS = {**ORDERS, 3: [(3, 3), (1, 1), (2, 2)]}
 
 
@@ -143,7 +145,7 @@ def campaign(exe, bios, work, shipped, wizard, freedos):
     cases = list(PLANS.items()) + [(slot, [(slot, profile)]) for slot, profile in extra]
     for slot, order in cases:
         size, base, state = target(work, slot, order)
-        release = order[0][1] in (3, 4, 7)
+        release = order[0][1] in RELEASE_CD
         label = f'P{slot} {SYSTEMS[order[0][1] - 1]}'
         # Ordinary data changes on shared L1 and L3 leave the installation
         # records intact. The full disk comparisons below include both markers.

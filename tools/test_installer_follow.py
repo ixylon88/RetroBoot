@@ -15,7 +15,7 @@ from setup_toolchain import sha256
 from test_fat_format_plan import LANGUAGES, builds
 from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, START, SYSTEMS
 from test_installer import BACKUP, CD, STATE_A, boot, check_changes, package, reverse
-from test_installer_restart import PASS, REFS, change, check_cd_release, target, with_freedos
+from test_installer_restart import PASS, REFS, RELEASE_CD, change, check_cd_release, target, with_freedos
 from test_installer_second import HOLD, MEDIA, fixture
 from test_installer_switch import JOURNAL
 from test_installer_verify import CONFIG, boot_fields, enter, next_range
@@ -23,9 +23,9 @@ from test_installer_verify import CONFIG, boot_fields, enter, next_range
 LBAS = (STATE_A + 1, STATE_A + 2, STATE_A + 3)
 
 
-def history(work, slot, profile, serial=None, dos=False, *, pair_only=False, last=2):
+def history(work, slot, profile, serial=None, dos=False, *, pair_only=False, order=None):
     """Overlay only a test volume on the confirmed F4 disk. Derive F3 sectors independently."""
-    size, switched, steps, _ = fixture(work, slot, profile, pair_only=pair_only, last=last)
+    size, switched, steps, _ = fixture(work, slot, profile, pair_only=pair_only, order=order)
     base = {**switched, HOLD * SECTOR: steps[0][1], MEDIA * SECTOR: steps[-1][1]}
     overlay(work, base, slot, profile, serial, dos)
     return size, base
@@ -205,7 +205,7 @@ def campaign(exe, bios, work, shipped, scope, *, final=None, raw=None):
                 page(key, event + 'APPROVED', ui['WZ_PREP_EXIT' if final else 'WZ_NEXT_KEYS'], ui['READ_ONLY'], timeout=120)
             else:
                 page(key, ('RESTART BOOT', 'TRIAL BOOT')[n], timeout=120)
-        check_cd_release(work, n < 2 and profile == 3)
+        check_cd_release(work, n < 2 and profile in RELEASE_CD)
         compare(n + 1)
 
     if scope == 'guards':
@@ -286,7 +286,7 @@ def campaign(exe, bios, work, shipped, scope, *, final=None, raw=None):
             with case('repeat', guest=guest) as (page, ui):
                 page(confirm(page, ui, None), 'RESTART BOOT', timeout=120)
             compare(1)
-        if serial:
+        if serial and not installed_disk:
             change(raw, REFS[slot].first_unowned + 3 * 64, 0, b'!')
             with case('changed DOS files') as (page, ui):
                 page(None, 'BLOCKED', ui[label + 'BAD'], timeout=120)

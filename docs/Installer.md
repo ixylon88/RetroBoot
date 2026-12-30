@@ -1460,7 +1460,23 @@ is compared with an independent whole-disk image.
 The FAT32 case carries the same disk from **F1** through handoff, an
 external FreeDOS volume check, a test installation confined to P2, and
 third approval. The two CI groups run with `--case fat` and `--case run`.
-The fixtures exercise the CD transitions independently of original Setup.
+The latter exercises all seven third-system profiles, including FAT16
+on P1 and both FAT32 targets.
+
+Two longer runs are available separately. Each uses one disposable raw
+disk throughout and compares it against independent whole-disk images.
+
+- `python3 tools/test_installer_final.py --case fat-p3 --freedos` follows
+  **F1 → F9 → F10** for Windows 98 SE on P3 after DOS on P1 and Windows
+  95 B on P2. The external FreeDOS probe checks the empty P3 as C:.
+- `python3 tools/test_installer_final.py --case chain --freedos` starts
+  at the first return to **F5**. It follows Windows 98 SE on P3, DOS
+  with a changed FAT16 serial on P1 and Windows 95 B on P2 through
+  **F7 → F4 → F3 → F1 → F9 → F10**. Each approval and both switches
+  remain on disk for the next step.
+
+Test volumes stand in for external Setup. Neither run installs Microsoft
+software or deploys a three-entry HDD menu.
 
 `python3 tools/test_installer_pair.py --freedos` checks **F2**, both HDD
 selections without a CD, duplicate names, interrupted switches in both

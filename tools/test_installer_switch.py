@@ -62,7 +62,7 @@ def expected_sectors(base, first=3, changes=CHANGES, *, history=None):
     return bytes(after), seal(head + before[:440] + parent + bytes(4))
 
 
-def campaign(exe, bios, work, shipped, scope, *, raw=None):
+def campaign(exe, bios, work, shipped, scope, *, raw=None, continued=False):
     programs = builds('setup-switch', embedded=True)
     raw = raw or work / 'fixture.raw'
     oracle = work / 'expected.raw'
@@ -181,7 +181,10 @@ def campaign(exe, bios, work, shipped, scope, *, raw=None):
     span = END[1] - START[1] + 1
     for name, lang, cut, writes in (('normal', 'de', 0, (JOURNAL, 0)), ('recovery', 'en', 447, (0,))):
         if scope in ('all', name):
-            image(mbr=after[:cut] + before[cut:], journal=intent if cut else bytes(SECTOR))
+            if continued:
+                compare(before, bytes(SECTOR))
+            else:
+                image(mbr=after[:cut] + before[cut:], journal=intent if cut else bytes(SECTOR))
             with case(name, lang, writes=writes, minimum_reads=span) as (page, ui):
                 confirm(page, ui, resume=bool(cut), cut=cut)
                 page(ui['WZ_TRIAL_KEY'].lower(), 'SWITCH CHECK', ui['WZ_NEXT_SCAN'])

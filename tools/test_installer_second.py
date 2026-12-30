@@ -13,7 +13,7 @@ from rescue_text import load_catalog
 from setup_toolchain import sha256
 from test_fat_format_plan import LANGUAGES, builds
 from test_fat_format_write import formatted_fat16, formatted_fat32
-from test_install_plan import END, SHOW_P2, SHOW_P3, SYSTEMS
+from test_install_plan import END, HIDE_P1, SHOW_P2, SHOW_P3, SYSTEMS
 from test_installer import CD, boot, package, reverse
 from test_installer_prepare import external_boot
 from test_installer_restart import REFS, change
@@ -23,18 +23,25 @@ from test_installer_verify import enter, records
 HOLD, MEDIA = JOURNAL + 1, JOURNAL + 2
 
 
-def fixture(work, slot, profile=2, *, pair_only=False, last=2):
+def changes(source, target):
+    """The isolated MBR changes only the visibility of the two named primaries."""
+    show = {1: reverse(HIDE_P1), 2: SHOW_P2, 3: SHOW_P3}
+    return sorted(reverse(show[source]) + show[target], key=lambda item: item[2])
+
+
+def fixture(work, slot, profile=2, *, pair_only=False, order=None):
     """Independent host records, FAT bytes and order. The first volume is already approved."""
-    if slot == 1:
-        size, _, base, _, _, ready = records(work, 3, order=[(3, 3), (1, 1), (2, last)])
-        after, intent = expected_sectors(base)
-    elif slot == 2:
-        size, _, base, _, _, ready = records(work, 3, order=[(3, 3), (2, profile), (1, 1)])
-        after, intent = expected_sectors(base, 3, reverse(SHOW_P3) + SHOW_P2)
-    else:
-        order = [(2, 2), (3, profile)] + ([] if pair_only else [(1, 1)])
-        size, _, base, _, _, ready = records(work, 2, order=order)
-        after, intent = expected_sectors(base, 2, reverse(SHOW_P2) + SHOW_P3)
+    if order is None:
+        order = {1: [(3, 3), (1, 1), (2, 2)],
+                 2: [(3, 3), (2, profile), (1, 1)],
+                 3: [(2, 2), (3, profile), (1, 1)]}[slot]
+    first = order[0][0]
+    size, _, base, _, _, ready = records(work, first, order=order[:2] if pair_only else order)
+    if first == 1:
+        # The F5 refusal fixture intentionally occupies the end of P2.
+        # This independent approved layout needs that target to be empty.
+        del ready[END[2] * SECTOR]
+    after, intent = expected_sectors(base, first, changes(first, slot))
     ref = REFS[slot]
     body = intent[8:500] + struct.pack('<II', ref.start, ref.length) + bytes(4)
     fat = (formatted_fat16 if slot == 1 else formatted_fat32)(ref, DISK_ID)
@@ -48,19 +55,19 @@ def campaign(exe, bios, work, shipped, scope, freedos=False, *, final=None, raw=
     oracle = work / 'expected.raw'
     event, label = ('FAT3 ', 'WZ_FAT3_') if final else ('SECOND ', 'WZ_SECOND_')
     if final:
-        size, switched, steps, before, slot = final
-        first, profile = (3, 1) if slot == 1 else (1, 2)
+        size, switched, steps, before, order = final
+        (first, source_profile), (slot, profile) = order[1:]
         journal, hold, receipt = (steps[0][0] + n for n in (-1, 0, 1))
         key, select = 'F9', dict(fat3=True)
     else:
         slot = 3 if scope == 'fat32' else 1
         size, switched, steps, before = fixture(work, slot)
         first, profile = (3, 1) if slot == 1 else (2, 2)
+        source_profile = first
         journal, hold, receipt = JOURNAL, HOLD, MEDIA
         key, select = 'F4', dict(second=True)
     switched_disk = raw is not None
     raw = raw or work / 'second.raw'
-    source_profile = 2 if final and first == 3 else first
     prev_file = REFS[first].first_unowned + 192 if first == 1 else REFS[first].root + 24
     ref = REFS[slot]
     lbas = tuple(lba for lba, _ in steps)
