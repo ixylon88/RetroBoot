@@ -20,6 +20,9 @@ org 0x7C00
     %define SWITCH_END (HDD_END + (RB_SWITCH_BYTES + 511) / 512)
     %define TARGET_END (SWITCH_END + (RB_TARGET_BYTES + 511) / 512)
     %define FOLLOW_END (TARGET_END + (RB_FOLLOW_BYTES + 511) / 512)
+    %if RB_THIRD_BYTES < 33 || RB_THIRD_BYTES > RB_HDD_FILE_MAX
+        %error Invalid third target switch payload size
+    %endif
     %if RB_PAIR_BYTES < 33 || RB_PAIR_BYTES > RB_HDD_FILE_MAX
         %error Invalid two-system deployment payload size
     %endif
@@ -305,15 +308,15 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .load
-    ; F2..F7 are six adjacent 8-byte descriptors. Reject all
+    ; F1..F7 are seven adjacent 8-byte descriptors. Reject all
     ; ordinary, extended and out-of-range keys before indexing them.
     test al, al
     jnz .choose
-    sub ah, 0x3c
-    cmp ah, 5
+    sub ah, 0x3b
+    cmp ah, 6
     ja .choose
     shr ax, 5
-    add ax, pair_program
+    add ax, third_program
     xchg ax, bp
 .load:
     jmp .selected
@@ -360,6 +363,8 @@ first_program dw 33, RB_RESCUE_BYTES
     dd RB_RESCUE_CRC
 second_program dw FIRST_END, RB_SECOND_BYTES
     dd RB_SECOND_CRC
+third_program dw RB_THIRD_LBA, RB_THIRD_BYTES
+    dd RB_THIRD_CRC
 pair_program dw FOLLOW_END, RB_PAIR_BYTES
     dd RB_PAIR_CRC
 follow_program dw TARGET_END, RB_FOLLOW_BYTES
@@ -372,7 +377,7 @@ hdd_program dw RESTART_END, RB_HDD_BYTES
     dd RB_HDD_CRC
 switch_program dw HDD_END, RB_SWITCH_BYTES
     dd RB_SWITCH_CRC
-menu db 10, 'RetroBoot', 13, 10, 10, RB_BOOT_MENU, 13, 10, 0
+menu db 10, 'RB', 10, 10, RB_BOOT_MENU, 13, 10, 0
 ready db 'RB CD READY', 10      ; must immediately follow menu
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.

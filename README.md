@@ -36,6 +36,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | CD key | Purpose |
 | --- | --- |
 | **Enter** | Open the installation wizard |
+| **F1** | [Switch to the empty third target](docs/Installer.md#switch-to-the-third-target) or resume the switch before HDD deployment |
 | **F2** | [Install the two-system HDD menu](docs/Installer.md#two-system-hdd-menu) after both approvals |
 | **F3** | [Restart, verify and approve the second system](docs/Installer.md#restart-and-approve-the-second-system) after the F4 handoff |
 | **F4** | [Prepare the active second target after F7](docs/Installer.md#prepare-and-hand-off-the-second-target) and separately record the media handoff |
@@ -93,10 +94,16 @@ copy, **F3** restarts the **second** system in the saved order. A separate
 **V** trial and a cold return to **F3** allow approval. The first approval
 stays intact. For a three-entry plan, **N** on the **F3** approval screen
 [checks the third target](docs/Installer.md#check-the-third-target)
-and previews the switch without writing. **F2** installs the joint menu
-for the two approved systems.
+and previews the switch without writing. Save a complete copy of the
+powered-off disk here. Two separate tests start from this point.
 
-With the CD removed, **1** and **2** select entries in installation
+- **F1** switches to the empty third primary after fresh confirmation.
+  In P3 → P1 → P2 this makes P2 active. A cold return to F1 can complete
+  an interrupted switch. Stop here. There is no third format or boot yet.
+- **F2** installs the joint menu for the two approved systems on a copy
+  with the second primary still active and no F1 journal.
+
+With the CD removed after F2, **1** and **2** select entries in installation
 order. **Enter** boots the active system without writing. Switching
 requires a further **Y** (German **J**). Only the two active flags and
 two visibility bytes in LBA 0 change. After an interrupted switch, the

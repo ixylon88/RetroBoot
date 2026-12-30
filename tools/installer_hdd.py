@@ -14,6 +14,7 @@ except ImportError:
 # Fixed starts on the same emulated FAT12 floppy. The CD builder checks both extents.
 SOURCE = 768
 PAIR_SOURCE = 896
+THIRD_SOURCE = 1024
 MODEL = 'VBOX HARDDISK'
 
 
@@ -89,6 +90,10 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     # F3 can only append the three second-system restart records in
     # RBSTATE.A cluster slack. No FAT, MBR or state file destination.
     follow = follow_lbas(files)
+    # F1 has exactly one private sector, in the slack of RBCFG.B.
+    third = files[1] + 1
+    if not files[1] < third < files[2] or third in reserved + follow:
+        raise ValueError('Third switch journal overlaps installer history')
 
     def deployment(pair):
         name = 'setup-pair' if pair else 'setup'
@@ -153,13 +158,16 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
                        'vbr-handoff', 'installer-ide', 'floppy', name + '-writer'], seal_payload)
         return [bundle, dest / (name + '-stage2.bin'), dest / (program + '.bin')]
 
-    for program, allowed in (('switch', [journal]), ('target', reserved), ('follow', reserved + follow)):
+    for program, allowed in (('switch', [journal]), ('target', reserved), ('follow', reserved + follow),
+                             ('third', reserved + follow + [third])):
         ranges = ''.join(f'    {{{a}UL, {b}UL}},\n' for a, b in unused(allowed))
         header = (native_header +
                   f'#define SWITCH_LBA {journal}UL\n'
                   'static const struct { rb_u32 first, count; } gaps[] = {\n' + ranges + '};\n')
-        if program == 'follow':
+        if program in ('follow', 'third'):
             header += f'#define FOLLOW_LBA {follow[0]}UL\n'
+        if program == 'third':
+            header += f'#define THIRD_LBA {third}UL\n'
         (dest / f'setup_{program}.h').write_text(header, encoding='ascii')
     (dest / 'setup_switch_lbas.inc').write_text(f'dd {journal},0\n', encoding='ascii')
     assemble('switch-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_SWITCH=1',
@@ -196,9 +204,19 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     if ('_rb_handoff' not in symbols or '_rb_trial_check_next' not in symbols
             or any(s in symbols for s in ('_rb_trial_stage', '_rb_trial_advance', '_rb_fat_empty_sector'))):
         raise ValueError('Invalid F3 handoff, preview or writer set')
-    for program in ('setup-switch', 'setup-target'):
+    (dest / 'setup_third_lbas.inc').write_text(f'dd {third},0\n', encoding='ascii')
+    assemble('third-writer', 'bios/ata.asm', '-I', str(dest) + '/', '-DRB_SETUP_THIRD=1',
+             '-DRB_INSTALL_VIEW=1', '-DRB_FORMAT_COPY=1')
+    compile_c('third-ui', 'core/installer_switch.c', *flags, '-dRB_SETUP_THIRD=1')
+    common = checks('switch-layout', 'restart-preview', 'follow-draft', 'target', fat='follow-bounds')
+    link('setup-third', ['setup-restart', 'runtime', 'third-ui', 'setup-mbr', *common,
+                         'installer-ide', 'floppy', 'third-writer'], seal_payload)
+    symbols = (dest / 'setup-third.map').read_text()
+    if '_rb_trial_check_next' not in symbols or '_rb_fat_empty_sector' in symbols:
+        raise ValueError('Invalid F1 approval checks or FAT writer')
+    for program in ('setup-switch', 'setup-target', 'setup-third'):
         symbols = (dest / f'{program}.map').read_text()
         if any(symbol in symbols for symbol in ('_rb_handoff', '_rb_trial_stage', '_rb_trial_advance')):
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
     return [*deployment(False), dest / 'setup-switch.bin', dest / 'setup-target.bin',
-            dest / 'setup-follow.bin', *deployment(True)]
+            dest / 'setup-follow.bin', *deployment(True), dest / 'setup-third.bin']

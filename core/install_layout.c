@@ -57,7 +57,7 @@ static rb_u16 __cdecl table_read(rb_u32 lba, rb_u8 *out, void *opaque)
         for (b = 0; b < 512; ++b) { out[b] = s->tables[i][b]; }
 #ifdef RB_SETUP_SWITCH
         /* During a torn high-to-low switch two primaries may be active.
-           Only the F7 walker's scratch copy ignores the extra active bit.
+           Only switch walkers ignore the extra active bit in a scratch copy.
            The snapshot retains every byte for the ordered journal check. */
         if (!i) {
             rb_u16 active = 0;
@@ -193,7 +193,7 @@ void rb_install_render(rb_install_tables out, const rb_install_tables in, rb_u16
     }
 }
 
-/* The F6 and F7 programs use the wizard screen instead of the console report. */
+/* The deployment and switch programs use the wizard screen instead of the console report. */
 #if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_SWITCH)
 void rb_install_target(const rb_install_snapshot *s)
 {

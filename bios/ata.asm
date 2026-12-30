@@ -419,6 +419,8 @@ transfer:
 install_lbas:
 %ifdef RB_SETUP_PAIR
 %include "setup_pair_lbas.inc"
+%elifdef RB_SETUP_THIRD
+%include "setup_third_lbas.inc"
 %elifdef RB_SETUP_FOLLOW
 %include "setup_follow_lbas.inc"
 %elifdef RB_SETUP_SECOND

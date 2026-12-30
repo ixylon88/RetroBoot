@@ -168,6 +168,15 @@ including on cancellation and changes to a file or approval. A two-entry
 control has no third choice. The focused command after both builds is
 `python3 tools/test_installer_follow.py --case third`.
 
+The [F1 switch to the third target](InstallationState.md#switching-to-the-third-target)
+has a separate journal. The host model checks 582 orders × 2 sectors ×
+513 prefix lengths = 597,132 interruption positions, including both
+endpoints. The [QEMU campaign](../tools/test_installer_third.py) checks
+both switch directions, interrupted journal and MBR writes, changes
+during the scan, cancellation, write and flush failures, and cold
+reopening. It compares the resulting disk with an independent image.
+The focused command is `python3 tools/test_installer_third.py`.
+
 The [two-system HDD menu](Installer.md#two-system-hdd-menu) adds two
 switch directions to each of the 710 multi-entry plans. The host model
 checks 710 × 2 × 513 = 728,460 interruption positions. The
@@ -178,8 +187,8 @@ files or missing history. Whole-disk comparisons check the expected
 bytes after each step. The optional FreeDOS case starts P2 from the HDD.
 
 **Remaining work for [#51](https://github.com/ixylon88/RetroBoot/issues/51).**
-Switching to the third target, preparing it, approving it and booting
-all three entries remain open, as do consecutive original-media installations.
+Preparing and approving the third target and booting all three entries
+remain open, as do consecutive original-media installations.
 The first proposed original-media run is P3 (98 SE), P1 (DOS 6.22), then P2 (95 B OSR2.1). Separate cold
 boots and checks of earlier volumes are required after each addition.
 

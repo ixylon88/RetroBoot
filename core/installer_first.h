@@ -34,7 +34,7 @@ static const char *isolated(rb_u16 slot)
     rb_install_render(expected, rb_setup_original, slot + 1);
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
 #ifdef RB_SETUP_SWITCH
-        /* F7 separately verifies the full MBR against both ordered views
+        /* Each switch verifies the full MBR against both ordered views
            and the journal. All EBRs must still match the isolated view. */
         if (!i) { continue; }
 #endif

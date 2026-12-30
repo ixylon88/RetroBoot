@@ -340,17 +340,17 @@ static void second_cuts(const rb_u8 *intent)
 
 /* Exercise both sector boundaries for every multi-target plan. Compare
    against independent byte changes derived from slot positions. */
-static void power_cuts(void)
+static void power_cuts(rb_u16 step)
 {
     rb_install_tables projected;
     rb_trial_info info;
     rb_setup_volume volume;
-    rb_u32 digest[2] = {23, 42};
+    rb_u32 digest[2] = {23, 42}, history[2] = {0x12345678, 0xabcdefab};
     sector after, mixed, reverse, record, journal, bad;
     const rb_u8 *before = tables[0];
-    rb_u16 first = 446 + 16 * slots[0], second = 446 + 16 * slots[1], i;
+    rb_u16 first = 446 + 16 * slots[step - 1], second = 446 + 16 * slots[step], i;
     int status;
-    rb_setup_view(&plan, 2, projected);
+    rb_setup_view(&plan, step + 1, projected);
     memcpy(after, before, 512);
     CHECK(after[first] == 0x80 && !after[second] && !(after[first+4] & 16) && (after[second+4] & 16));
     after[first] = 0;
@@ -362,8 +362,19 @@ static void power_cuts(void)
     rb_trial_get(&info);
     memset(&volume, 0, sizeof(volume));
     volume.boot_crc = info.vbr_crc;
-    switch_record(record, before, after, &info, &volume, digest);
-    second_cuts(record);
+    if (step == 1) {
+        switch_record(record, before, after, &info, &volume, digest);
+        second_cuts(record);
+    } else {
+        switch_build(record, before, after, &info, &volume, digest, history);
+        CHECK(!memcmp(record, "RBNEXT02", 8) && !memcmp(record + 500, history, 8));
+        for (i = 0; i < 2; ++i) {
+            history[i] ^= 1;
+            switch_build(bad, before, after, &info, &volume, digest, history);
+            CHECK(!switch_status(after, record, bad, before, after));
+            history[i] ^= 1;
+        }
+    }
     memcpy(reverse, after, 512);
     memcpy(mixed, before, 512);
     memset(journal, 0, 512);
@@ -375,6 +386,10 @@ static void power_cuts(void)
         }
         status = switch_status(mixed, record, record, before, after);
         CHECK(status == (!memcmp(mixed, after, 512) ? SWITCH_DONE : SWITCH_INTENT));
+        if (memcmp(mixed, before, 512) && memcmp(mixed, after, 512)) {
+            CHECK(!switch_status(reverse, record, record, before, after));
+            CHECK(!switch_status(mixed, record, record, after, before));
+        }
         CHECK(pair_view(mixed, before, after) == (!memcmp(mixed, before, 512) ? PAIR_FIRST :
               !memcmp(mixed, after, 512) ? PAIR_SECOND : PAIR_TO_SECOND));
         CHECK(pair_view(reverse, before, after) == (!memcmp(reverse, after, 512) ? PAIR_SECOND :
@@ -404,7 +419,7 @@ static void power_cuts(void)
     CHECK(pair_view(mixed, before, after) == PAIR_INVALID);
     CHECK(!switch_status(mixed, journal, record, before, after));
     ++volume.sizes[0];
-    switch_record(bad, before, after, &info, &volume, digest);
+    switch_build(bad, before, after, &info, &volume, digest, step == 1 ? NULL : history);
     CHECK(!switch_status(before, journal, bad, before, after));
     CHECK(!writes);
 }
@@ -439,13 +454,14 @@ static void restart(void)
     check_next(1);
     check_next(3);
     if (count > 1) {
-        power_cuts();
+        power_cuts(1);
         /* Reproduce the second isolated view. QEMU separately checks
            actual F4/F3 receipts and both installed volumes. */
         rb_install_render(tables, original, slots[1] + 1);
         memcpy(plan.base.tables, tables, sizeof(tables));
         occupied |= 1U << slots[1];
         check_next(2);
+        if (count == 3) { power_cuts(2); }
         occupied = 1U << slots[0];
         rb_install_render(tables, original, slots[0] + 1);
         /* A later entry cannot grant itself approval, even with a valid CRC. */

@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        campaign: [switch, second, follow, pair]
+        campaign: [switch, second, follow, pair, third]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -75,8 +75,8 @@ jobs:
           python3 tools/build_rescue.py --language de
       - name: Prepare CD packaging
         run: make iso-deps
-      - name: Check second-target writes and recovery after interruption
-        run: python3 tools/test_installer_${{ matrix.campaign }}.py ${{ matrix.campaign != 'switch' && '--freedos' || '' }}
+      - name: Check installation writes and recovery after interruption
+        run: python3 tools/test_installer_${{ matrix.campaign }}.py ${{ matrix.campaign != 'switch' && matrix.campaign != 'third' && '--freedos' || '' }}
 
   installer-profiles:
     runs-on: ubuntu-24.04
