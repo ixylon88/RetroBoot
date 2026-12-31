@@ -156,6 +156,54 @@ P2 and 936653 on P3). Neither volume had a standalone `VMM.VXD` in
 `SYSTEM` or `SYSTEM\VMM32`. No version for an individual VMM module was
 inferred from the container size or the other five files.
 
+### When VMM32.VXD changes
+
+In the [second three-system run](InstallerTrioAlternate.md), the first
+Windows boot changed the container signature and size. The signature
+below is the pair of bytes at the file offset stored in the DOS header
+at `0x3C`. The W4 file retained its entire SHA-256 through approval.
+
+| Volume | At first restart review | After first Windows boot |
+| --- | --- | --- |
+| 95 B, P2 | W3, 411132 bytes | W4, 710253 bytes |
+| 98 SE, P3 | W3, 475084 bytes | W4, 936653 bytes |
+
+A comparison of container hashes needs the Setup stage as well as the
+release. This transition occurred without installing a USB supplement.
+
+### Why the hash of USER.EXE can differ
+
+In the [second run](InstallerTrioAlternate.md), the `SYSTEM\USER.EXE`
+hash on each Windows volume differed from the corresponding hash in the
+[first run](InstallerTrio.md#versions-on-the-installed-volumes). The other
+four files matched on each volume.
+Both version fields in each copy of `USER.EXE` stayed at the values above.
+
+Comparing the installed files with fresh extractions from the German CDs
+isolated every difference to three fields. The original placeholders were
+identical across both CDs. Offsets below are zero-based **file offsets**
+for these specific binaries. Counts compare the installed file to its CD.
+
+| Field | Bytes examined | 95 B offset | Bytes changed | 98 SE offset | Bytes changed |
+| --- | ---: | --- | ---: | --- | ---: |
+| Name | 30 | `0x0006C64C` | 11 | `0x0008388C` | 11 |
+| Organization | 30 | `0x0006C66B` | 19 | `0x000838AB` | 19 |
+| Product ID | 23 | `0x0006C734` | 20 | `0x00083975` | 23 |
+| Total changed | | | **50** | | **53** |
+
+- **95 B** (`WIN95_04.CAB` and `WIN95_05.CAB`, 521344 bytes). By the first F10 review
+  the file already contained the nine-byte test name, a blank organization and an
+  OEM-format product ID.
+- **98 SE** (`WIN98_44.CAB` and `WIN98_45.CAB`, 550567 bytes). The fields contained spaces
+  at the first F5 review. By the next review only nine bytes had changed,
+  all in the name. The other two fields still contained spaces at approval.
+
+Comparing **two installations** is a different test. Changing just the
+capitalization of the name in an in-memory copy reproduced the earlier
+SHA-256 for each release. A hash mismatch alone cannot establish that an
+update was installed. An inventory can report the versions and offset
+ranges without disclosing names, product IDs or installed executables.
+
 ### Which USB version does VMM report?
 
 The German OSR2.1 `OTHER\USB\USBSUPP.EXE` and the one under
