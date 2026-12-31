@@ -212,7 +212,8 @@ recognized the committed pair. Full comparisons confirmed that all three
 checks left their input disks unchanged. The ten versioned Windows files
 also matched their complete hashes from the third approval.
 
-This run covers the stated order and reference geometry. The alternate
-installation order, other hardware and actual power cuts remain separate
-tests. [Automated interruption tests](../tools/test_installer_trio.py)
-use generated media.
+The [second run](InstallerTrioAlternate.md) puts Windows 98 SE first,
+DOS second and Windows 95 B last on the same reference layout. The
+[automated interruption tests](../tools/test_installer_trio.py) use
+generated media. Physical hardware and actual power cuts need separate
+tests.

@@ -232,7 +232,8 @@ für alle drei Kontrollen eine unveränderte Platte. Auch die Prüfsummen
 der zehn Windows-Dateien aus der Versionsprüfung stimmten mit dem Stand
 bei der dritten Freigabe überein.
 
-Der Versuch belegt die genannte Reihenfolge auf der Referenzgeometrie.
-Die alternative Installationsreihenfolge, andere Hardware und echte
-Stromausfälle erfordern separate Tests. Die [automatisierten Unterbrechungstests](../tools/test_installer_trio.py)
-verwenden generierte Testplatten.
+Der [zweite Durchlauf](InstallerTrioAlternate.de.md) beginnt auf derselben
+Referenzgeometrie mit Windows 98 SE. Danach folgen DOS und Windows 95 B.
+Die [automatisierten Unterbrechungstests](../tools/test_installer_trio.py)
+verwenden generierte Testplatten. Physische Hardware und echte
+Stromausfälle erfordern eigene Tests.

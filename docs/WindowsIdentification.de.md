@@ -176,6 +176,57 @@ fehlte jeweils in `SYSTEM` und `SYSTEM\VMM32`. Aus der Containergröße
 oder den fünf anderen Dateien lässt sich die Version des eingebetteten
 VMM-Moduls nicht ablesen.
 
+### Wann sich VMM32.VXD ändert
+
+Beim [zweiten Dreifachtest](InstallerTrioAlternate.de.md) änderten sich
+Signatur und Größe des Containers während des ersten Windows-Starts.
+Die Signatur besteht hier aus den zwei Bytes am Dateioffset, der im
+DOS-Kopf bei `0x3C` steht. Die SHA-256-Prüfsumme der gesamten W4-Datei
+blieb bis zur Freigabe gleich.
+
+| Partition | Vor dem ersten Neustart | Nach dem ersten Windows-Start |
+| --- | --- | --- |
+| 95 B, P2 | W3, 411132 Byte | W4, 710253 Byte |
+| 98 SE, P3 | W3, 475084 Byte | W4, 936653 Byte |
+
+Für den Vergleich der Prüfsummen ist neben der Ausgabe auch die
+Installationsphase wichtig. Der Wechsel erfolgte ohne USB-Zusatzpaket.
+
+### Warum die Prüfsumme von USER.EXE abweichen kann
+
+Beim [zweiten Durchlauf](InstallerTrioAlternate.de.md) hatte
+`SYSTEM\USER.EXE` bei beiden Windows-Ausgaben eine andere Prüfsumme als
+beim [ersten Durchlauf](InstallerTrio.de.md). Die vier übrigen Dateien
+je Ausgabe stimmten überein. Beide Versionsfelder von `USER.EXE` behielten
+jeweils die oben aufgeführten Werte.
+
+Der Vergleich mit den frisch von den deutschen CDs entpackten Dateien
+grenzte alle Unterschiede auf drei Felder ein. Die Platzhalter waren auf
+beiden CDs identisch. Die **Dateioffsets** zählen ab null und gelten für
+genau diese Dateien. Gezählt sind die Abweichungen zur jeweiligen CD.
+
+| Feld | Geprüfte Bytes | Offset 95 B | Geänderte Bytes | Offset 98 SE | Geänderte Bytes |
+| --- | ---: | --- | ---: | --- | ---: |
+| Name | 30 | `0x0006C64C` | 11 | `0x0008388C` | 11 |
+| Organisation | 30 | `0x0006C66B` | 19 | `0x000838AB` | 19 |
+| Produkt-ID | 23 | `0x0006C734` | 20 | `0x00083975` | 23 |
+| Insgesamt geändert | | | **50** | | **53** |
+
+- **95 B** (`WIN95_04.CAB` und `WIN95_05.CAB`, 521344 Byte). Schon bei der ersten
+  F10-Prüfung enthielt die Datei den neun Byte langen Testnamen, eine
+  leere Organisation und eine Produkt-ID im OEM-Format.
+- **98 SE** (`WIN98_44.CAB` und `WIN98_45.CAB`, 550567 Byte). Bei der ersten F5-Prüfung
+  enthielten die drei Felder Leerzeichen. Bis zur zweiten Prüfung
+  änderten sich nur neun Bytes im Namen. Die anderen beiden Felder
+  enthielten auch bei der Freigabe noch Leerzeichen.
+
+Beim Vergleich **zweier Installationen** derselben Ausgabe reichte es
+jeweils aus, die Großschreibung des Testnamens in einer Kopie im
+Arbeitsspeicher anzupassen. Damit stimmte die SHA-256-Prüfsumme exakt mit
+der früheren Installation überein. Eine abweichende Prüfsumme allein
+belegt kein Update. Eine Bestandsaufnahme kann Versionen und Bereiche
+angeben, ohne Namen, Produkt-IDs oder installierte Dateien offenzulegen.
+
 ### Welche USB-Version meldet VMM?
 
 Die deutsche `OTHER\USB\USBSUPP.EXE` von OSR2.1 stimmt mit der Datei unter
