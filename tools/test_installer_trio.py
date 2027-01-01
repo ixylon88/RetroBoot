@@ -28,13 +28,8 @@ from test_installer_verify import CONFIG, boot_fields, enter
 A, B = SAVED + 168, SAVED + 172
 
 
-def campaign(exe, bios, work, shipped, scope):
-    dos = scope in ('freedos', 'chain')
-    if scope == 'chain':
-        complete(exe, bios, work, shipped, 'chain', True)
-    lang = 'de' if scope == 'duplicates' else 'en'
-    slot, last = (1, 1) if scope == 'duplicates' else (2, 2)
-    order = three_systems(slot, last)
+def deployed_trio(work, build, order, dos=False):
+    slot, last = order[-1]
     size, base, formatted, _, _ = fixture(work, order)
     for lba, sector in (formatted[0], formatted[-1]):
         base[lba * SECTOR] = sector
@@ -42,11 +37,6 @@ def campaign(exe, bios, work, shipped, scope):
     records = progress(base, slot, None, dos, final=True)
     for i, record in enumerate(records, 1):
         base[(CONFIG[0] + i) * SECTOR] = record
-    raw, oracle = work / 'complete.raw', work / 'expected.raw'
-    build, installer = builds('setup-trio', embedded=True)[lang]
-    _, menu = builds('setup-trio-stage2', embedded=True)[lang]
-    ui = load_catalog(lang)
-    yes = ui['WZ_TRIAL_KEY'].lower()
     config = crc32(base[CONFIG[1] * SECTOR][:508])
     _, mbr, *rest = boot_fields(base, order[0][0])
     proof = seal(struct.pack('<8s10I', b'RBHDD003', mbr, config, *rest, 2,
@@ -68,6 +58,22 @@ def campaign(exe, bios, work, shipped, scope):
 
     steps = deployment(build, base, proof, 'setup-trio-stage2', journal(1, EMPTY, 2, 2))
     final = {**base, **{lba * SECTOR: value for lba, value in steps}}
+    return size, base, steps, final, views, journal
+
+
+def campaign(exe, bios, work, shipped, scope):
+    dos = scope in ('freedos', 'chain')
+    if scope == 'chain':
+        complete(exe, bios, work, shipped, 'chain', True)
+    lang = 'de' if scope == 'duplicates' else 'en'
+    slot, last = (1, 1) if scope == 'duplicates' else (2, 2)
+    order = three_systems(slot, last)
+    raw, oracle = work / 'complete.raw', work / 'expected.raw'
+    build, installer = builds('setup-trio', embedded=True)[lang]
+    _, menu = builds('setup-trio-stage2', embedded=True)[lang]
+    ui = load_catalog(lang)
+    yes = ui['WZ_TRIAL_KEY'].lower()
+    size, base, steps, final, views, journal = deployed_trio(work, build, order, dos)
 
     @contextmanager
     def case(name, *, cd=False, **options):

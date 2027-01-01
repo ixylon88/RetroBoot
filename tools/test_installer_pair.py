@@ -23,18 +23,10 @@ from test_installer_switch import JOURNAL
 from test_installer_verify import CONFIG, boot_fields, enter
 
 
-def campaign(exe, bios, work, shipped, scope):
-    dos = scope == 'freedos'
-    first, second, lang = {'duplicates': (2, 3, 'de'), 'freedos': (3, 2, 'en')}.get(scope, (3, 1, 'en'))
-    profile = 1 if second == 1 else 2
-    serial = 0x93456781 if second == 1 else None
-    size, base = history(work, second, profile, serial, dos, pair_only=scope == 'duplicates')
+def deployed_pair(work, build, first, second, profile, serial, dos=False, *, pair_only=False):
+    size, base = history(work, second, profile, serial, dos, pair_only=pair_only)
     records = progress(base, second, serial, dos)
     base.update({lba * SECTOR: value for lba, value in zip(LBAS, records)})
-    raw, oracle = work / 'pair.raw', work / 'expected.raw'
-    build, installer = builds('setup-pair', embedded=True)[lang]
-    _, menu = builds('setup-pair-stage2', embedded=True)[lang]
-    ui = load_catalog(lang)
     # First approved configuration, second pre-deployment MBR and last F3 receipt.
     # The approved flags occupy generation 3 in A. F7 and both HDD
     # formats bind the original generation 2 draft retained in B.
@@ -50,6 +42,20 @@ def campaign(exe, bios, work, shipped, scope):
         other[446 + (slot - 1) * 16] ^= 0x80
         other[450 + (slot - 1) * 16] ^= 0x10
     views = (bytes(other), final[0])
+    return size, base, steps, final, views
+
+
+def campaign(exe, bios, work, shipped, scope):
+    dos = scope == 'freedos'
+    first, second, lang = {'duplicates': (2, 3, 'de'), 'freedos': (3, 2, 'en')}.get(scope, (3, 1, 'en'))
+    profile = 1 if second == 1 else 2
+    serial = 0x93456781 if second == 1 else None
+    raw, oracle = work / 'pair.raw', work / 'expected.raw'
+    build, installer = builds('setup-pair', embedded=True)[lang]
+    _, menu = builds('setup-pair-stage2', embedded=True)[lang]
+    ui = load_catalog(lang)
+    size, base, steps, final, views = deployed_pair(
+        work, build, first, second, profile, serial, dos, pair_only=scope == 'duplicates')
 
     @contextmanager
     def case(name, *, cd=False, **options):

@@ -1,6 +1,12 @@
 /* F6 installs the read-only single-system stage. F2 installs a separate
    two-system stage. Key 3 publishes three entries and a switch journal. */
 #include "installer_first.h"
+#ifdef RB_HDD_OBSERVER
+#include "installer_changes.h"
+#if !defined(RB_HDD_STAGE)
+#error The observer requires a completed HDD release
+#endif
+#endif
 #include "mbr_ata.h"
 #include "osr2_layout.h"
 #ifdef RB_SETUP_TRIO
@@ -16,6 +22,16 @@ static rb_u8 saved[512], live[512], expected[512];
 static rb_installed_reference reviewed;
 
 #define MBR (plan.base.tables[0])
+#if defined(RB_HDD_OBSERVER) && defined(RB_MULTI_ENTRIES)
+/* Only the observer can compare the current tail after loss of HDD code.
+   Keep the real MBR intact for every disk recheck. */
+static rb_u8 menu_sector[512];
+#ifndef RB_SETUP_TRIO
+static rb_u16 active;
+#endif
+#else
+#define menu_sector MBR
+#endif
 
 /* L2 metadata is either the complete four-file template or a sector from
    this release. The CD additionally checks the exact bytes and publication order.
@@ -55,6 +71,19 @@ static const char *read_sector(rb_u32 lba)
 #endif
 #include "installer_unused.h"
 static int windows;
+#endif
+
+/* The normal stages replay the receipts against live volumes. Diagnosis
+   first reconstructs the same chain exclusively from historical evidence. */
+#ifdef RB_MULTI_ENTRIES
+#ifdef RB_HDD_OBSERVER
+static const char *approval_source(rb_u16 step);
+#define first_approval() approval_source(0)
+#define later_approval(step) approval_source(step)
+#else
+#define first_approval() recheck(RB_INSTALL_READY, &reviewed)
+#define later_approval(step) inspect_target(RB_INSTALL_READY, step)
+#endif
 #endif
 
 #ifdef RB_SETUP_TRIO
@@ -97,6 +126,10 @@ static void proof(void)
     rb_copy_bytes(expected + 508, (const rb_u8 *)fields, 4);
 }
 
+#ifdef RB_HDD_OBSERVER
+static rb_change_report report;
+#endif
+
 static const char *open_ready(void)
 {
     rb_u16 phase;
@@ -108,7 +141,14 @@ static const char *open_ready(void)
             || !equal(device.model, (const rb_u8 *)SETUP_MODEL, 40)) {
         return RB_RS_FR_SOURCE_BAD;
     }
+#ifdef RB_HDD_OBSERVER
+    if (device.sectors_low != rb_install_capacity || device.sectors_high) { return RB_RS_FR_SOURCE_BAD; }
+    report.status = RB_INSPECT_LAYOUT;
+#endif
     error = rb_setup_scan(&plan, 0);
+#ifdef RB_HDD_OBSERVER
+    if (!error) { report.status = RB_INSPECT_HISTORY; }
+#endif
     if (!error) { error = rb_draft_resume(&plan, &phase); }
     if (error) { return error; }
     if (!plan.single || !plan.count || phase != RB_INSTALL_READY) { return RB_RS_WZ_HD_NEED; }
@@ -117,12 +157,19 @@ static const char *open_ready(void)
 #elif defined(RB_MULTI_ENTRIES)
     if (plan.count < 2) { return RB_RS_WZ_PAIR_NEED; }
 #endif
+#ifdef RB_HDD_OBSERVER
+    rb_trial_get(&info);
+    if (!info.staged) { return RB_RS_WZ_HD_NEED; }
+    report.status = RB_INSPECT_LAYOUT;
+    return isolated(plan.order[0]);
+#else
     error = inspect(RB_INSTALL_READY);
     if (error) { return error; }
     rb_trial_get(&info);
     if (!info.staged || info.vbr_crc != rb_crc32(boot.sector, 512)) { return RB_RS_WZ_TRIAL_CRC; }
     reviewed = evidence;
     return 0;
+#endif
 }
 
 #ifdef RB_HDD_STAGE
@@ -138,6 +185,9 @@ const char *rb_ide_check_installer(rb_u32 low, rb_u32 high, int single)
     return 0;
 }
 
+#ifdef RB_HDD_OBSERVER
+#include "installer_inspect.h"
+#else
 static const char *check_saved(int first)
 {
     const char *error;
@@ -196,6 +246,7 @@ void __cdecl rb_menu_run(void)
     rb_handoff(&boot);
 }
 #endif
+#endif /* RB_HDD_OBSERVER */
 #else
 
 static int repairable(void)

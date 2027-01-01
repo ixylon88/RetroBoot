@@ -3,7 +3,13 @@
 #ifndef RB_INSTALLER_FIRST_H
 #define RB_INSTALLER_FIRST_H
 #include "installer_draft.h"
+#ifdef RB_HDD_OBSERVER
+#include "rescue_text.h"
+static rb_setup_plan plan;
+static int read_failed;
+#else
 #include "installer_screen.h"
+#endif
 #include "dos_boot.h"
 #include "dual_view.h"
 #include "fingerprint.h"
@@ -22,7 +28,12 @@ static rb_u16 __cdecl checked_read(rb_u32 lba, rb_u8 *out, void *opaque)
     rb_u8 physical[512];
     s->error_lba = lba;
     if (lba < s->start || lba > s->end || rb_disk_read(lba, out, 0)
-            || rb_ata_copy_read(0, lba, physical) || !equal(out, physical, 512)) { return 1; }
+            || rb_ata_copy_read(0, lba, physical) || !equal(out, physical, 512)) {
+#ifdef RB_HDD_OBSERVER
+        read_failed = 1;
+#endif
+        return 1;
+    }
     rb_fingerprint_sector(evidence.digest, lba, out);
     return 0;
 }
@@ -47,6 +58,7 @@ static const char *isolated(rb_u16 slot)
     return 0;
 }
 
+#ifndef RB_HDD_OBSERVER
 #ifdef RB_SETUP_FOLLOW
 static const char *inspect_target(rb_u16 phase, rb_u16 step)
 {
@@ -165,4 +177,5 @@ static rb_u16 blocked(const char *error)
 }
 #endif
 
+#endif /* !RB_HDD_OBSERVER */
 #endif

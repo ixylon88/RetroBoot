@@ -75,6 +75,9 @@ jobs:
           python3 tools/build_rescue.py --language de
       - name: Prepare CD packaging
         run: make iso-deps
+      - name: Compare installed systems without sector writers
+        if: matrix.campaign == 'trio'
+        run: python3 tools/test_installer_changes.py
       - name: Check installation writes and recovery after interruption
         env:
           CAMPAIGN: ${{ matrix.campaign }}

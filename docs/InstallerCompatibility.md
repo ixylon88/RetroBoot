@@ -234,11 +234,12 @@ visibility transitions are permitted.
 
 A format inside unchanged partition boundaries can leave the partition
 table intact. Layout checks alone cannot establish volume continuity.
-Future shared-volume support needs independent checks of the filesystem,
-boot sector and serial before reuse, with explicit confirmation of a
-replacement. An unexpected layout must never trigger automatic table repair
-or installation reassignment. These tests simulate sector changes. Windows
-XP installation, conversion and startup remain untested.
+The [read-only observer](InstallerChanges.md#shared-data) can compare L1
+and L3 with separately supplied prior headers. Existing L2 records lack that
+baseline. A replacement still requires explicit confirmation. An unexpected
+layout must never trigger automatic table repair or installation reassignment.
+These tests simulate sector changes. Windows XP installation, conversion
+and startup remain untested.
 
 ## Five work items
 

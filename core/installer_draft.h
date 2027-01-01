@@ -38,6 +38,9 @@ rb_u32 rb_draft_identity(rb_u16 index, rb_u8 *id);
 /* Shared with the first-target writer. The CD owns the original table image.
    State changes always go to the older copy. */
 extern rb_install_tables rb_setup_original;
+#ifdef RB_HDD_OBSERVER
+const rb_u8 *rb_draft_table_tail(rb_u16 index);
+#endif
 rb_u32 rb_draft_state_lba(int second);
 rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
 const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase);
