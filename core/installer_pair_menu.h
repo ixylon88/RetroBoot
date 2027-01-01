@@ -59,7 +59,8 @@ void __cdecl rb_menu_run(void)
         return;
     }
     if (!error) { error = check_saved(0); }
-    if (!error && active != selected) { error = switch_view(); }
+    if (error) { warn_or_block(error); return; }
+    if (active != selected) { error = switch_view(); }
     /* The final inspection must supply the live active entry, including
        DS:SI for a guest that reads its MBR entry on handoff. */
     if (!error && active != selected) { error = RB_RS_WZ_HD_BIND; }

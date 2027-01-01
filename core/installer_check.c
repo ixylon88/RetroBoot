@@ -24,8 +24,14 @@ static const char *devices(const rb_setup_plan *plan)
         return RB_RS_WZ_MEDIA_DISKS;
     }
     error = rb_ide_check_installer(rb_install_capacity, 0, plan->single);
+#if defined(RB_SETUP_RESTART) && defined(RB_SETUP_HDD)
+    /* Restart has already required the single-disk view. Keep the CD's
+       second-disk and zero-span routines out of the resident menu. */
+    return error;
+#else
     if (error || plan->single) { return error; }
     return plan->base.disk.mode && rb_setup_pair_ready() ? 0 : RB_RS_WZ_PAIR_BIOS;
+#endif
 }
 
 const char *rb_setup_check_tables(rb_setup_plan *plan, const rb_install_tables original)

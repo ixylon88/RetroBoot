@@ -34,6 +34,22 @@ static void number(rb_u16 row, rb_u16 col, rb_u32 n, rb_u16 width, rb_u16 color)
     text(row, col, buf + i, color);
 }
 
+static __inline void entry_identity(rb_u16 row, const rb_u8 *id, rb_u32 revision)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    char value[19];
+    rb_u16 n;
+    value[0] = '0'; value[1] = 'x'; value[18] = 0;
+    for (n = 0; n < 8; ++n) {
+        value[16 - 2 * n] = digits[id[n] >> 4];
+        value[17 - 2 * n] = digits[id[n] & 15];
+    }
+    text(row, 39, "ID", CYAN);
+    text(row, 42, value, BRIGHT);
+    text(row, 62, RB_RS_WZ_DRAFT_REV, CYAN);
+    number(row, 67, revision, 0, BRIGHT);
+}
+
 static void slot(rb_u16 row, rb_u16 col, rb_u16 index, rb_u16 color)
 {
     text(row, col, "P", color);

@@ -103,6 +103,8 @@ def review(work, exe, size, original, order, legacy=False, revision=1):
             shared = (MATCH, MATCH) if count else (0, 0)
         if head[:3] != [status, count, bootstrap] or head[4:] != list(shared) or len(entries) != count:
             raise ValueError(f'{name}: invalid scan {head}, expected {status}, {count}, {bootstrap}, {shared}')
+        if status == CANCELLED and head[3] != 0xffffffff:
+            raise ValueError(f'{name}: cancellation reported a failing sector')
         for i, row in enumerate(entries):
             slot, os = order[i]
             changes = (flags or {}).get(slot, 0)

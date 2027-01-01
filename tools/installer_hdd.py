@@ -138,6 +138,9 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
                             fat='follow-bounds' if trio else 'fat-image')
         else:
             common = checks('installer-layout', 'restart-check', 'setup-hdd-draft')
+        # Only the multi-entry stages use setup-hdd-check. The CD still
+        # needs the zero-span reader to check unused deployment space.
+        stage_parts = [part for part in common if not (multi and part == 'installer-zero')]
         # The directory contains the linked file length. Relink once with its
         # actual metadata checksums and fail the build if the length changes.
         stage = bytes(1)
@@ -155,7 +158,7 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
             header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
             (dest / f'{stem}_hdd.h').write_text(header, encoding='ascii')
             compile_c(name + '-stage-ui', 'core/installer_hdd.c', *flags, '-dRB_HDD_STAGE=1')
-            stage = link(name + '-stage2', ['osr2-start', 'osr2-stage', name + '-stage-ui', *common,
+            stage = link(name + '-stage2', ['osr2-start', 'osr2-stage', name + '-stage-ui', *stage_parts,
                                          'vbr-handoff', *writer],
                          seal_stage2)
         saved, chunks, final = release(admin, vbr, bootstrap, stage, disk, trio=trio)

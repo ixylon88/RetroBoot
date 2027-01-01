@@ -97,12 +97,12 @@ static const char *check_media(rb_u16 step, const rb_setup_target *t)
     return 0;
 }
 
-static const char *check_approvals(int first)
+static const char *check_approvals(int first, rb_approval_reader source)
 {
     rb_follow_mbr mbr;
     rb_u32 history[2], media, crc = 0;
     rb_u16 step, i;
-    const char *error = first_approval();
+    const char *error = source(0);
 #ifndef RB_HDD_STAGE
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_BIND; }
     windows = !fixture_code(saved);
@@ -115,7 +115,7 @@ static const char *check_approvals(int first)
         if (!error) { error = check_media(step, t); }
         if (error) { return error; }
         media = rb_crc32(expected, 508);
-        error = later_approval(step);
+        error = source(step);
         if (error) { return error; }
         for (i = 0; i < FOLLOW_DONE; ++i) {
             error = read_sector((step == 1 ? PAIR_RUN : TRIO_RUN) + i);

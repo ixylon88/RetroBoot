@@ -1,13 +1,39 @@
 # Read-only inspection of installed systems
 
-The first step of [#152](https://github.com/ixylon88/RetroBoot/issues/152)
-compares a disk with the evidence recorded at HDD menu publication. The
-[observer](../core/installer_inspect.h) builds separately for one, two or
-three approved systems. It has no sector writer, boot handoff or menu.
-The shipped HDD and rescue paths still use their existing checks.
+The [comparison](../core/installer_inspect.h) for
+[#152](https://github.com/ixylon88/RetroBoot/issues/152) checks a disk against
+the evidence recorded at HDD menu publication. The one-, two- and three-entry
+menus and the standalone observer share this code.
+
+## Automatic HDD warning
+
+The HDD menu checks **all approved entries**, including hidden primaries,
+before offering a choice and again before starting a system or switching
+the active view. A refusal at either point can open a read-only
+[warning](../core/installer_warning.h) in the language of the installed menu.
+The additional comparison runs only on the failure path. The original boot
+request remains blocked even if the discrepancy disappears on a second read.
+
+Each page identifies one affected installation by its **approved** name,
+primary slot, ID and revision. The two columns show the approved and observed
+boot sector CRC32, raw volume ID, combined fingerprint and file sizes in bytes.
+An exclamation mark highlights a difference. A dash means that the file
+evidence could not be verified. The current OS remains unknown.
+
+**Tab** cycles through affected entries in approval order. **Esc** ends
+inspection and stops startup. Selection and confirmation keys have no effect.
+The warning cannot change a partition, update an approval or start a guest.
+Untrusted history, a torn switch or inconsistent observations retain the
+original blocking error. Errors during a switch retain their recovery path.
+
+Only a running HDD stage can show this warning. Replacing the CD alone leaves
+a previously installed HDD menu unchanged. If foreign MBR code bypasses
+RetroBoot, the HDD check cannot run. A manual rescan from the rescue CD
+remains separate work.
 
 ## Reading the report
 
+The standalone observer has no sector writer, boot handoff or menu.
 The matching build verifies the medium, partition layout, L2 configuration,
 approval history and active view. A changed MBR bootstrap is reported
 separately. For multi-entry menus only a scratch copy receives the expected
@@ -53,11 +79,17 @@ The [test campaign](../tools/test_installer_changes.py) uses a Linux C89 host
 build and Open Watcom. The temporary diagnostics CD runs the three-entry
 observer under QEMU with SeaBIOS. A simulated Windows 95 to 98 change on P2
 and erased MBR code exercise cancellation and two complete scans on a writable
-disk with zero guest writes. No original Windows media are used.
+disk with zero guest writes. The [HDD campaign](../tools/test_installer_warning.py)
+boots the generated menus without a CD in both languages. It checks the VGA
+output, guest writes, handoff markers and stack guard, including a change
+injected while the switch confirmation is visible. No original Windows media
+are used.
 
 ```sh
 make toolchain
 make iso-deps
 python3 tools/build_rescue.py --language en
+python3 tools/build_rescue.py --language de
 python3 tools/test_installer_changes.py
+python3 tools/test_installer_warning.py
 ```

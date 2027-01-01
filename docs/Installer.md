@@ -632,6 +632,20 @@ Bei einem unvollständigen Prüfeintrag erlaubt **F10** nur **V** oder
 verwenden. Nach der dritten Freigabe prüft **F10** alle drei Systeme nur
 lesend. Der Einbau des Festplattenmenüs ist ein eigener Schritt.
 
+## Warnung bei einem geänderten System
+
+Die Festplattenmenüs für ein bis drei Systeme prüfen auch ausgeblendete
+Installationen. Bei einer bestätigten Abweichung zeigt die
+[Warnung](InstallerChanges.md#automatic-hdd-warning) den bisher freigegebenen
+Namen, die Partition, die ID und die Revision. Ein **!** markiert veränderte
+Werte. Ein Strich steht für fehlende Prüfdaten. Das aktuelle Betriebssystem
+bleibt unbekannt.
+
+**Tab** wechselt zwischen betroffenen Einträgen. **Esc** beendet die Prüfung.
+Der Start bleibt gesperrt. Die Anzeige schreibt nichts auf die Platte.
+Bei unklarer Zuordnung bleibt die ursprüngliche Fehlermeldung bestehen.
+Die Warnung setzt ein mit dieser Version installiertes Festplattenmenü voraus.
+
 ## Festplattenmenü für drei Systeme
 
 1. Nach der dritten Freigabe die VM ausschalten und eine vollständige
@@ -1343,6 +1357,18 @@ A partial trial record permits only **V** or **Esc** on return to **F10**.
 If the boot result or code is unknown, use the external disk copy. After
 the third approval, **F10** verifies all three systems without writing.
 Deployment is a separate step.
+
+## Warning after a system change
+
+The HDD menus for one to three systems also check hidden installations.
+On a confirmed discrepancy the [warning](InstallerChanges.md#automatic-hdd-warning)
+shows the approved name, partition, ID and revision. An **!** marks changed
+values. A dash indicates missing evidence. The current OS remains unknown.
+
+**Tab** cycles through affected entries. **Esc** ends inspection. Startup
+remains blocked. The warning writes nothing to disk. An uncertain mapping
+retains the original error. The warning requires an HDD menu installed
+from this version.
 
 ## Three-system HDD menu
 
