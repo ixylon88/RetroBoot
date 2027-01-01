@@ -104,7 +104,10 @@ INSTALLER_WIDTHS = {
     'WZ_PAIR_CURRENT': 11,
     **{'WZ_TRIO_' + k: 72 for k in (
         'INSTALL', 'NEED', 'MENU', 'START', 'CHANGE', 'RESUME', 'COMMIT', 'BAD', 'IO', 'DEPLOY_IO')},
-    'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 72,
+    'WZ_HD_TITLE': 47, 'WZ_HD_PLANNED': 32, 'WZ_HD_HOLD': 66,
+    'WZ_DIFF_SAVED': 11,
+    **{'WZ_DIFF_' + k: 72 for k in ('CHANGED', 'UNVERIFIED', 'SCOPE', 'HELP', 'KEYS', 'STOP')},
+    **{'WZ_DIFF_' + k: 20 for k in ('CURRENT', 'BOOT', 'SERIAL', 'FILES', 'BYTES')},
     **{'WZ_HD_' + k: 72 for k in (
         'NEED', 'SCAN', 'FOREIGN', 'SOURCE', 'USED', 'BIND',
         'INSTALL', 'RESUME', 'REPAIR', 'WINDOWS', 'RANGE', 'TAIL', 'CONFIRM',

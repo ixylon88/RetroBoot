@@ -63,13 +63,13 @@ static const char *check_intent(void)
     return 0;
 }
 
-static const char *check_approvals(int first)
+static const char *check_approvals(int first, rb_approval_reader source)
 {
     const rb_setup_target *t = &plan.targets[plan.order[1]];
     rb_follow_mbr mbr;
     rb_u32 media, crc;
     rb_u16 i;
-    const char *error = first_approval();
+    const char *error = source(0);
     if (!error) { error = check_intent(); }
     if (error) { return error; }
     follow_bind(&mbr, saved, live + 60);
@@ -81,7 +81,7 @@ static const char *check_approvals(int first)
         if (!equal(expected, live, 512)) { return RB_RS_WZ_FOLLOW_NEED; }
     }
     media = rb_crc32(expected, 508);
-    error = later_approval(1);
+    error = source(1);
     if (error) { return error; }
     for (i = 0; i < FOLLOW_DONE; ++i) {
         error = read_sector(PAIR_RUN + i);

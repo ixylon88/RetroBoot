@@ -1,11 +1,10 @@
 /* F6 installs the read-only single-system stage. F2 installs a separate
    two-system stage. Key 3 publishes three entries and a switch journal. */
 #include "installer_first.h"
-#ifdef RB_HDD_OBSERVER
+#ifdef RB_HDD_STAGE
 #include "installer_changes.h"
-#if !defined(RB_HDD_STAGE)
+#elif defined(RB_HDD_OBSERVER)
 #error The observer requires a completed HDD release
-#endif
 #endif
 #include "mbr_ata.h"
 #include "osr2_layout.h"
@@ -73,16 +72,15 @@ static const char *read_sector(rb_u32 lba)
 static int windows;
 #endif
 
-/* The normal stages replay the receipts against live volumes. Diagnosis
-   first reconstructs the same chain exclusively from historical evidence. */
+/* The boot and deployment paths always use live FAT evidence. Only a
+   diagnostic replay may reconstruct the historical values from receipts. */
 #ifdef RB_MULTI_ENTRIES
-#ifdef RB_HDD_OBSERVER
-static const char *approval_source(rb_u16 step);
-#define first_approval() approval_source(0)
-#define later_approval(step) approval_source(step)
-#else
-#define first_approval() recheck(RB_INSTALL_READY, &reviewed)
-#define later_approval(step) inspect_target(RB_INSTALL_READY, step)
+typedef const char *(*rb_approval_reader)(rb_u16 step);
+#ifndef RB_HDD_OBSERVER
+static const char *live_approval(rb_u16 step)
+{
+    return step ? inspect_target(RB_INSTALL_READY, step) : recheck(RB_INSTALL_READY, &reviewed);
+}
 #endif
 #endif
 
@@ -126,7 +124,7 @@ static void proof(void)
     rb_copy_bytes(expected + 508, (const rb_u8 *)fields, 4);
 }
 
-#ifdef RB_HDD_OBSERVER
+#ifdef RB_HDD_STAGE
 static rb_change_report report;
 #endif
 
@@ -157,15 +155,14 @@ static const char *open_ready(void)
 #elif defined(RB_MULTI_ENTRIES)
     if (plan.count < 2) { return RB_RS_WZ_PAIR_NEED; }
 #endif
-#ifdef RB_HDD_OBSERVER
     rb_trial_get(&info);
+#ifdef RB_HDD_OBSERVER
     if (!info.staged) { return RB_RS_WZ_HD_NEED; }
     report.status = RB_INSPECT_LAYOUT;
     return isolated(plan.order[0]);
 #else
     error = inspect(RB_INSTALL_READY);
     if (error) { return error; }
-    rb_trial_get(&info);
     if (!info.staged || info.vbr_crc != rb_crc32(boot.sector, 512)) { return RB_RS_WZ_TRIAL_CRC; }
     reviewed = evidence;
     return 0;
@@ -185,9 +182,10 @@ const char *rb_ide_check_installer(rb_u32 low, rb_u32 high, int single)
     return 0;
 }
 
-#ifdef RB_HDD_OBSERVER
 #include "installer_inspect.h"
-#else
+#ifndef RB_HDD_OBSERVER
+#include "installer_warning.h"
+
 static const char *check_saved(int first)
 {
     const char *error;
@@ -204,7 +202,7 @@ static const char *check_saved(int first)
 #endif
     rb_copy_bytes(saved, live, 512);
 #ifdef RB_MULTI_ENTRIES
-    error = check_approvals(first);
+    error = check_approvals(first, live_approval);
     if (error) { return error; }
 #endif
     proof();
@@ -240,7 +238,7 @@ void __cdecl rb_menu_run(void)
         error = recheck(RB_INSTALL_READY, &reviewed);
         if (!error) { error = check_saved(0); }
     }
-    if (error) { blocked(error); return; }
+    if (error) { warn_or_block(error); return; }
     rb_video_console();
     marker("RB INSTALLER HDD BOOT");
     rb_handoff(&boot);
@@ -305,7 +303,7 @@ static const char *scan(rb_u16 *drive, rb_u16 *done)
     plan.error_lba = 0;
     if (*done < HDD_COUNT ? !equal(saved, MBR, 512) : !repairable()) { return RB_RS_WZ_HD_FOREIGN; }
 #ifdef RB_MULTI_ENTRIES
-    return check_approvals(0);
+    return check_approvals(0, live_approval);
 #else
     return recheck(RB_INSTALL_READY, &reviewed);
 #endif
@@ -364,7 +362,7 @@ static const char *deploy(rb_u16 *drive)
     if (error) { return error; }
     rb_copy_bytes(saved, empty(live, 512) ? MBR : live, 512);
 #ifdef RB_MULTI_ENTRIES
-    error = check_approvals(1);
+    error = check_approvals(1, live_approval);
     if (error) { return error; }
 #else
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_FOREIGN; }
@@ -382,7 +380,7 @@ static const char *deploy(rb_u16 *drive)
     if (!error && done < HDD_COUNT) {
         error = unused();
 #ifdef RB_MULTI_ENTRIES
-        if (!error) { error = check_approvals(0); }
+        if (!error) { error = check_approvals(0, live_approval); }
 #else
         if (!error) { error = recheck(RB_INSTALL_READY, &reviewed); }
 #endif

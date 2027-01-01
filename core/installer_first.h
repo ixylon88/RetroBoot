@@ -6,9 +6,11 @@
 #ifdef RB_HDD_OBSERVER
 #include "rescue_text.h"
 static rb_setup_plan plan;
-static int read_failed;
 #else
 #include "installer_screen.h"
+#endif
+#ifdef RB_HDD_STAGE
+static int read_failed;
 #endif
 #include "dos_boot.h"
 #include "dual_view.h"
@@ -29,7 +31,7 @@ static rb_u16 __cdecl checked_read(rb_u32 lba, rb_u8 *out, void *opaque)
     s->error_lba = lba;
     if (lba < s->start || lba > s->end || rb_disk_read(lba, out, 0)
             || rb_ata_copy_read(0, lba, physical) || !equal(out, physical, 512)) {
-#ifdef RB_HDD_OBSERVER
+#ifdef RB_HDD_STAGE
         read_failed = 1;
 #endif
         return 1;
@@ -58,6 +60,25 @@ static const char *isolated(rb_u16 slot)
     return 0;
 }
 
+/* The normal gate and its read-only diagnostic must see exactly the
+   same sectors, even for an entry hidden by the current menu view. */
+static const char *read_target(rb_u16 slot, rb_u32 serial)
+{
+    rb_install_snapshot *s = &plan.base;
+    const rb_setup_target *t = &plan.targets[slot];
+    s->start = t->start;
+    s->end = t->end;
+    s->fat = t->fat;
+    rb_copy_bytes(boot.entry, s->tables[0] + 446 + slot * 16, 16);
+#ifdef RB_SETUP_SWITCH
+    boot.entry[4] &= 0xef;
+#endif
+    clear((rb_u8 *)&evidence, sizeof(evidence));
+    evidence.serial = serial;
+    return t->fat.bits == 16 ? rb_installed_fat16(s, &boot, &evidence, checked_read)
+                              : rb_installed_fat(s, &boot, &evidence, checked_read);
+}
+
 #ifndef RB_HDD_OBSERVER
 #ifdef RB_SETUP_FOLLOW
 static const char *inspect_target(rb_u16 phase, rb_u16 step)
@@ -70,7 +91,7 @@ static const char *inspect(rb_u16 phase)
 #endif
     rb_u16 slot = plan.order[step];
     const rb_setup_target *t = &plan.targets[slot];
-    rb_install_snapshot *s = &plan.base;
+    rb_u32 serial;
     /* The original A/B proof only describes position one. F3 validates
        position two against its own ordered records after the FAT read. */
     const rb_setup_volume *saved = rb_trial_volume();
@@ -80,24 +101,14 @@ static const char *inspect(rb_u16 phase)
 #endif
     if (!error) { error = isolated(slot); }
     if (error) { return error; }
-    s->start = t->start;
-    s->end = t->end;
-    s->fat = t->fat;
-    rb_copy_bytes(boot.entry, s->tables[0] + 446 + slot * 16, 16);
-#ifdef RB_SETUP_SWITCH
-    /* Probe the original filesystem even after it has been hidden. */
-    boot.entry[4] &= 0xef;
-#endif
-    clear((rb_u8 *)&evidence, sizeof(evidence));
-    evidence.serial = saved->serial ? saved->serial : rb_install_disk_id ^ t->start;
+    serial = saved->serial ? saved->serial : rb_install_disk_id ^ t->start;
 #if !defined(RB_SETUP_HDD) || defined(RB_MULTI_ENTRIES)
     if ((step || phase == RB_INSTALL_MEDIA_HANDOFF) && t->fat.bits == 16 && RB_INSTALL_IS_DOS(t->os)) {
-        evidence.serial = 0;
+        serial = 0;
     }
 #endif
-    error = t->fat.bits == 16 ? rb_installed_fat16(s, &boot, &evidence, checked_read)
-                              : rb_installed_fat(s, &boot, &evidence, checked_read);
-    if (error) { plan.error_lba = s->error_lba; return error; }
+    error = read_target(slot, serial);
+    if (error) { plan.error_lba = plan.base.error_lba; return error; }
     observed.serial = evidence.serial;
     observed.boot_crc = rb_crc32(boot.sector, 512);
     rb_copy_bytes((rb_u8 *)observed.trial, (const rb_u8 *)evidence.trial, sizeof(observed.trial));

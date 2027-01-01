@@ -1,6 +1,5 @@
 /* Installed three-entry stage. Six fixed L2 sectors and LBA 0 only.
    Neither a row nor a disk field supplies a physical write address. */
-#include "installer_trio_check.h"
 
 static const char *put(rb_u16 index, const rb_u8 *next)
 {
@@ -112,7 +111,8 @@ void __cdecl rb_menu_run(void)
         return;
     }
     if (!error) { error = validate(0); }
-    if (!error && (shown.state != RB_MENU_STABLE || selected != shown.target)) {
+    if (error) { warn_or_block(error); return; }
+    if (shown.state != RB_MENU_STABLE || selected != shown.target) {
         error = switch_view();
         if (!error) { error = validate(0); }
     }

@@ -296,24 +296,13 @@ static rb_u16 planned_page(int resumed, rb_u16 phase)
 
 static void draft_sequence(void)
 {
-    static const char digits[] = "0123456789ABCDEF";
-    char value[19];
     rb_u8 id[8];
-    rb_u16 i, n, row;
+    rb_u16 i;
     rb_u32 revision;
     sequence();
-    value[0] = '0'; value[1] = 'x'; value[18] = 0;
     for (i = 0; i < plan.count; ++i) {
-        row = 10 + i * 2;
         revision = rb_draft_identity(i, id);
-        for (n = 0; n < 8; ++n) {
-            value[16 - 2 * n] = digits[id[n] >> 4];
-            value[17 - 2 * n] = digits[id[n] & 15];
-        }
-        text(row, 39, "ID", CYAN);
-        text(row, 42, value, BRIGHT);
-        text(row, 62, RB_RS_WZ_DRAFT_REV, CYAN);
-        number(row, 67, revision, 0, BRIGHT);
+        entry_identity(10 + i * 2, id, revision);
     }
 }
 

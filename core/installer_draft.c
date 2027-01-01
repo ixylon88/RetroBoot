@@ -432,7 +432,7 @@ const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *r)
 
 #endif
 
-#if !defined(RB_SETUP_RESTART) || defined(RB_HDD_OBSERVER)
+#if !defined(RB_SETUP_RESTART) || defined(RB_SETUP_HDD)
 /* Display the exact proposed or observed bytes. Legacy drafts implicitly
    start at revision one. The plan confirmation reuses the saved selection. */
 rb_u32 rb_draft_identity(rb_u16 index, rb_u8 *id)

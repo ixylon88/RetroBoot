@@ -1,5 +1,5 @@
-/* Independent read-only build of the HDD verifier. Neither the menu,
-   the deployment path nor a sector writer is part of this program. */
+/* Read-only comparison shared by the standalone observer and the terminal
+   HDD warning. A successful comparison never grants a boot or a write. */
 #ifdef RB_SETUP_TRIO
 #include "installer_trio_check.h"
 #endif
@@ -69,9 +69,11 @@ static rb_u16 history(int first)
     if (!first && !equal(live, saved, 512)) { return RB_INSPECT_UNSTABLE; }
     rb_copy_bytes(saved, live, 512);
 #ifdef RB_MULTI_ENTRIES
+#ifdef RB_HDD_OBSERVER
     rb_copy_bytes(menu_sector, hdd_code, 440);
     rb_copy_bytes(menu_sector + 440, MBR + 440, 72);
-    error = check_approvals(first);
+#endif
+    error = check_approvals(first, approval_source);
 #else
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_INSPECT_LAYOUT; }
     error = approval_source(0);
@@ -100,16 +102,8 @@ static rb_u16 inspect_entry(rb_entry_observation *entry, int first)
     const char *error;
     rb_u16 flags = 0;
     clear((rb_u8 *)&current, sizeof(current));
-    clear((rb_u8 *)&evidence, sizeof(evidence));
-    s->start = t->start;
-    s->end = t->end;
-    s->fat = t->fat;
-    rb_copy_bytes(boot.entry, MBR + 446 + slot * 16, 16);
-    boot.entry[4] &= 0xef;
-    evidence.serial = old->serial;
     read_failed = 0;
-    error = t->fat.bits == 16 ? rb_installed_fat16(s, &boot, &evidence, checked_read)
-                              : rb_installed_fat(s, &boot, &evidence, checked_read);
+    error = read_target(slot, old->serial);
     if (read_failed) { plan.error_lba = s->error_lba; return RB_INSPECT_IO; }
     current.boot_crc = rb_crc32(boot.sector, 512);
     rb_copy_bytes((rb_u8 *)&current.serial, boot.sector + (t->fat.bits == 16 ? 39 : 67), 4);
@@ -141,6 +135,7 @@ static rb_u16 inspect_entry(rb_entry_observation *entry, int first)
     return 0;
 }
 
+#ifdef RB_HDD_OBSERVER
 /* Even on a rejected scan, label damage at a fixed EBR without following
    an untrusted link or using its extent to read a filesystem. */
 static void table_failure(rb_change_report *out)
@@ -203,9 +198,32 @@ static rb_u16 inspect_shared(rb_u16 i, const rb_shared_header *prior, int first)
     return 0;
 }
 
+static rb_u16 compare_entries(const rb_shared_header *prior, rb_change_cancel cancel)
+#else
+static rb_u16 compare_entries(void)
+#endif
+{
+    rb_u16 i, pass, status = history(1);
+    for (pass = 0; !status && pass < 2; ++pass) {
+        for (i = 0; !status && i < APPROVED_COUNT; ++i) {
+#ifdef RB_HDD_OBSERVER
+            if (cancel && cancel()) { return RB_INSPECT_CANCELLED; }
+#endif
+            status = inspect_entry(&report.entries[i], !pass);
+        }
+#ifdef RB_HDD_OBSERVER
+        for (i = 0; !status && i < 2; ++i) { status = inspect_shared(i, prior, !pass); }
+        if (!status && cancel && cancel()) { return RB_INSPECT_CANCELLED; }
+#endif
+        if (!status) { status = history(0); }
+    }
+    return status;
+}
+
+#ifdef RB_HDD_OBSERVER
 void rb_installer_inspect(rb_change_report *out, const rb_shared_header *prior, rb_change_cancel cancel)
 {
-    rb_u16 i, pass, status;
+    rb_u16 status;
     clear((rb_u8 *)&report, sizeof(report));
     clear((rb_u8 *)out, sizeof(*out));
     out->error_lba = RB_INSTALL_NO_LBA;
@@ -217,19 +235,15 @@ void rb_installer_inspect(rb_change_report *out, const rb_shared_header *prior, 
         return;
     }
     report.bootstrap_changed = !equal(MBR, hdd_code, 440);
-    status = history(1);
-    for (pass = 0; !status && pass < 2; ++pass) {
-        for (i = 0; !status && i < APPROVED_COUNT; ++i) {
-            if (cancel && cancel()) { out->status = RB_INSPECT_CANCELLED; return; }
-            status = inspect_entry(&report.entries[i], !pass);
-        }
-        for (i = 0; !status && i < 2; ++i) { status = inspect_shared(i, prior, !pass); }
-        if (!status && cancel && cancel()) { out->status = RB_INSPECT_CANCELLED; return; }
-        if (!status) { status = history(0); }
+    status = compare_entries(prior, cancel);
+    if (status) {
+        out->status = status;
+        if (status != RB_INSPECT_CANCELLED) { out->error_lba = plan.error_lba; }
+        return;
     }
-    if (status) { out->status = status; out->error_lba = plan.error_lba; return; }
     report.count = APPROVED_COUNT;
     report.status = RB_INSPECT_COMPLETE;
     report.error_lba = RB_INSTALL_NO_LBA;
     *out = report;
 }
+#endif
