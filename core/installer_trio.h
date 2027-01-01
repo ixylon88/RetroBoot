@@ -11,6 +11,7 @@ static rb_u32 approval;
 static rb_u8 views[3][512];
 #endif
 
+#ifndef RB_HDD_OBSERVER
 /* Deployment uses expected itself for both baseline snapshots. */
 static void txn_header(rb_u32 sequence, rb_u16 phase, const rb_u8 *before, const rb_u8 *after)
 {
@@ -25,6 +26,7 @@ static void txn_header(rb_u32 sequence, rb_u16 phase, const rb_u8 *before, const
     crc[0] = rb_crc32(expected, 508);
     rb_copy_bytes(expected + 508, (const rb_u8 *)crc, 4);
 }
+#endif
 
 /* Separate table scratch from FAT inspection. F1 preserves the exact
    post-setup code for position two. RBSTART preserves it for position three. */
@@ -100,7 +102,7 @@ static const char *check_approvals(int first)
     rb_follow_mbr mbr;
     rb_u32 history[2], media, crc = 0;
     rb_u16 step, i;
-    const char *error = recheck(RB_INSTALL_READY, &reviewed);
+    const char *error = first_approval();
 #ifndef RB_HDD_STAGE
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_RS_WZ_HD_BIND; }
     windows = !fixture_code(saved);
@@ -113,7 +115,7 @@ static const char *check_approvals(int first)
         if (!error) { error = check_media(step, t); }
         if (error) { return error; }
         media = rb_crc32(expected, 508);
-        error = inspect_target(RB_INSTALL_READY, step);
+        error = later_approval(step);
         if (error) { return error; }
         for (i = 0; i < FOLLOW_DONE; ++i) {
             error = read_sector((step == 1 ? PAIR_RUN : TRIO_RUN) + i);

@@ -57,7 +57,7 @@ static const char *check_intent(void)
     rb_copy_bytes(views[1], hdd_code, 440);
     rb_copy_bytes(views[0] + 440, before + 440, 72);
     rb_copy_bytes(views[1] + 440, after + 440, 72);
-    active = pair_view(MBR, views[0], views[1]);
+    active = pair_view(menu_sector, views[0], views[1]);
     if (active == PAIR_INVALID) { return RB_RS_WZ_HD_BIND; }
 #endif
     return 0;
@@ -69,7 +69,7 @@ static const char *check_approvals(int first)
     rb_follow_mbr mbr;
     rb_u32 media, crc;
     rb_u16 i;
-    const char *error = recheck(RB_INSTALL_READY, &reviewed);
+    const char *error = first_approval();
     if (!error) { error = check_intent(); }
     if (error) { return error; }
     follow_bind(&mbr, saved, live + 60);
@@ -81,7 +81,7 @@ static const char *check_approvals(int first)
         if (!equal(expected, live, 512)) { return RB_RS_WZ_FOLLOW_NEED; }
     }
     media = rb_crc32(expected, 508);
-    error = inspect_target(RB_INSTALL_READY, 1);
+    error = later_approval(1);
     if (error) { return error; }
     for (i = 0; i < FOLLOW_DONE; ++i) {
         error = read_sector(PAIR_RUN + i);

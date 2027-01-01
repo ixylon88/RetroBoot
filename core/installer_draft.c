@@ -430,18 +430,27 @@ const char *rb_draft_prepare_plan(rb_setup_plan *plan, rb_draft_review *r)
     return 0;
 }
 
+#endif
+
+#if !defined(RB_SETUP_RESTART) || defined(RB_HDD_OBSERVER)
 /* Display the exact proposed or observed bytes. Legacy drafts implicitly
    start at revision one. The plan confirmation reuses the saved selection. */
 rb_u32 rb_draft_identity(rb_u16 index, rb_u8 *id)
 {
+#ifdef RB_SETUP_RESTART
+    const rb_u8 *record = shown.record[shown.source];
+#else
     const rb_u8 *record = pending == SAVE_DRAFT ? proposed : shown.record[shown.source];
+#endif
     const rb_u8 *entry = record + 64 + stride(record) * index;
     rb_u32 revision = 1;
     rb_copy_bytes(id, entry + ID, 8);
     if (record[8] == CURRENT) { rb_copy_bytes((rb_u8 *)&revision, entry + REVISION, 4); }
     return revision;
 }
+#endif
 
+#ifndef RB_SETUP_RESTART
 void rb_draft_cancel(void)
 {
     pending = NONE;
@@ -497,6 +506,13 @@ const char *rb_draft_commit(rb_setup_plan *plan, rb_setup_progress progress)
     return 0;
 }
 
+#endif
+
+#ifdef RB_HDD_OBSERVER
+const rb_u8 *rb_draft_table_tail(rb_u16 index)
+{
+    return initial_tail[index];
+}
 #endif
 
 /* Pin both configuration copies and the ordered selection across the review,
