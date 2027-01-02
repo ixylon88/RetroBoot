@@ -43,6 +43,7 @@ and recovery paths verified on the reference disk, along with the remaining inst
 | **F5** | [Restart Setup](docs/Installer.md#controlled-setup-restart) or [verify and approve](docs/Installer.md#verification-boot-and-approval) the first system |
 | **F6** | [Install single-system HDD startup or restore RetroBoot code](docs/Installer.md#hdd-startup-and-mbr-repair) on the approved test disk |
 | **F7** | [Switch to the empty second target](docs/Installer.md#switch-to-the-second-target) or review an interrupted switch before HDD deployment |
+| **R** | [Rescan all approved installations](docs/Installer.md#rescan-installed-systems) without writing, even if the MBR boot code has been replaced |
 | **F8** | Run [read-only Rescue](docs/Installer.md#independent-rescue-boot) even without a disk or a working installer |
 | **F9** | [Prepare the third target](docs/Installer.md#prepare-and-hand-off-the-third-target) after F1 and confirm the handoff with **H** |
 | **F10** | [Restart, verify and approve the third system](docs/Installer.md#restart-and-approve-the-third-system) after the F9 handoff |

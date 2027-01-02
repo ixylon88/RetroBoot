@@ -20,6 +20,9 @@ typedef struct {
     rb_u32 error_lba;
 } rb_setup_plan;
 
+#ifdef RB_RESCAN
+int rb_rescan_cancelled(void);
+#endif
 const char *rb_setup_scan(rb_setup_plan *plan, int verify);
 const char *rb_setup_assign(rb_setup_plan *plan, rb_u16 index, rb_u16 os);
 void rb_setup_view(const rb_setup_plan *plan, rb_u16 step, rb_install_tables tables);

@@ -8,7 +8,10 @@
 #endif
 #include "mbr_ata.h"
 #include "osr2_layout.h"
-#ifdef RB_SETUP_TRIO
+#ifdef RB_RESCAN
+#include "rescan_hdd.h"
+rb_u16 rb_rescan_count;
+#elif defined(RB_SETUP_TRIO)
 #include "trio_hdd.h"
 #elif defined(RB_MULTI_ENTRIES)
 #include "pair_hdd.h"
@@ -42,7 +45,14 @@ int rb_hdd_metadata(rb_u32 lba, const rb_u8 *sector, int original)
     if (original) { return 1; }
 #endif
     for (i = 0; i < sizeof(deployed) / sizeof(deployed[0]); ++i) {
-        if (deployed[i].lba == lba) { return rb_crc32(sector, 512) == deployed[i].crc; }
+        if (deployed[i].lba == lba) {
+#ifdef RB_RESCAN
+            return rb_rescan_count >= 1 && rb_rescan_count <= 3
+                && rb_crc32(sector, 512) == deployed[i].crc[rb_rescan_count - 1];
+#else
+            return rb_crc32(sector, 512) == deployed[i].crc;
+#endif
+        }
     }
     return original;
 }
@@ -84,6 +94,14 @@ static const char *live_approval(rb_u16 step)
 #endif
 #endif
 
+#ifdef RB_RESCAN
+#define APPROVED_COUNT rb_rescan_count
+#elif defined(RB_MULTI_ENTRIES)
+#define APPROVED_COUNT RB_MULTI_ENTRIES
+#else
+#define APPROVED_COUNT 1
+#endif
+
 #ifdef RB_SETUP_TRIO
 #include "installer_trio.h"
 #elif defined(RB_MULTI_ENTRIES)
@@ -112,7 +130,10 @@ static void proof(void)
     fields[7] = first->sizes[2];
     fields[8] = info.generation;
     clear(expected, 512);
-#ifdef RB_SETUP_TRIO
+#ifdef RB_RESCAN
+    rb_copy_bytes(expected, (const rb_u8 *)"RBHDD00", 7);
+    expected[7] = (rb_u8)('0' + rb_rescan_count);
+#elif defined(RB_SETUP_TRIO)
     rb_copy_bytes(expected, (const rb_u8 *)"RBHDD003", 8);
 #elif defined(RB_MULTI_ENTRIES)
     rb_copy_bytes(expected, (const rb_u8 *)"RBHDD002", 8);
@@ -147,10 +168,24 @@ static const char *open_ready(void)
 #ifdef RB_HDD_OBSERVER
     if (!error) { report.status = RB_INSPECT_HISTORY; }
 #endif
+#ifdef RB_RESCAN
+    /* The tag selects one compiled proof set. Never try a smaller set on
+       failure. The entire sector is rebuilt and checked on every pass. */
+    if (!error) {
+        error = read_sector(SETUP_SAVED + 1);
+        if (error) { report.status = RB_INSPECT_IO; return error; }
+        if (!equal(live, (const rb_u8 *)"RBHDD00", 7) || live[7] < '1' || live[7] > '3') {
+            return RB_RS_WZ_HD_BIND;
+        }
+        rb_rescan_count = live[7] - '0';
+    }
+#endif
     if (!error) { error = rb_draft_resume(&plan, &phase); }
     if (error) { return error; }
     if (!plan.single || !plan.count || phase != RB_INSTALL_READY) { return RB_RS_WZ_HD_NEED; }
-#ifdef RB_SETUP_TRIO
+#ifdef RB_RESCAN
+    if (plan.count < rb_rescan_count || plan.base.disk.mode != 1) { return RB_RS_WZ_HD_BIND; }
+#elif defined(RB_SETUP_TRIO)
     if (plan.count != 3 || plan.base.disk.mode != 1) { return RB_RS_WZ_TRIO_NEED; }
 #elif defined(RB_MULTI_ENTRIES)
     if (plan.count < 2) { return RB_RS_WZ_PAIR_NEED; }
@@ -183,6 +218,10 @@ const char *rb_ide_check_installer(rb_u32 low, rb_u32 high, int single)
 }
 
 #include "installer_inspect.h"
+#ifdef RB_RESCAN
+#include "installer_warning.h"
+#include "installer_rescan.h"
+#endif
 #ifndef RB_HDD_OBSERVER
 #include "installer_warning.h"
 

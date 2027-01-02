@@ -19,6 +19,7 @@ FAT3_SOURCE = 1152
 RUN3_SOURCE = 1280
 TRIO_SOURCE = 1408
 TRIO_RELEASE = 1536
+RESCAN_SOURCE = 1664
 TX_CLUSTER = 48
 MODEL = 'VBOX HARDDISK'
 
@@ -101,6 +102,31 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
     position3 = third_lbas(files)
     third = position3[0]
 
+    metadata = []
+
+    def rescan(constants, flags, parts):
+        # The same L2 sectors have different approved contents for each
+        # published entry count. No disk field supplies a sector address.
+        if len(metadata) != 3 or any(m.keys() != metadata[0].keys() for m in metadata):
+            raise ValueError('Inconsistent release metadata addresses')
+        header = constants + 'static const struct { rb_u32 lba, crc[3]; } deployed[] = {\n'
+        for lba in metadata[0]:
+            checksums = ', '.join(f'{m[lba]}UL' for m in metadata)
+            header += f'    {{{lba}UL, {{{checksums}}}}},\n'
+        (dest / 'rescan_hdd.h').write_text(header + '};\n', encoding='ascii')
+        options = [*flags, '-dRB_HDD_STAGE=1', '-dRB_HDD_OBSERVER=1', '-dRB_RESCAN=1']
+        compile_c('rescan-ui', 'core/installer_hdd.c', *options)
+        compile_c('rescan-draft', 'core/installer_draft.c', *options)
+        compile_c('rescan-plan', 'core/installer_plan.c', *options)
+        replacements = {'trio-draft': 'rescan-draft', 'installer-plan': 'rescan-plan'}
+        readers = [replacements.get(obj, obj) for obj in parts]
+        link('setup-rescan', ['setup-restart', 'runtime', 'rescan-ui', *readers,
+                              'trio-journal', 'trio-observe', 'fat-copy-io'], seal_payload)
+        symbols = (dest / 'setup-rescan.map').read_text()
+        if '_rb_installer_inspect' not in symbols or any(
+                s in symbols for s in ('_write', '_rb_handoff', '_rb_menu_run', '_rb_trial_advance')):
+            raise ValueError('Invalid read-only rescan program')
+
     def deployment(entries):
         multi, trio = entries >= 2, entries == 3
         stem, source = {1: ('setup', SOURCE), 2: ('pair', PAIR_SOURCE), 3: ('trio', TRIO_RELEASE)}[entries]
@@ -154,6 +180,7 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
                 header += (f'#define TRIO_INTENT {third}UL\n#define TRIO_RUN {position3[3]}UL\n'
                            f'#define TRIO_TX {tx[0]}UL\nstatic const rb_u8 txn_template[64] = {{'
                            + ','.join(map(str, template)) + '};\n')
+            constants = header
             header += 'static const struct { rb_u32 lba, crc; } deployed[] = {\n'
             header += ''.join(f'    {{{lba}UL, {crc32(data)}UL}},\n' for lba, data in meta) + '};\n'
             (dest / f'{stem}_hdd.h').write_text(header, encoding='ascii')
@@ -168,6 +195,9 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
         if final != meta or ('rb_ata_install_write' in stage_map) != multi or 'rb_dos_write_' in stage_map:
             raise ValueError('HDD stage size or permitted writer set changed')
 
+        metadata.append({lba: crc32(data) for lba, data in final})
+        if trio:
+            rescan(constants, flags, stage_parts)
         steps = [*chunks, *meta]
         dynamic = [saved, saved + 1, *dynamic]
         lbas = [*dynamic, *(lba for lba, data in steps)]
@@ -284,4 +314,4 @@ def build_setup_hdd(dest, admin, vbr, bootstrap, assemble, compile_c, link, seal
             raise ValueError(f'{program} contains a boot transfer or first-approval writer')
     return [*deployment(1), dest / 'setup-switch.bin', dest / 'setup-target.bin',
             dest / 'setup-follow.bin', *deployment(2), dest / 'setup-third.bin',
-            dest / 'setup-fat3.bin', dest / 'setup-run3.bin', *deployment(3)]
+            dest / 'setup-fat3.bin', dest / 'setup-run3.bin', *deployment(3), dest / 'setup-rescan.bin']

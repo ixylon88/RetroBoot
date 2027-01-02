@@ -25,6 +25,7 @@ Danach prüft **N** [das dritte Ziel](#drittes-ziel-prüfen) nur lesend.
 **F10** übernimmt [Neustarts und Freigabe des dritten Systems](#drittes-system-neu-starten-und-freigeben).
 Die Ziffer **3** installiert das [Festplattenmenü für drei Systeme](#festplattenmenü-für-drei-systeme).
 Auf einer separaten Kopie installiert **F2** das [gemeinsame Festplattenmenü](#gemeinsames-festplattenmenü).
+**R** [prüft die freigegebenen Installationen](#installationen-neu-erkennen) nur lesend.
 **F8** startet [RetroBoot Rescue](#unabhängiger-rettungsstart) direkt von derselben CD.
 Die Auswahl wartet ohne Zeitlimit. **0** startet keines der Programme.
 
@@ -225,8 +226,34 @@ VM läuft. Dabei wird kein Vermerk auf der Festplatte gespeichert.
 
 Bei `RB RESCUE LOAD ERROR` abbrechen und die ISO prüfen. Ein Fehler beim
 Laden der Rettung sperrt bereits die Auswahl. Scheitert erst das Laden
-nach **Enter**, **F1–F7**, **F9**, **F10** oder **3**, bleibt **F8** bei einem neuen CD-Start erreichbar.
+nach **Enter**, **F1–F7**, **F9**, **F10**, **3** oder **R**, bleibt **F8** bei einem neuen CD-Start erreichbar.
 Die Diagnose repariert keine Sektoren und startet kein Betriebssystem.
+
+## Installationen neu erkennen
+
+Nach dem Einbau des Festplattenmenüs ist ein Vergleich auch dann möglich,
+wenn ein fremder MBR-Code RetroBoot umgeht oder keine Warnung erscheint.
+
+1. Nur die zugehörige Testplatte an IDE (0, 0) anschließen. Von der
+   passenden Installations-CD an IDE (1, 0) starten. Version, Sprache,
+   Plattenaufteilung und Profilkatalog müssen zur Installation passen.
+2. Direkt im **CD-Startmenü R** drücken. **Esc** während der Prüfung
+   verwirft den laufenden Vergleich. Bei unklarer Zuordnung oder einem
+   unterbrochenen Partitionswechsel bleibt die Liste leer.
+3. **Tab** zeigt den nächsten freigegebenen Eintrag, auch bei unveränderten
+   oder ausgeblendeten Systemen. Der MBR-Code wird getrennt beurteilt.
+   Name, ID und Revision stammen aus der Freigabe. **!** markiert abweichende
+   Werte. Ein Strich in der Dateispalte bedeutet, dass die Prüfung keine
+   verlässlichen Dateidaten ermitteln konnte. Selbst gleiche Werte belegen
+   keine bestimmte Windows-Version.
+4. **R** liest die Platte erneut. Für L1 und L3 dient die erste vollständige
+   Prüfung dieser Sitzung als Vergleich, da L2 keinen früheren Bootsektor
+   dieser Laufwerke enthält. **Esc** auf der Ergebnis- oder Fehlerseite
+   beendet das Programm. Es gibt keinen Start, keine Reparatur und keine
+   Änderung der Freigaben.
+
+Die Taste **R** im bereits geöffneten Planungsassistenten prüft den
+Installationsplan. Für die Neuerkennung ist ein Start von der CD nötig.
 
 ## Übergabe an das Originalmedium
 
@@ -810,6 +837,7 @@ After approval **N** [checks the third target](#check-the-third-target) read-onl
 **F10** handles [restarts and approval of the third system](#restart-and-approve-the-third-system).
 The **3** key installs the [three-system HDD menu](#three-system-hdd-menu).
 On a separate copy **F2** installs the [two-system HDD menu](#two-system-hdd-menu).
+**R** [rescans approved installations](#rescan-installed-systems) without writing.
 **F8** starts [RetroBoot Rescue](#independent-rescue-boot). The menu waits indefinitely.
 **0** starts nothing. The disk pairs from #140 through #145 remain
 compatible. With the VM off, replacing only the ISO preserves the current state.
@@ -986,8 +1014,31 @@ The test leaves no flag on the hard disk.
 
 On `RB RESCUE LOAD ERROR`, stop and check the ISO. Failure to load Rescue
 prevents the menu from appearing. If loading fails after **Enter**,
-**F1–F7**, **F9**, **F10** or **3**, **F8** remains available on the next CD boot. The diagnostic
+**F1–F7**, **F9**, **F10**, **3** or **R**, **F8** remains available on the next CD boot. The diagnostic
 cannot repair sectors or start an OS.
+
+## Rescan installed systems
+
+Once the HDD menu has been installed, a manual comparison is available
+even when foreign MBR code bypasses RetroBoot or no warning appears.
+
+1. Attach only the matching test disk at IDE (0, 0). Boot the installer
+   CD at IDE (1, 0) with the matching build, language, layout and catalog.
+2. Press **R in the CD boot menu**. During inspection **Esc** discards the
+   current comparison. An uncertain mapping or interrupted partition switch
+   leaves the entry list empty.
+3. **Tab** cycles through approved entries, including hidden and unchanged
+   systems. MBR code has a separate result. The name, ID and revision refer
+   to the approval. **!** marks differing values. A dash in the file column
+   means that file evidence was unavailable. Even a match cannot establish
+   which Windows version is present.
+4. **R** reads the disk again. L2 stores no earlier L1 or L3 boot sector
+   fingerprints, so these two drives use the first complete scan of the
+   session for comparison. **Esc** on a result or error page exits. No
+   option starts a system, repairs a sector or updates an approval.
+
+Inside the planning wizard **R** checks the installation plan. Boot the CD
+again to select the rescan from its opening menu.
 
 ## Handoff to original media
 

@@ -15,12 +15,22 @@ static void difference(const rb_entry_observation *e, rb_u16 index, rb_u16 total
     static const char *const files[] = {"IO.SYS", "MSDOS.SYS", "COMMAND.COM"};
     const rb_setup_volume *a = &e->previous, *b = &e->current;
     rb_u16 i, missing = e->changes & RB_CHANGE_UNVERIFIED;
+#ifdef RB_RESCAN
+    page(CHECK, total > 1 ? RB_RS_WZ_RESCAN_KEYS : RB_RS_WZ_RESCAN_RETRY);
+    text(2, 4, report.bootstrap_changed ? RB_RS_WZ_RESCAN_FOREIGN : RB_RS_WZ_RESCAN_MBR,
+         report.bootstrap_changed ? GOLD : BRIGHT);
+#else
     page(CHECK, total > 1 ? RB_RS_WZ_DIFF_KEYS : RB_RS_WZ_PREP_EXIT);
     text(2, 4, RB_RS_WZ_HD_HOLD, GOLD);
+#endif
     number(2, 71, index, 0, BRIGHT);
     text(2, 72, "/", CYAN);
     number(2, 73, total, 0, BRIGHT);
-    text(4, 4, missing ? RB_RS_WZ_DIFF_UNVERIFIED : RB_RS_WZ_DIFF_CHANGED, BRIGHT);
+#ifdef RB_RESCAN
+    if (!e->changes) { text(4, 4, RB_RS_WZ_RESCAN_MATCH, GREEN); }
+    else
+#endif
+    { text(4, 4, missing ? RB_RS_WZ_DIFF_UNVERIFIED : RB_RS_WZ_DIFF_CHANGED, BRIGHT); }
     text(6, 4, RB_RS_WZ_DIFF_SAVED, CYAN);
     slot(6, 16, e->slot - 1, GOLD);
     text(6, 20, RB_INSTALL_NAME(e->slot - 1, e->profile), BRIGHT);
@@ -40,11 +50,14 @@ static void difference(const rb_entry_observation *e, rb_u16 index, rb_u16 total
         field(14 + i, 0, a->sizes[i], b->sizes[i], 0, missing);
     }
     text(18, 4, missing ? e->failure : RB_RS_WZ_DIFF_SCOPE, missing ? GOLD : NORMAL);
+#ifndef RB_RESCAN
     text(21, 4, RB_RS_WZ_DIFF_HELP, BRIGHT);
     marker("RB INSTALLER HDD CHANGE");
     marker("RB INSTALLER BLOCKED");
+#endif
 }
 
+#ifndef RB_RESCAN
 static void warn_or_block(const char *error)
 {
     rb_u32 lba = plan.error_lba;
@@ -75,3 +88,4 @@ static void warn_or_block(const char *error)
         index = 0;
     }
 }
+#endif

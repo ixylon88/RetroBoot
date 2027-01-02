@@ -49,13 +49,14 @@ static const char *check_move(rb_u16 step, rb_u32 *history, rb_follow_mbr *mbr)
 #endif
     switch_build(expected, before, after, &info, &observed, digest, step == 1 ? 0 : history);
     if (!equal(expected, live, 512)) { return RB_RS_WZ_TRIO_NEED; }
-    if (step == 1) {
+    if (step == 1 && APPROVED_COUNT == 3) {
         history[0] = rb_crc32(expected, 508);
         error = read_sector(TRIO_INTENT);
         if (error) { return error; }
         rb_copy_bytes(after, live + 60, 440);
     } else {
-        if (mbr->current != rb_crc32(before, 512) || !equal(after + 440, saved + 440, 72)) {
+        if ((APPROVED_COUNT == 3 && mbr->current != rb_crc32(before, 512))
+                || !equal(after + 440, saved + 440, 72)) {
             return RB_RS_WZ_HD_BIND;
         }
         rb_copy_bytes(after, saved, 440);
@@ -108,7 +109,10 @@ static const char *check_approvals(int first, rb_approval_reader source)
     windows = !fixture_code(saved);
     active = selected = 2;
 #endif
-    for (step = 1; step <= 2; ++step) {
+#ifdef RB_RESCAN
+    if (error) { return error; } /* A single entry has no switch record. */
+#endif
+    for (step = 1; step <= APPROVED_COUNT - 1; ++step) {
         const rb_setup_target *t = &plan.targets[plan.order[step]];
         rb_installed_reference *reference = &others[step - 1];
         if (!error) { error = check_move(step, history, &mbr); }

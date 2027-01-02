@@ -3,7 +3,7 @@
 #ifndef RB_INSTALLER_FIRST_H
 #define RB_INSTALLER_FIRST_H
 #include "installer_draft.h"
-#ifdef RB_HDD_OBSERVER
+#if defined(RB_HDD_OBSERVER) && !defined(RB_RESCAN)
 #include "rescue_text.h"
 static rb_setup_plan plan;
 #else
@@ -46,7 +46,9 @@ static const char *isolated(rb_u16 slot)
     rb_u16 i, offset;
     rb_install_render(expected, rb_setup_original, slot + 1);
     for (i = 0; i < RB_INSTALL_TABLES; ++i) {
-#ifdef RB_SETUP_SWITCH
+#ifdef RB_RESCAN
+        if (!i && rb_rescan_count > 1) { continue; }
+#elif defined(RB_SETUP_SWITCH)
         /* Each switch verifies the full MBR against both ordered views
            and the journal. All EBRs must still match the isolated view. */
         if (!i) { continue; }
