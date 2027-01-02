@@ -87,7 +87,11 @@ static void page(rb_u16 current, const char *keys)
     bar(0, 0, 14, TAB);
     text(0, 2, "RetroBoot", HOT);
 #ifdef RB_SETUP_HDD
+#ifdef RB_RESCAN
+    text(0, 16, RB_RS_WZ_RESCAN_TITLE, BAR);
+#else
     text(0, 16, RB_RS_WZ_HD_TITLE, BAR);
+#endif
     mode(RB_RS_READ_ONLY);
 #else
     text(0, 16, RB_RS_WZ_TITLE, BAR);
@@ -100,6 +104,7 @@ static void page(rb_u16 current, const char *keys)
     key_bar(keys);
 }
 
+#ifndef RB_RESCAN
 static void identity(void)
 {
     const rb_install_snapshot *s = &plan.base;
@@ -155,6 +160,7 @@ static void sequence(void)
         text(row, 17, RB_INSTALL_NAME(i, plan.targets[i].os), BRIGHT);
     }
 }
+#endif
 
 #if !defined(RB_SETUP_HDD) && !defined(RB_SETUP_FAT3) && !defined(RB_SETUP_RUN3) \
         && (!defined(RB_SETUP_SECOND) || defined(RB_SETUP_FOLLOW))

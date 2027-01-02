@@ -14,6 +14,13 @@ static const char *inspect_metadata(const rb_install_snapshot *s, rb_u32 *occupi
     *occupied = RB_INSTALL_NO_LBA;
     if (last < s->start || last > s->end) { return RB_RS_IP_LAYOUT; }
     for (lba = s->start; lba <= last; ++lba) {
+#ifdef RB_RESCAN
+        /* An unused slot can require thousands of reads before the first
+           approved file is reached. Poll even within an empty FAT. */
+        if (lba != s->start && !(lba & 63U) && rb_rescan_cancelled()) {
+            return RB_RS_WZ_RESCAN_CANCELLED;
+        }
+#endif
         if (rb_disk_read(lba, sector, 0)) { *occupied = lba; return RB_RS_FP_IO; }
         for (i = 0; i < sizeof(sector); ++i) {
             if (sector[i]) { *occupied = lba; return 0; }

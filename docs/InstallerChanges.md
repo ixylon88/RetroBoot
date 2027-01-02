@@ -28,8 +28,34 @@ original blocking error. Errors during a switch retain their recovery path.
 
 Only a running HDD stage can show this warning. Replacing the CD alone leaves
 a previously installed HDD menu unchanged. If foreign MBR code bypasses
-RetroBoot, the HDD check cannot run. A manual rescan from the rescue CD
-remains separate work.
+RetroBoot, the HDD check cannot run. The same comparison is available
+from the matching installer CD.
+
+## Manual CD rescan
+
+**R** at the [CD boot menu](Installer.md#rescan-installed-systems) loads
+a [separate read-only program](../core/installer_rescan.h). It requires a
+published HDD menu and the matching single test disk. **F8** still opens
+independent Rescue, including on an empty machine. Rescue is verified before
+the CD menu appears. The CD checks the length and CRC32 of the R program
+only on selection. A fault in that program leaves F8 available on reboot.
+
+The tag at the fixed L2 proof location selects a count from one through
+three. This is a hint, never a source of addresses or authorization. The
+CD checks the corresponding release metadata and rebuilds the complete
+proof from the original draft and approval history. A two-entry release
+must match one of the two complete views. A three-entry release also
+requires a stable journal. Failure never retries with fewer entries.
+A different build, language or catalog can prevent a match.
+
+The result page separates the MBR code comparison from the boot evidence
+for each installation. **Tab** cycles through *all* approved entries in
+order. Identical profile names can have different IDs. **R** starts a new
+observation. **Esc** during inspection discards the pending results and
+allows another attempt. **Esc** from a result or error page exits. No choice
+enters Setup, changes visibility, repairs the MBR or registers an upgrade.
+The stored profile remains historical. Identifying a replacement OS is
+separate work.
 
 ## Reading the report
 
@@ -71,19 +97,36 @@ volume. Ordinary data writes leave installation evidence alone. Existing L2
 records contain no shared header baseline. Without a trusted prior observation
 a valid or empty header is `UNBOUND`. With one, a changed serial, FAT width or
 header checksum can reveal a reformat inside unchanged boundaries. Invalid
-headers are reported even without a baseline. No baseline is saved by a scan.
+headers are reported even without a baseline.
+
+The CD retains both headers from the first complete scan in RAM for the
+current session only. A retry compares each header with that first reading.
+This cannot date a reformat or detect one that preceded the first reading.
+The FAT column shows a dash for an empty sector and a question mark for
+an invalid header. A partition table failure can identify a changed type,
+extent or table at a known EBR without probing a volume at an untrusted
+address. No baseline is written to L2.
 
 ## Reproduction on disposable disks
 
 The [test campaign](../tools/test_installer_changes.py) uses a Linux C89 host
-build and Open Watcom. The temporary diagnostics CD runs the three-entry
-observer under QEMU with SeaBIOS. A simulated Windows 95 to 98 change on P2
+build and Open Watcom. The host checks run the same fixtures through the
+three fixed observers and the CD program with automatic count selection.
+A separate cancellation check interrupts the metadata scan of an empty
+slot. The temporary diagnostics CD runs the three-entry observer under
+QEMU with SeaBIOS. A simulated Windows 95 to 98 change on P2
 and erased MBR code exercise cancellation and two complete scans on a writable
 disk with zero guest writes. The [HDD campaign](../tools/test_installer_warning.py)
 boots the generated menus without a CD in both languages. It checks the VGA
 output, guest writes, handoff markers and stack guard, including a change
-injected while the switch confirmation is visible. No original Windows media
-are used.
+injected while the switch confirmation is visible.
+
+The [CD campaign](../tools/test_installer_rescan.py) uses the packaged ISOs
+in both languages and writable synthetic disks. It checks matching and
+changed entries, erased MBR code, repeated profiles, shared headers,
+cancellation, retry, a false release count and an interrupted journal.
+[CD selector checks](../tools/test_installer.py) damage the rescan payload
+and verify F8 independently. No original Windows media are used.
 
 ```sh
 make toolchain
@@ -92,4 +135,5 @@ python3 tools/build_rescue.py --language en
 python3 tools/build_rescue.py --language de
 python3 tools/test_installer_changes.py
 python3 tools/test_installer_warning.py
+python3 tools/test_installer_rescan.py
 ```

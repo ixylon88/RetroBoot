@@ -81,6 +81,9 @@ jobs:
       - name: Check automatic HDD warnings in both languages without guest writes
         if: matrix.campaign == 'pair'
         run: python3 tools/test_installer_warning.py
+      - name: Rescan approved installations from the rescue CD without guest writes
+        if: matrix.campaign == 'third'
+        run: python3 tools/test_installer_rescan.py
       - name: Check installation writes and recovery after interruption
         env:
           CAMPAIGN: ${{ matrix.campaign }}

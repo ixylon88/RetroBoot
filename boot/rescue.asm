@@ -29,6 +29,9 @@ org 0x7C00
     %if RB_THIRD_BYTES < 33 || RB_THIRD_BYTES > RB_HDD_FILE_MAX
         %error Invalid third target switch payload size
     %endif
+    %if RB_RESCAN_BYTES < 33 || RB_RESCAN_BYTES > RB_HDD_FILE_MAX
+        %error Invalid read-only rescan payload size
+    %endif
     %if RB_TRIO_BYTES < 33 || RB_TRIO_BYTES > RB_HDD_FILE_MAX
         %error Invalid three-system deployment payload size
     %endif
@@ -196,10 +199,10 @@ entry:
 %ifdef RB_INSTALLER_CD
     inc dx                      ; one-based sector, remainder was below 18
     mov cx, dx
+    cwd                         ; quotient < 160, clear DX for drive A:
     shr ax, 1
-    rcl dh, 1                   ; remainder < 18, DH was zero
+    rcl dh, 1                   ; head 0 or 1
     mov ch, al
-    xor dl, dl                  ; CD boot is always emulated floppy A:
 %else
     mov cl, dl
     inc cl
@@ -322,10 +325,16 @@ entry:
     mov bp, second_program
     cmp al, 13
     je .load
+    test al, al
+    jz .function
+    or al, 0x20                  ; R or r
+    cmp al, 'r'
+    jne .choose
+    mov bp, rescan_program
+    jmp .load
+.function:
     ; F1..F10 use adjacent 8-byte descriptors. F8 already branched
     ; to rescue, so Enter can occupy that slot in the table.
-    test al, al
-    jnz .choose
     sub ah, 0x3b
     cmp ah, 9
     ja .choose
@@ -397,6 +406,8 @@ run3_program dw RB_RUN3_LBA, RB_RUN3_BYTES
     dd RB_RUN3_CRC
 trio_program dw RB_TRIO_LBA, RB_TRIO_BYTES
     dd RB_TRIO_CRC
+rescan_program dw RB_RESCAN_LBA, RB_RESCAN_BYTES
+    dd RB_RESCAN_CRC
 ready db 'RB CD READY', 10
 %else
     ; First LBA, exclusive end, exact length, whole-file CRC32.

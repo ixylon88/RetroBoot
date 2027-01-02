@@ -23,7 +23,7 @@ from test_installer_verify import CONFIG, boot_fields
 BUILD = ROOT / 'build' / 'rescue'
 
 
-def compile_inspector(work, count):
+def compile_inspector(work, count, *, rescan=False):
     """Use the HDD stage's catalog, layout and readers, without its entry point or disk writers."""
     definitions = ['RB_SETUP_RESTART=1', 'RB_SETUP_HDD=1', 'RB_HDD_STAGE=1', 'RB_HDD_OBSERVER=1']
     if count > 1:
@@ -33,6 +33,9 @@ def compile_inspector(work, count):
     units = ['core/installer_hdd', 'core/installer_draft']
     if count == 3:
         units.append('tests/installer/changes_vm')
+    if rescan:
+        definitions.append('RB_RESCAN=1')
+        units = []  # The shipping CD already builds this variant with Watcom.
     for unit in units:
         subprocess.run([ROOT / 'build/toolchain/watcom/wcc', '-q', '-3', '-ms', '-os', '-oe=0',
                         '-ecc', '-s', '-zl', '-zld', '-w4', '-wx', '-i=include', f'-i={BUILD}',
@@ -40,7 +43,7 @@ def compile_inspector(work, count):
                        check=True, cwd=ROOT)
     cc = ['cc', '-std=c89', '-Wall', '-Werror', '-O2', '-Iinclude', '-Icore', f'-I{BUILD}',
           '-include', 'tests/installer/host.h', *(f'-D{flag}' for flag in definitions)]
-    binary = work / f'observe{count}'
+    binary = work / ('rescan' if rescan else f'observe{count}')
     subprocess.run([*cc, '-DRB_INSTALLED_FAT16=1', '-c', 'core/installed_fat.c', '-o', work / '16.o'],
                    check=True, cwd=ROOT)
     sources = ['installer_hdd', 'installer_draft', 'installer_check', 'installer_plan', 'install_layout',
@@ -123,6 +126,17 @@ def review(work, exe, size, original, order, legacy=False, revision=1):
     return check
 
 
+def shared_headers(disk):
+    disk = disk.copy()
+    l1, l3 = TABLES[1] + 63, TABLES[3] + 63
+    for slot, start in ((1, l1), (3, l3)):
+        header = bytearray(disk[START[slot] * SECTOR])
+        length, = struct.unpack_from('<I', disk[TABLES[slot] * SECTOR], 458)
+        struct.pack_into('<II', header, 28, start, length)
+        disk[start * SECTOR] = bytes(header)
+    return disk, l1, l3
+
+
 def check_vm(work, options, size, changed):
     """Boot a temporary diagnostic in the test CD's F5 position on a writable raw disk."""
     def run(*args):
@@ -155,13 +169,18 @@ def check_vm(work, options, size, changed):
         page(None, 'OBSERVED')
 
 
-def campaign(work, options):
-    single, pair, trio = (compile_inspector(work, count) for count in (1, 2, 3))
+def campaign(work, options, *, rescan=False):
+    if rescan:
+        single = pair = trio = compile_inspector(work, 3, rescan=True)
+    else:
+        single, pair, trio = (compile_inspector(work, count) for count in (1, 2, 3))
     for slot, gen, serial in [(1, 2, 0x5D9B9C0F), (2, 3, None)]:
         size, _, _, _, ready, steps = installation(work, BUILD, slot, gen, serial=serial, legacy=slot == 1)
         disk = {**ready, **{lba * SECTOR: data for lba, data in steps}}
         check = review(work, single, size, disk, [(slot, slot)], legacy=slot == 1, revision=gen - 1)
         check('approved first entry only', disk)
+        if rescan:
+            check('cancel while checking empty slots', disk, status=CANCELLED, fault='cancel', arg=10)
         check('first system file', edit(disk, data_sector(slot), 0), {slot: CONTENT})
         check('first boot sector', volume(disk, slot, 430), {slot: VBR})
         check('no bootstrap', edit(disk, 0, 0, bytes(440)), bootstrap=1)
@@ -202,7 +221,8 @@ def campaign(work, options):
     # Simulate the byte changes of an external upgrade. No OS guess follows from the marker.
     upgrade = edit(volume(disk, 2, 430), data, 0, b'WIN98')
     replaced = edit(upgrade, 0, 0, bytes(440))
-    check_vm(work, options, size, replaced)
+    if not rescan:
+        check_vm(work, options, size, replaced)
     check('external upgrade and lost bootstrap', replaced, {2: VBR | CONTENT}, bootstrap=1)
     check('independent edits', edit(upgrade, data_sector(1), 0), {1: CONTENT, 2: VBR | CONTENT})
     check('wrong disk', disk, status=DEVICE, fault='device')
@@ -225,12 +245,7 @@ def campaign(work, options):
 
     # Valid FAT16 and FAT32 BPBs inside fixed shared extents. Only this test
     # supplies an earlier reading, never derived from a suspect live disk.
-    l1, l3 = TABLES[1] + 63, TABLES[3] + 63
-    for slot, start in ((1, l1), (3, l3)):
-        header = bytearray(disk[START[slot] * SECTOR])
-        length, = struct.unpack_from('<I', disk[TABLES[slot] * SECTOR], 458)
-        struct.pack_into('<II', header, 28, start, length)
-        disk[start * SECTOR] = bytes(header)
+    disk, l1, l3 = shared_headers(disk)
     check = review(work, trio, size, disk, order)
     check('shared data', {**disk, (l1 + 1000) * SECTOR: b'data', (l3 + 9000) * SECTOR: b'file'})
     check('volume status flags', edit(edit(disk, l1, 37), l3, 65))
@@ -249,6 +264,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--qemu', default='qemu-system-i386')
     parser.add_argument('--bios', type=Path, default=Path('/usr/share/seabios/bios-256k.bin'))
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build') as folder:
-        campaign(Path(folder), parser.parse_args())
-    print('Read-only observations passed for single, pair and trio HDD releases')
+    options = parser.parse_args()
+    for rescan in (False, True):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as folder:
+            campaign(Path(folder), options, rescan=rescan)
+    print('Read-only observations passed for single, pair and trio HDD releases and the CD rescan')

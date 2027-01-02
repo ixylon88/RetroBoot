@@ -4,12 +4,6 @@
 #include "installer_trio_check.h"
 #endif
 
-#ifdef RB_MULTI_ENTRIES
-#define APPROVED_COUNT RB_MULTI_ENTRIES
-#else
-#define APPROVED_COUNT 1
-#endif
-
 /* No value read here is trusted until the complete receipt chain, including
    the final RBHDD00n sector, has been reconstructed byte for byte. */
 static const char *approval_source(rb_u16 step)
@@ -73,6 +67,9 @@ static rb_u16 history(int first)
     rb_copy_bytes(menu_sector, hdd_code, 440);
     rb_copy_bytes(menu_sector + 440, MBR + 440, 72);
 #endif
+#ifdef RB_RESCAN
+    if (APPROVED_COUNT == 1 && !equal(saved + 440, MBR + 440, 72)) { return RB_INSPECT_LAYOUT; }
+#endif
     error = check_approvals(first, approval_source);
 #else
     if (!equal(saved + 440, MBR + 440, 72)) { return RB_INSPECT_LAYOUT; }
@@ -82,7 +79,13 @@ static rb_u16 history(int first)
     proof();
     if (read_sector(SETUP_SAVED + 1)) { return RB_INSPECT_IO; }
     if (!equal(expected, live, 512)) { return RB_INSPECT_HISTORY; }
-#ifdef RB_SETUP_TRIO
+#ifdef RB_RESCAN
+    if (APPROVED_COUNT == 2 && !equal(menu_sector, views[0], 512)
+            && !equal(menu_sector, views[1], 512)) { return RB_INSPECT_SWITCH; }
+    if (APPROVED_COUNT == 3 && (observe(!first) || shown.state != RB_MENU_STABLE)) {
+        return RB_INSPECT_SWITCH;
+    }
+#elif defined(RB_SETUP_TRIO)
     if (observe(!first) || shown.state != RB_MENU_STABLE) { return RB_INSPECT_SWITCH; }
 #elif defined(RB_MULTI_ENTRIES)
     if (active > PAIR_SECOND) { return RB_INSPECT_SWITCH; }
@@ -220,6 +223,17 @@ static rb_u16 compare_entries(void)
     return status;
 }
 
+#ifdef RB_RESCAN
+static rb_change_cancel during_scan;
+
+int rb_rescan_cancelled(void)
+{
+    if (!during_scan || !during_scan()) { return 0; }
+    report.status = RB_INSPECT_CANCELLED;
+    return 1;
+}
+#endif
+
 #ifdef RB_HDD_OBSERVER
 void rb_installer_inspect(rb_change_report *out, const rb_shared_header *prior, rb_change_cancel cancel)
 {
@@ -228,7 +242,14 @@ void rb_installer_inspect(rb_change_report *out, const rb_shared_header *prior, 
     clear((rb_u8 *)out, sizeof(*out));
     out->error_lba = RB_INSTALL_NO_LBA;
     report.status = RB_INSPECT_DEVICE;
-    if (open_ready()) {
+#ifdef RB_RESCAN
+    during_scan = cancel;
+#endif
+    status = open_ready() != 0;
+#ifdef RB_RESCAN
+    during_scan = 0;
+#endif
+    if (status) {
         out->status = report.status;
         out->error_lba = plan.error_lba;
         if (report.status == RB_INSPECT_LAYOUT) { table_failure(out); }

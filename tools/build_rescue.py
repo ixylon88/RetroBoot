@@ -13,7 +13,7 @@ try:
     from .installer_profiles import catalog_id, load_profiles, render_profiles
     from .installer_draft import write_reference as write_draft_reference
     from .installer_hdd import (FAT3_SOURCE, PAIR_SOURCE, RUN3_SOURCE, SOURCE as HDD_SOURCE,
-                                THIRD_SOURCE, TRIO_RELEASE, TRIO_SOURCE)
+                                RESCAN_SOURCE, THIRD_SOURCE, TRIO_RELEASE, TRIO_SOURCE)
     from .osr2_loader import build_osr2
     from .install_reference import control_template, reference_header, write_visibility_reference
     from .prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -42,7 +42,7 @@ except ImportError:
     from installer_profiles import catalog_id, load_profiles, render_profiles
     from installer_draft import write_reference as write_draft_reference
     from installer_hdd import (FAT3_SOURCE, PAIR_SOURCE, RUN3_SOURCE, SOURCE as HDD_SOURCE,
-                                THIRD_SOURCE, TRIO_RELEASE, TRIO_SOURCE)
+                                RESCAN_SOURCE, THIRD_SOURCE, TRIO_RELEASE, TRIO_SOURCE)
     from osr2_loader import build_osr2
     from install_reference import control_template, reference_header, write_visibility_reference
     from prepare_mbr_target import WITNESS_CLUSTER, allocate_profile
@@ -149,7 +149,7 @@ def build_programs(destination, language, nasm, run, *, installer):
                   ('setup-target', b'RBFAT2  BIN', 'TARGET'), ('setup-follow', b'RBFOLLOWBIN', 'FOLLOW'),
                   ('setup-pair', b'RBPAIR  BIN', 'PAIR'), ('setup-third', b'RBTHIRD BIN', 'THIRD'),
                   ('setup-fat3', b'RBFAT3  BIN', 'FAT3'), ('setup-run3', b'RBRUN3  BIN', 'RUN3'),
-                  ('setup-trio', b'RBTRIO  BIN', 'TRIO')]
+                  ('setup-trio', b'RBTRIO  BIN', 'TRIO'), ('setup-rescan', b'RBSCAN  BIN', 'RESCAN')]
     else:
         name, primary, key = 'mbr-backup', 'mbr-target', 'PAIR_MENU'
         extras = [('backup-disk', b'RBBACKUPBIN', 'SECOND')]
@@ -172,7 +172,7 @@ def build_programs(destination, language, nasm, run, *, installer):
         loading = program.ljust(menu_at, b'\xa5') + menu
         flags = ['-DRB_INSTALLER_CD=1', f'-DRB_CD_MENU={menu_at}',
                  f'-DRB_THIRD_LBA={THIRD_SOURCE}', f'-DRB_FAT3_LBA={FAT3_SOURCE}', f'-DRB_RUN3_LBA={RUN3_SOURCE}',
-                 f'-DRB_TRIO_LBA={TRIO_SOURCE}']
+                 f'-DRB_TRIO_LBA={TRIO_SOURCE}', f'-DRB_RESCAN_LBA={RESCAN_SOURCE}']
     else:
         flags.append('-DRB_BOOT_MENU=' + ','.join(map(str, strings[key].encode('cp437'))))
     for stem, filename, tag in extras:
@@ -191,7 +191,7 @@ def build_programs(destination, language, nasm, run, *, installer):
         programs.append((b'RBL2    BIN', (destination / 'setup-release.bin').read_bytes()))
         programs.append((b'RBPAIRL2BIN', (destination / 'setup-pair-release.bin').read_bytes()))
         programs.append((b'RBTRIOL2BIN', (destination / 'setup-trio-release.bin').read_bytes()))
-    sources = {b'RBTRIO  BIN': TRIO_SOURCE, b'RBTRIOL2BIN': TRIO_RELEASE,
+    sources = {b'RBSCAN  BIN': RESCAN_SOURCE, b'RBTRIO  BIN': TRIO_SOURCE, b'RBTRIOL2BIN': TRIO_RELEASE,
                b'RBL2    BIN': HDD_SOURCE, b'RBPAIRL2BIN': PAIR_SOURCE, b'RBTHIRD BIN': THIRD_SOURCE,
                b'RBFAT3  BIN': FAT3_SOURCE, b'RBRUN3  BIN': RUN3_SOURCE}
     # Pack fixed extents in LBA order, independently of the order of the menu keys.
@@ -550,7 +550,7 @@ def build(kind='rescue', language='en', *, installer_disk=DEFAULT_LAYOUT, user_p
         remember(template)
     for path in build_osr2(destination, nasm, wcc, wlink, run, seal_payload, make_image, language, installer_disk):
         remember(path)
-    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'setup-third', 'setup-fat3', 'setup-run3', 'setup-trio', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
+    for name in ('setup-hdd', 'setup-switch', 'setup-target', 'setup-follow', 'setup-pair', 'setup-third', 'setup-fat3', 'setup-run3', 'setup-trio', 'setup-rescan', 'osr2-install', 'dos-p1', 'menu-install', 'win98-p3', 'win98-setup', 'three-menu-install', 'shared-data', 'shared-menu', 't15', 'fat-repair', 'stage-repair', 'switch-repair'):
         header = inspect_payload((destination / (name + '.bin')).read_bytes())
         memory[name] = dict(header=header, headroom_bytes=check_headroom(header),
                             segments=inspect_map(destination / (name + '.map'), header))

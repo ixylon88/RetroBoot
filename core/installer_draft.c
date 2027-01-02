@@ -299,7 +299,9 @@ static const char *restore_order(rb_setup_plan *plan)
 #ifdef RB_SETUP_SECOND
         /* Only programs checking the approved position may accept
            its nonempty FAT. F1 still requires a blank third target. */
-#if defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_SETUP_TRIO)
+#ifdef RB_RESCAN
+        if (i && i < rb_rescan_count && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
+#elif defined(RB_SETUP_FAT3) || defined(RB_SETUP_RUN3) || defined(RB_SETUP_TRIO)
         if ((i == 1 || i == 2) && live.phase == RB_INSTALL_READY && live.staged && plan->single) {
 #else
         if (i == 1 && live.phase == RB_INSTALL_READY && live.staged && plan->single) {

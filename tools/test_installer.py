@@ -14,7 +14,7 @@ from build_inputs import check_build_inputs
 from build_rescue_iso import BLOCK, inspect_iso, package as bootable_cd
 from config_records import encode, seal
 from installer_draft import SERIALS, fixture
-from installer_hdd import FAT3_SOURCE, RUN3_SOURCE, THIRD_SOURCE, TRIO_SOURCE
+from installer_hdd import FAT3_SOURCE, RESCAN_SOURCE, RUN3_SOURCE, THIRD_SOURCE, TRIO_SOURCE
 from installer_layout import DEFAULT_LAYOUT
 from installer_identity import Inventory, draft_record, plan_record
 from installer_profiles import catalog_id, preview
@@ -100,7 +100,8 @@ def package(work, builds_by_lang, disk_layout=DEFAULT_LAYOUT, *, user_profiles=N
                         image_path='/SETUP.IMG;1', readme_text=(
                             b'RetroBoot. Enter: plan. F1: switch to third. F2: two-system HDD menu. F3: second Setup. '
                             b'F4: second FAT and handoff. F5: first Setup. F6: single-system HDD startup. '
-                            b'F7: switch to second. F8: read-only rescue. F9: third FAT and handoff. F10: third Setup.\r\n'))
+                            b'F7: switch to second. F8: read-only rescue. F9: third FAT and handoff. F10: third Setup. '
+                            b'3: three-system HDD menu. R: read-only rescan.\r\n'))
         iso = bootable_cd(image, **settings)
         if iso != bootable_cd(image, **settings):
             raise ValueError('Installer ISO did not reproduce')
@@ -128,7 +129,7 @@ def inventory(occupied=None):
 def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
          backup=None, serials=SERIALS, totals=None, writes=(), fault=None, cut=False, minimum_reads=0,
          slave=None, restart=False, guest=None, trial=False, deploy=False, switch=False, second=False,
-         follow=False, pair=False, third=False, fat3=False, run3=False, trio=False):
+         follow=False, pair=False, third=False, fat3=False, run3=False, trio=False, rescan=False):
     log, trace, vga, ram = (work / n for n in ('debug.log', 'io.trace', 'vga.bin', 'ram.bin'))
     for path in (log, trace):
         path.unlink(missing_ok=True)
@@ -177,7 +178,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
                     if drive.get('device') in ('target', 'backup'):
                         if drive['stats']['rd_operations'] or drive['stats']['wr_operations']:
                             raise ValueError(name + ': disk accessed before CD selection')
-                selection = ('3' if trio else 'f9' if fat3 else 'f10' if run3 else 'f1' if third else
+                selection = ('r' if rescan else '3' if trio else 'f9' if fat3 else 'f10' if run3 else 'f1' if third else
                              'f2' if pair else 'f3' if follow else 'f4' if second else 'f7' if switch else
                              'f6' if deploy else 'f5' if restart else 'ret')
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': selection}], 'hold-time': 20})
@@ -208,7 +209,7 @@ def boot(exe, bios, work, medium, disk, build, name, reads, rom=None, *,
             elif not cut and not hdd:
                 page('esc', 'END')
             q.call('stop')
-            if restart or hdd or deploy or switch or second or follow or pair or third or fat3 or run3 or trio:
+            if rescan or restart or hdd or deploy or switch or second or follow or pair or third or fat3 or run3 or trio:
                 transfers = [s for s in log.read_text(encoding='cp437').splitlines()
                              if s in ('RB INSTALLER RESTART BOOT', 'RB INSTALLER TRIAL BOOT', 'RB INSTALLER HDD BOOT')]
                 if transfers != ([transfer] if guest else []):
@@ -267,7 +268,7 @@ def rescue_case(exe, bios, work, lang, medium, name, disk, mbr, capacity, rescue
                 raise ValueError('Missing CD boot menu')
             selection = {'installer': 'ret', 'restart': 'f5', 'hdd': 'f6', 'switch': 'f7',
                          'target': 'f4', 'follow': 'f3', 'pair': 'f2', 'third': 'f1',
-                         'fat3': 'f9', 'run3': 'f10', 'trio': '3', None: 'f8'}
+                         'fat3': 'f9', 'run3': 'f10', 'trio': '3', 'rescan': 'r', None: 'f8'}
             for key in ('0', '1', 'h', 'esc', 'x', selection[failure]):
                 q.call('send-key', {'keys': [{'type': 'qcode', 'data': key}], 'hold-time': 20})
         if failure:
@@ -350,6 +351,8 @@ def rescue_campaign(exe, bios, work, shipped, raw, lang, installer, rescue, rest
                                     ('fat3', start + FAT3_SOURCE * SECTOR, fat3['binary']),
                                     ('run3', start + RUN3_SOURCE * SECTOR, run3['binary']),
                                     ('trio', start + TRIO_SOURCE * SECTOR, trio['binary']),
+                                    ('rescan', start + RESCAN_SOURCE * SECTOR,
+                                     (installer[0] / 'setup-rescan.bin').read_bytes()),
                                     ('rescue', menu, original[menu:menu + 12]),
                                     ('rescue', first, rescue['binary'])):
         if original[offset:offset + len(binary)] != binary:

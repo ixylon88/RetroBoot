@@ -46,6 +46,9 @@ rb_u16 __cdecl rb_ata_install_write(rb_u16 index, const rb_u8 *sector);
 const char *rb_draft_verify(rb_setup_plan *plan, rb_u16 phase);
 #ifdef RB_SETUP_HDD
 void rb_draft_metadata(rb_u32 lba, rb_u8 *expected);
+#ifdef RB_RESCAN
+extern rb_u16 rb_rescan_count;
+#endif
 int rb_hdd_metadata(rb_u32 lba, const rb_u8 *sector, int original);
 #endif
 #ifdef RB_SETUP_RESTART
